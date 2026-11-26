@@ -45,6 +45,9 @@ class BlockerMonitorService : Service() {
     @Volatile
     private var cachedKnownPackages: Set<String> = emptySet()
 
+    @Volatile
+    private var cachedBrowserPackages: Set<String> = emptySet()
+
     private val lastClassByPackage = mutableMapOf<String, String>()
     private var lastHandledEventTimestamp: Long = 0L
     private var currentForegroundPkg: String? = null
@@ -172,12 +175,17 @@ class BlockerMonitorService : Service() {
                     break
                 }
 
-                if (config.isInstallBlockerEnabled && scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {
-                    val installedApps = DeviceAppScanner.getInstalledLauncherApps(this@BlockerMonitorService)
-                    repository.autoDiscoverAndLockInstalledBanksAndMail(
-                        installedLaunchers = installedApps,
-                        learnedHabitTerms = config.learnedHabitTerms
-                    )
+                if (scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {
+                    val detectedBrowsers = DeviceAppScanner.getInstalledBrowserPackageSet(this@BlockerMonitorService)
+                    cachedBrowserPackages = detectedBrowsers
+                    if (config.isInstallBlockerEnabled) {
+                        val installedApps = DeviceAppScanner.getInstalledLauncherApps(this@BlockerMonitorService)
+                        repository.autoDiscoverAndLockInstalledBanksAndMail(
+                            installedLaunchers = installedApps,
+                            learnedHabitTerms = config.learnedHabitTerms,
+                            detectedBrowserPackages = detectedBrowsers
+                        )
+                    }
                 }
                 scanTickCount++
 
@@ -368,10 +376,10 @@ class BlockerMonitorService : Service() {
             return
         }
 
-        // Allow browsers, app stores, and package installers for non-bank installs,
-        // EXCEPT never allow uninstaller / APK-disable screens (UninstallerActivity, UninstallAppProgress).
+        // Allow ALL dynamically detected Play Store third-party browsers, app stores,
+        // and package installers for non-bank installs, EXCEPT never allow uninstaller / APK-disable screens.
         if (!isUninstallerOrApkDisable &&
-            (BankingAppCatalog.isBrowserApp(targetPkg) ||
+            (BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages) ||
                 BankingAppCatalog.installerAndStorePackages.contains(targetPkg))
         ) {
             overlayShieldWindow.dismiss()
@@ -483,14 +491,16 @@ class BlockerMonitorService : Service() {
                 displayName = label,
                 isNonBankCategory = isNonBankCategory,
                 learnedHabitTerms = learnedHabitTerms,
-                activeClassName = activeClass
+                activeClassName = activeClass,
+                detectedBrowserPackages = cachedBrowserPackages
             )
         } catch (_: Exception) {
             BankingAppCatalog.isLikelyBankOrMailApp(
                 packageName = targetPkg,
                 displayName = targetPkg,
                 learnedHabitTerms = learnedHabitTerms,
-                activeClassName = activeClass
+                activeClassName = activeClass,
+                detectedBrowserPackages = cachedBrowserPackages
             )
         }
     }

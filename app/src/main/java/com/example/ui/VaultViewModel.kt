@@ -1,16 +1,15 @@
 package com.example.ui
 
 import android.content.Context
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.blocker.BlockedOverlayActivity
 import com.example.blocker.BlockerMonitorService
-import com.example.cloud.BankHabitEvent
-import com.example.cloud.CloudSavingsDeposit
-import com.example.cloud.CloudUiState
-import com.example.cloud.HabitCategory
-import com.example.cloud.LearnedBankPortal
-import com.example.cloud.VaultCloudRepository
+import com.example.blocker.HabitCategory
+import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
+import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
 import com.example.data.db.SavingsDepositEntity
@@ -21,19 +20,15 @@ import com.example.security.SecurityPrefs
 import com.example.security.SystemPermissionsHelper
 import com.example.security.SystemProtectionStatus
 import com.example.security.VaultSecurityConfig
-import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,10 +122,10 @@ sealed interface PendingAdminAction {
     data class SetAiStudioWebBlocker(val enabled: Boolean) : PendingAdminAction {
         override val isSealedDuringTwoYearUnit: Boolean = !enabled
         override val promptTitle: String =
-            if (enabled) "Block AI Studio in Safe Browser" else "Allow AI Studio in Safe Browser"
+            if (enabled) "Block AI Studio in External Browsers" else "Allow AI Studio in External Browsers"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter your Separate In-App PIN to block aistudio.google.com in Safe Browser & Link Guard (no VPN/DNS)."
+                "Enter your Separate In-App PIN to block aistudio.google.com & Google Research via Link Guard (no VPN/DNS)."
             } else {
                 "Disabling AI Studio Web Blocker is sealed until the 2-year unit completes."
             }
@@ -142,7 +137,7 @@ sealed interface PendingAdminAction {
             if (enabled) "Block Online & Prepaid Banking Web" else "Allow Online Banking Web"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter your Separate In-App PIN to block online banking, bank institutions & prepaid bank URLs (no VPN/DNS)."
+                "Enter your Separate In-App PIN to block online banking, bank institutions & prepaid bank URLs across Play Store browsers (no VPN/DNS)."
             } else {
                 "Disabling the Online & Prepaid Banking Web Blocker is not allowed during the 2-year unit."
             }
@@ -189,29 +184,25 @@ data class VaultUiState(
     val blockedApps: List<BlockedAppEntity> = emptyList(),
     val installedPackageNames: Set<String> = emptySet(),
     val installedDeviceApps: List<InstalledDeviceApp> = emptyList(),
+    val installedBrowsers: List<InstalledBrowserApp> = emptyList(),
+    val isDefaultLinkGuardActive: Boolean = false,
     val deposits: List<SavingsDepositEntity> = emptyList(),
     val totalSavedCents: Long = 0L,
     val totalBlockedAttempts: Int = 0,
     val securityEvents: List<SecurityEventEntity> = emptyList(),
-    val cloudPortalsState: CloudUiState<List<LearnedBankPortal>> = CloudUiState.Loading,
-    val cloudHabitEventsState: CloudUiState<List<BankHabitEvent>> = CloudUiState.Loading,
-    val cloudDepositsState: CloudUiState<List<CloudSavingsDeposit>> = CloudUiState.Loading,
-    val cloudUserId: String = "",
-    val userDisplayName: String = "",
     val nowMillis: Long = System.currentTimeMillis()
 )
 
 class VaultViewModel(
     private val appContext: Context,
-    private val repository: VaultRepository,
-    private val cloudRepository: VaultCloudRepository,
-    val currentUserId: String,
-    val userDisplayName: String
+    private val repository: VaultRepository
 ) : ViewModel() {
 
     private val _systemStatus = MutableStateFlow(SystemPermissionsHelper.getStatus(appContext))
     private val _installedPackageNames = MutableStateFlow<Set<String>>(emptySet())
     private val _installedDeviceApps = MutableStateFlow<List<InstalledDeviceApp>>(emptyList())
+    private val _installedBrowsers = MutableStateFlow<List<InstalledBrowserApp>>(emptyList())
+    private val _isDefaultLinkGuardActive = MutableStateFlow(SystemPermissionsHelper.isDefaultLinkGuard(appContext))
     private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
 
     private val _pendingAction = MutableStateFlow<PendingAdminAction?>(null)
@@ -229,52 +220,28 @@ class VaultViewModel(
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
-    private fun <T> Flow<List<T>>.toCloudUiStateFlow(): StateFlow<CloudUiState<List<T>>> =
-        this
-            .map<List<T>, CloudUiState<List<T>>> { CloudUiState.Success(it) }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (error is CancellationException && firestoreError == null) throw error
-                emit(
-                    CloudUiState.Error(
-                        firestoreError?.localizedMessage
-                            ?: error.localizedMessage
-                            ?: "Unable to sync cloud vault data."
-                    )
-                )
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = CloudUiState.Loading
-            )
-
-    private val cloudPortalsState: StateFlow<CloudUiState<List<LearnedBankPortal>>> =
-        cloudRepository.observeLearnedPortals(currentUserId).toCloudUiStateFlow()
-
-    private val cloudHabitEventsState: StateFlow<CloudUiState<List<BankHabitEvent>>> =
-        cloudRepository.observeHabitEvents(currentUserId).toCloudUiStateFlow()
-
-    private val cloudDepositsState: StateFlow<CloudUiState<List<CloudSavingsDeposit>>> =
-        cloudRepository.observeCloudDeposits(currentUserId).toCloudUiStateFlow()
-
-    private val cloudSnapshotFlow = combine(
-        cloudPortalsState,
-        cloudHabitEventsState,
-        cloudDepositsState
-    ) { portals, habitEvents, deposits ->
-        CloudSnapshot(portals, habitEvents, deposits)
+    private val browserSnapshotFlow = combine(
+        _installedBrowsers,
+        _isDefaultLinkGuardActive,
+        _nowMillis
+    ) { browsers, linkGuardActive, now ->
+        BrowserSnapshot(browsers, linkGuardActive, now)
     }
 
     private val deviceSnapshotFlow = combine(
         _systemStatus,
         _installedPackageNames,
         _installedDeviceApps,
-        _nowMillis
-    ) { sys, installedSet, installedList, now ->
-        DeviceSnapshot(sys, installedSet, installedList, now)
+        browserSnapshotFlow
+    ) { sys, installedSet, installedList, browserSnap ->
+        DeviceSnapshot(
+            systemStatus = sys,
+            installedSet = installedSet,
+            installedList = installedList,
+            installedBrowsers = browserSnap.browsers,
+            isDefaultLinkGuardActive = browserSnap.linkGuardActive,
+            nowMillis = browserSnap.nowMillis
+        )
     }
 
     private val vaultDataFlow = combine(
@@ -298,24 +265,20 @@ class VaultViewModel(
 
     val uiState: StateFlow<VaultUiState> = combine(
         vaultDataFlow,
-        deviceSnapshotFlow,
-        cloudSnapshotFlow
-    ) { data, dev, cloud ->
+        deviceSnapshotFlow
+    ) { data, dev ->
         VaultUiState(
             config = data.config,
             systemStatus = dev.systemStatus,
             blockedApps = data.blockedApps,
             installedPackageNames = dev.installedSet,
             installedDeviceApps = dev.installedList,
+            installedBrowsers = dev.installedBrowsers,
+            isDefaultLinkGuardActive = dev.isDefaultLinkGuardActive,
             deposits = data.deposits,
             totalSavedCents = data.totalSavedCents,
             totalBlockedAttempts = data.totalBlockedAttempts,
             securityEvents = data.securityEvents,
-            cloudPortalsState = cloud.portalsState,
-            cloudHabitEventsState = cloud.habitEventsState,
-            cloudDepositsState = cloud.depositsState,
-            cloudUserId = currentUserId,
-            userDisplayName = userDisplayName,
             nowMillis = dev.nowMillis
         )
     }.stateIn(
@@ -324,8 +287,7 @@ class VaultViewModel(
         initialValue = VaultUiState(
             config = repository.securityPrefs.getConfig(),
             systemStatus = SystemPermissionsHelper.getStatus(appContext),
-            cloudUserId = currentUserId,
-            userDisplayName = userDisplayName
+            isDefaultLinkGuardActive = SystemPermissionsHelper.isDefaultLinkGuard(appContext)
         )
     )
 
@@ -340,41 +302,6 @@ class VaultViewModel(
             if (repository.securityPrefs.getConfig().isProtectionActive || cfg.hasActiveTwoYearLock) {
                 BlockerMonitorService.start(appContext)
             }
-            syncCloudProfileSnapshot()
-        }
-        viewModelScope.launch {
-            cloudPortalsState.collect { portalsResult ->
-                if (portalsResult is CloudUiState.Success) {
-                    val portals = portalsResult.data
-                    if (portals.isNotEmpty()) {
-                        val portalSet = portals.map { it.portalRule }.filter { it.isNotBlank() }.toSet()
-                        val habitTerms = portals.map { it.habitTerm }.filter { it.length >= 3 }.toSet()
-                        val habitCounts = portals
-                            .filter { it.habitTerm.length >= 3 && it.attemptCount > 0L }
-                            .associate { it.habitTerm to it.attemptCount.toInt() }
-                        repository.securityPrefs.mergeCloudLearnedRules(
-                            portals = portalSet,
-                            habitTerms = habitTerms,
-                            habitCounts = habitCounts
-                        )
-                        portals
-                            .filter { it.categoryEnum == HabitCategory.APP_LAUNCH_HABIT }
-                            .forEach { apkPortal ->
-                                repository.autoLockLearnedApkFromCloud(
-                                    packageName = apkPortal.portalRule,
-                                    displayNameHint = apkPortal.habitTerm
-                                )
-                            }
-                        val installed = _installedDeviceApps.value
-                        if (installed.isNotEmpty()) {
-                            repository.autoDiscoverAndLockInstalledBanksAndMail(
-                                installedLaunchers = installed,
-                                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms
-                            )
-                        }
-                    }
-                }
-            }
         }
         viewModelScope.launch {
             while (true) {
@@ -387,7 +314,6 @@ class VaultViewModel(
                         detail = "VaultLock automatically re-locked itself for the next 2-year term."
                     )
                     BlockerMonitorService.start(appContext)
-                    syncCloudProfileSnapshot()
                 }
                 val cfg = repository.securityPrefs.getConfig()
                 if (cfg.hasActiveTwoYearLock && !BlockerMonitorService.isRunning) {
@@ -399,20 +325,9 @@ class VaultViewModel(
         }
     }
 
-    private suspend fun syncCloudProfileSnapshot() {
-        val cfg = repository.securityPrefs.getConfig()
-        cloudRepository.syncUserProfile(
-            userId = currentUserId,
-            displayName = userDisplayName,
-            lockCycleNumber = cfg.lockCycleNumber,
-            savingsGoalCents = cfg.savingsGoalCents,
-            protectionActive = cfg.isProtectionActive || cfg.hasActiveTwoYearLock,
-            learnedPortalCount = cfg.learnedBankPortals.size
-        )
-    }
-
     fun refreshDeviceState() {
         _systemStatus.value = SystemPermissionsHelper.getStatus(appContext)
+        _isDefaultLinkGuardActive.value = SystemPermissionsHelper.isDefaultLinkGuard(appContext)
         val config = repository.securityPrefs.getConfig()
         if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
             repository.securityPrefs.setProtectionActive(true)
@@ -422,11 +337,14 @@ class VaultViewModel(
         }
         viewModelScope.launch {
             val (installedSet, installedList) = repository.scanInstalledApps()
+            val browsers = repository.scanInstalledBrowsers()
             _installedPackageNames.value = installedSet
             _installedDeviceApps.value = installedList
+            _installedBrowsers.value = browsers
             repository.autoDiscoverAndLockInstalledBanksAndMail(
                 installedLaunchers = installedList,
-                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms
+                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms,
+                detectedBrowserPackages = browsers.map { it.packageName }.toSet()
             )
         }
     }
@@ -434,17 +352,144 @@ class VaultViewModel(
     fun scanInstalledBanksNow() {
         viewModelScope.launch {
             val (installedSet, installedList) = repository.scanInstalledApps()
+            val browsers = repository.scanInstalledBrowsers()
             _installedPackageNames.value = installedSet
             _installedDeviceApps.value = installedList
+            _installedBrowsers.value = browsers
+            _isDefaultLinkGuardActive.value = SystemPermissionsHelper.isDefaultLinkGuard(appContext)
             val newlyLocked = repository.autoDiscoverAndLockInstalledBanksAndMail(
                 installedLaunchers = installedList,
-                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms
+                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms,
+                detectedBrowserPackages = browsers.map { it.packageName }.toSet()
             )
             _statusBanner.value = if (newlyLocked > 0) {
-                "Auto-locked $newlyLocked newly detected bank/mail app(s) on this device."
+                "Auto-locked $newlyLocked newly detected bank/mail app(s); ${browsers.size} Play Store browser(s) accepted."
             } else {
-                "Scanned ${installedList.size} device apps — Chime, Yahoo Mail & detected banks are locked."
+                "Scanned ${installedList.size} apps & ${browsers.size} Play Store browser(s) — banks are locked, all third-party browsers accepted."
             }
+        }
+    }
+
+    fun setPreferredBrowser(packageName: String) {
+        repository.securityPrefs.setPreferredBrowserPackage(packageName)
+        if (packageName.isBlank()) {
+            _statusBanner.value = "All Play Store third-party browsers accepted (system chooser mode)."
+        } else {
+            val label = _installedBrowsers.value
+                .firstOrNull { it.packageName == packageName }
+                ?.displayName
+                ?: BankingAppCatalog.friendlySystemAppName(packageName)
+                ?: packageName
+            _statusBanner.value = "Preferred Play Store browser set to $label (all third-party browsers accepted)."
+        }
+    }
+
+    fun openExternalBrowserHome() {
+        val preferred = repository.securityPrefs.getConfig().preferredBrowserPackage
+        val launched = SystemPermissionsHelper.launchThirdPartyBrowser(
+            context = appContext,
+            targetUrl = "https://www.google.com",
+            preferredPackage = preferred
+        )
+        if (!launched) {
+            _statusBanner.value = "No Play Store third-party browser APK detected on this device."
+        }
+    }
+
+    fun checkInputAndLaunchThirdPartyBrowser(rawInput: String) {
+        val trimmed = rawInput.trim()
+        if (trimmed.isBlank()) {
+            openExternalBrowserHome()
+            return
+        }
+
+        val looksLikeUrl = trimmed.contains("://") ||
+            (!trimmed.contains(' ') && trimmed.contains('.'))
+        val targetUrl = if (looksLikeUrl) {
+            if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        } else {
+            val encoded = try {
+                URLEncoder.encode(trimmed, "UTF-8")
+            } catch (_: Exception) {
+                trimmed.replace(' ', '+')
+            }
+            "https://www.google.com/search?q=$encoded"
+        }
+
+        val cfg = repository.securityPrefs.getConfig()
+        val allBlockedRules = cfg.customBlockedUrls + cfg.learnedBankPortals
+        val host = WebBlockFilter.extractHostFromUrl(targetUrl)
+
+        val isBlocked = WebBlockFilter.isBlockedSearchInput(
+            rawInput = trimmed,
+            blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
+            blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
+            customBlockedUrls = allBlockedRules,
+            learnedHabitTerms = cfg.learnedHabitTerms
+        ) || WebBlockFilter.isBlockedUrl(
+            url = targetUrl,
+            blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
+            blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
+            customBlockedUrls = allBlockedRules,
+            learnedHabitTerms = cfg.learnedHabitTerms
+        )
+
+        if (isBlocked) {
+            val isSearch = !looksLikeUrl || WebBlockFilter.isBlockedSearchQuery(targetUrl, cfg.learnedHabitTerms)
+            val isChime = trimmed.contains("chime", ignoreCase = true) || host.contains("chime")
+            val isBankPortal = !isSearch && (
+                WebBlockFilter.isBankingLoginUrl(targetUrl) ||
+                    WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
+                    WebBlockFilter.matchesLearnedHabitTerms(host, cfg.learnedHabitTerms)
+                )
+
+            viewModelScope.launch {
+                if (isBankPortal) {
+                    val learned = repository.learnAndBlockBankingPortal(
+                        url = targetUrl,
+                        habitTermHint = trimmed,
+                        habitCategory = if (isChime) HabitCategory.PREPAID_LOGIN else HabitCategory.WEB_PORTAL_LOGIN
+                    )
+                    if (learned == null) {
+                        repository.recordBankingHabitAttempt(
+                            targetLabel = trimmed,
+                            urlOrPortal = targetUrl,
+                            habitCategory = if (isChime) HabitCategory.PREPAID_LOGIN else HabitCategory.WEB_PORTAL_LOGIN,
+                            isSearchQuery = false
+                        )
+                    }
+                } else {
+                    repository.recordBankingHabitAttempt(
+                        targetLabel = trimmed,
+                        urlOrPortal = targetUrl,
+                        habitCategory = if (isSearch) HabitCategory.SEARCH_HABIT else HabitCategory.WEB_PORTAL_LOGIN,
+                        isSearchQuery = isSearch
+                    )
+                }
+            }
+
+            _statusBanner.value = "Blocked & learned banking habit: \"$trimmed\" — future attempts auto-blocked."
+            val shieldIntent = Intent(appContext, BlockedOverlayActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, host.ifBlank { trimmed })
+                putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME, "Blocked Banking Habit ($trimmed)")
+                putExtra(BlockedOverlayActivity.EXTRA_IS_WEB_SHIELD, true)
+            }
+            appContext.startActivity(shieldIntent)
+            return
+        }
+
+        val launched = SystemPermissionsHelper.launchThirdPartyBrowser(
+            context = appContext,
+            targetUrl = targetUrl,
+            preferredPackage = cfg.preferredBrowserPackage
+        )
+        if (!launched) {
+            _statusBanner.value = "No Play Store third-party browser APK found to open $targetUrl."
         }
     }
 
@@ -476,7 +521,6 @@ class VaultViewModel(
             )
             BlockerMonitorService.start(appContext)
             refreshDeviceState()
-            syncCloudProfileSnapshot()
         }
     }
 
@@ -643,7 +687,7 @@ class VaultViewModel(
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
                         title = if (action.enabled) "New Bank Install Auto-Lock Enabled" else "New Bank Install Auto-Lock Disabled",
-                        detail = "Live bank, prepaid & Yahoo Mail install guard updated (non-bank apps stay allowed)."
+                        detail = "Live bank, prepaid & Yahoo Mail install guard updated (all third-party browsers & non-bank apps stay allowed)."
                     )
                     _statusBanner.value = if (action.enabled) {
                         "Auto-lock enabled for newly installed banks & prepaid apps."
@@ -657,10 +701,10 @@ class VaultViewModel(
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
                         title = if (action.enabled) "AI Studio Web Blocker Enabled" else "AI Studio Web Blocker Disabled",
-                        detail = "HTTP/HTTPS URL & Link Guard for aistudio.google.com updated (no VPN/DNS)."
+                        detail = "HTTP/HTTPS URL & Link Guard for aistudio.google.com updated across external browsers (no VPN/DNS)."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "AI Studio Web Blocker active in Safe Browser & Link Guard."
+                        "AI Studio Web Blocker active across Link Guard & external browsers."
                     } else {
                         "AI Studio Web Blocker disabled."
                     }
@@ -677,7 +721,7 @@ class VaultViewModel(
                         detail = "HTTP/HTTPS URL & Link Guard for online banking, bank institutions & prepaid banks updated (no VPN/DNS)."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "Online banking, bank institutions & prepaid bank URLs blocked via Link Guard & Safe Browser."
+                        "Online banking, bank institutions & prepaid bank URLs blocked via Link Guard & Play Store browsers."
                     } else {
                         "Online & prepaid banking web blocker disabled post-term."
                     }
@@ -736,7 +780,6 @@ class VaultViewModel(
                         habitCategory = HabitCategory.WEB_PORTAL_LOGIN
                     ) ?: repository.securityPrefs.addCustomBlockedUrl(action.url)
                     if (learned != null) {
-                        syncCloudProfileSnapshot()
                         _statusBanner.value = "Learned and permanently locked portal: $learned. Next login attempt will be blocked!"
                     } else {
                         _statusBanner.value = "Enter a valid website host or URL (e.g., https://app.chime.com/login)."
@@ -761,7 +804,6 @@ class VaultViewModel(
                 title = "New 2-Year Dual PINs Armed",
                 detail = "Fresh 2-year Vault Master PIN and Separate In-App PIN initialized."
             )
-            syncCloudProfileSnapshot()
             _showNewCyclePinDialog.value = false
             _statusBanner.value = "New 2-year Master & Separate In-App PINs armed."
         }
@@ -770,47 +812,6 @@ class VaultViewModel(
 
     fun dismissNewCyclePinDialog() {
         _showNewCyclePinDialog.value = false
-    }
-
-    fun recordSafeBrowserBlockedWebAttempt(host: String, url: String) {
-        viewModelScope.launch {
-            repository.recordBankingHabitAttempt(
-                targetLabel = host,
-                urlOrPortal = url,
-                habitCategory = HabitCategory.WEB_PORTAL_LOGIN,
-                isSearchQuery = false
-            )
-            syncCloudProfileSnapshot()
-        }
-    }
-
-    fun recordSafeSearchBlockedAttempt(
-        targetLabel: String,
-        url: String,
-        isSearchQuery: Boolean,
-        shouldAutoLearn: Boolean,
-        habitCategory: HabitCategory = if (isSearchQuery) HabitCategory.SEARCH_HABIT else HabitCategory.WEB_PORTAL_LOGIN
-    ) {
-        viewModelScope.launch {
-            if (shouldAutoLearn && !isSearchQuery) {
-                val learned = repository.learnAndBlockBankingPortal(
-                    url = url,
-                    habitTermHint = targetLabel,
-                    habitCategory = habitCategory
-                )
-                if (learned != null) {
-                    syncCloudProfileSnapshot()
-                    return@launch
-                }
-            }
-            repository.recordBankingHabitAttempt(
-                targetLabel = targetLabel,
-                urlOrPortal = url,
-                habitCategory = habitCategory,
-                isSearchQuery = isSearchQuery
-            )
-            syncCloudProfileSnapshot()
-        }
     }
 
     fun grantPermissionSetupGrace(target: PermissionSetupTarget) {
@@ -849,16 +850,18 @@ class VaultViewModel(
         _statusBanner.value = null
     }
 
-    private data class CloudSnapshot(
-        val portalsState: CloudUiState<List<LearnedBankPortal>>,
-        val habitEventsState: CloudUiState<List<BankHabitEvent>>,
-        val depositsState: CloudUiState<List<CloudSavingsDeposit>>
+    private data class BrowserSnapshot(
+        val browsers: List<InstalledBrowserApp>,
+        val linkGuardActive: Boolean,
+        val nowMillis: Long
     )
 
     private data class DeviceSnapshot(
         val systemStatus: SystemProtectionStatus,
         val installedSet: Set<String>,
         val installedList: List<InstalledDeviceApp>,
+        val installedBrowsers: List<InstalledBrowserApp>,
+        val isDefaultLinkGuardActive: Boolean,
         val nowMillis: Long
     )
 

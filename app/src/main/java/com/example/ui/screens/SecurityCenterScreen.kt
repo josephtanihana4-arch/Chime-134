@@ -18,17 +18,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SettingsApplications
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WarningAmber
@@ -48,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.cloud.CloudUiState
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
 import com.example.ui.PendingAdminAction
@@ -68,7 +64,6 @@ fun SecurityCenterScreen(
     onOpenAndroidUpdate: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onRequestAdminAction: (PendingAdminAction) -> Unit,
-    onSignOutCloudAccount: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
@@ -139,91 +134,6 @@ fun SecurityCenterScreen(
             }
         }
 
-        // Firebase Cloud Sync Account Card
-        item {
-            val cloudPortalCount = (uiState.cloudPortalsState as? CloudUiState.Success)?.data?.size
-            val cloudStatusText = when (val state = uiState.cloudPortalsState) {
-                is CloudUiState.Loading -> "Syncing learned banking habits with Cloud Firestore..."
-                is CloudUiState.Error -> "Cloud sync warning: ${state.message}"
-                is CloudUiState.Success -> "Synced ${state.data.size} cloud portal rule(s) & ${uiState.config.learnedHabitTerms.size} personal habit keyword(s)."
-            }
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CloudDone,
-                                contentDescription = null,
-                                tint = EmeraldShield
-                            )
-                            Column {
-                                Text(
-                                    text = "Firebase Cloud Sync Account",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = uiState.userDisplayName.ifBlank { "Signed-in Google Member" },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SovereignGold
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = EmeraldShield.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = if (cloudPortalCount != null) "$cloudPortalCount CLOUD" else "SYNCED",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldShield,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = cloudStatusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    OutlinedButton(
-                        onClick = onSignOutCloudAccount,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("sign_out_cloud_button"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Logout,
-                            contentDescription = null,
-                            tint = SovereignGold,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sign Out Cloud Account", color = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-        }
-
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -290,7 +200,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.InstallMobile,
                         title = "Auto-Block Newly Installed Bank Apps",
-                        subtitle = "Allows Bluetooth, music, social, games & any non-bank installs while auto-locking newly installed bank, prepaid & Yahoo Mail apps.",
+                        subtitle = "Accepts all Play Store third-party browsers, Bluetooth, music, social & games while auto-locking newly installed bank, prepaid & Yahoo Mail apps.",
                         checked = config.isInstallBlockerEnabled,
                         testTag = "switch_install_blocker",
                         onToggle = {
@@ -302,8 +212,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
-                        title = "Safe Google Search & External Browser Guard",
-                        subtitle = "Built-in Google Search Engine & external browser guard (Chrome, Samsung Internet, Firefox, Brave) without VPN or DNS. Blocks forbidden bank searches and auto-learns new bank login portals.",
+                        title = "Link Guard & Play Store Browser Shield",
+                        subtitle = "Works with ANY Play Store third-party browser APK (Chrome, Samsung Internet, Firefox, Brave, Opera, Edge, DuckDuckGo, Vivaldi, etc.) with zero built-in browser and zero VPN/DNS. Learns banking habits in 1 try and blocks every repeat locally.",
                         checked = config.isOnlineBankingWebBlockerEnabled,
                         testTag = "switch_online_banking_web_blocker",
                         onToggle = {
@@ -316,7 +226,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
                         title = "Google Research Engineering & AI Studio Blocker",
-                        subtitle = "Built-in detection for Google Research (research.google, colab), DeepMind, Labs, AI Studio, Vertex AI, and new AI engineering features in external browsers (Chrome, Samsung Internet, Firefox, etc.) without VPN or DNS simulation.",
+                        subtitle = "Blocks Google Research (research.google, colab), DeepMind, Labs, AI Studio, and Vertex AI links routed through Link Guard & third-party Play Store browsers without VPN or DNS simulation.",
                         checked = config.isAiStudioWebBlockerEnabled,
                         testTag = "switch_ai_studio_web_blocker",
                         onToggle = {

@@ -688,7 +688,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `person banking habit learning detects website login forms, learns terms, and merges cloud rules`() {
+    fun `person banking habit learning detects website login forms, learns terms locally, and accepts any third-party browser APK`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
 
@@ -715,7 +715,7 @@ class ExampleRobolectricTest {
             )
         )
 
-        // Recording a learned banking habit updates portals, habit terms, and frequency counts
+        // Recording a learned banking habit updates portals, habit terms, and frequency counts locally
         val (learnedPortal, learnedHabit) = prefs.recordLearnedBankingHabit(
             rawUrlOrPortal = "https://portal.firsttechfed.com/auth/login",
             rawQueryOrTitle = "FirstTechFed Member Login"
@@ -741,17 +741,32 @@ class ExampleRobolectricTest {
             )
         )
 
-        // Cloud merge combines Firestore-synced portals & habit counters without losing local state
-        prefs.mergeCloudLearnedRules(
-            portals = setOf("online.mountaincu.org/signin"),
-            habitTerms = setOf("mountaincu"),
-            habitCounts = mapOf("mountaincu" to 4, "firsttechfed" to 3)
+        // Preferred Play Store third-party browser persists cleanly and ANY dynamically detected browser APK is accepted
+        prefs.setPreferredBrowserPackage("org.mozilla.fenix")
+        assertEquals("org.mozilla.fenix", prefs.getConfig().preferredBrowserPackage)
+
+        val detectedThirdPartyBrowsers = setOf(
+            "org.cromite.cromite",
+            "mark.via.gp",
+            "org.mozilla.fenix",
+            "com.kiwibrowser.browser",
+            "com.vivaldi.browser",
+            "com.aloha.browser"
         )
-        val afterMerge = prefs.getConfig()
-        assertTrue(afterMerge.learnedBankPortals.contains("online.mountaincu.org/signin"))
-        assertTrue(afterMerge.learnedHabitTerms.contains("mountaincu"))
-        assertEquals(4, afterMerge.learnedHabitCounts["mountaincu"])
-        assertEquals(3, afterMerge.learnedHabitCounts["firsttechfed"])
+        for (browserPkg in detectedThirdPartyBrowsers) {
+            assertTrue(
+                "Expected $browserPkg to be accepted as a third-party Play Store browser",
+                BankingAppCatalog.isBrowserApp(browserPkg, detectedThirdPartyBrowsers)
+            )
+            assertFalse(
+                "Expected third-party browser $browserPkg to NOT be blocked as a bank app",
+                BankingAppCatalog.isLikelyBankOrMailApp(
+                    packageName = browserPkg,
+                    displayName = "Third Party Browser",
+                    detectedBrowserPackages = detectedThirdPartyBrowsers
+                )
+            )
+        }
     }
 
     @Test

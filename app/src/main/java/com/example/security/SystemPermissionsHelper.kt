@@ -3,6 +3,7 @@ package com.example.security
 import android.Manifest
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,8 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import com.example.blocker.LinkGuardActivity
+import com.example.data.catalog.DeviceAppScanner
 
 data class SystemProtectionStatus(
     val usageStatsGranted: Boolean = false,
@@ -152,6 +155,103 @@ object SystemPermissionsHelper {
         val component = deviceAdminComponent(context)
         if (dpm.isAdminActive(component)) {
             dpm.removeActiveAdmin(component)
+        }
+    }
+
+    fun isDefaultLinkGuard(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = context.getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                return rm.isRoleHeld(RoleManager.ROLE_BROWSER)
+            }
+        }
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.resolveActivity(
+                probe,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        return resolved?.activityInfo?.packageName == context.packageName
+    }
+
+    fun createDefaultBrowserRoleIntent(context: Context): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = context.getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER) && !rm.isRoleHeld(RoleManager.ROLE_BROWSER)) {
+                return rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+            }
+        }
+        return Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    /**
+     * Launches ANY installed Play Store / third-party browser APK (Chrome, Firefox, Edge,
+     * Brave, Opera, DuckDuckGo, Vivaldi, Kiwi, Via, Samsung Internet, etc.) for safe URLs,
+     * automatically excluding VaultLock's own LinkGuardActivity to prevent loops.
+     */
+    fun launchThirdPartyBrowser(
+        context: Context,
+        targetUrl: String,
+        preferredPackage: String = ""
+    ): Boolean {
+        val installedBrowsers = DeviceAppScanner.getInstalledThirdPartyBrowsers(context)
+        if (installedBrowsers.isEmpty()) return false
+
+        val cleanPreferred = preferredPackage.trim()
+        val chosenPkg = when {
+            cleanPreferred.isNotEmpty() && installedBrowsers.any { it.packageName == cleanPreferred } -> cleanPreferred
+            installedBrowsers.size == 1 -> installedBrowsers.first().packageName
+            else -> null
+        }
+
+        val baseIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+
+        if (!chosenPkg.isNullOrBlank()) {
+            baseIntent.setPackage(chosenPkg)
+            baseIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return try {
+                context.startActivity(baseIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        val chooser = Intent.createChooser(baseIntent, "Open with Play Store Browser").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                putExtra(
+                    Intent.EXTRA_EXCLUDE_COMPONENTS,
+                    arrayOf(ComponentName(context, LinkGuardActivity::class.java))
+                )
+            }
+        }
+        return try {
+            context.startActivity(chooser)
+            true
+        } catch (_: Exception) {
+            val fallbackPkg = installedBrowsers.first().packageName
+            val fallbackIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                setPackage(fallbackPkg)
+            }
+            try {
+                context.startActivity(fallbackIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 }

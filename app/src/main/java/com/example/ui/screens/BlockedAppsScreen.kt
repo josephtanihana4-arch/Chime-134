@@ -22,16 +22,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -55,13 +56,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.cloud.CloudUiState
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
 import com.example.ui.PendingAdminAction
 import com.example.ui.VaultUiState
-import com.example.ui.theme.CrimsonLock
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SovereignGold
@@ -72,10 +71,15 @@ fun BlockedAppsScreen(
     onGrantUsageAccess: () -> Unit,
     onGrantOverlayAccess: () -> Unit,
     onScanInstalledBanks: () -> Unit,
+    onSetPreferredBrowser: (String) -> Unit,
+    onRequestDefaultLinkGuard: () -> Unit,
+    onLaunchSafeBrowserInput: (String) -> Unit,
+    onOpenExternalBrowser: () -> Unit,
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var externalBrowserInput by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
     var showDevicePickerDialog by remember { mutableStateOf(false) }
     var showCustomPkgDialog by remember { mutableStateOf(false) }
@@ -140,9 +144,9 @@ fun BlockedAppsScreen(
                         )
                         Text(
                             text = if (isEnforcementReady) {
-                                "Usage Access & Overlay Shield are active. Any banking institution, online banking app, prepaid bank (Netspend, Green Dot, GO2bank, Bluebird, Chime), or Yahoo Mail is blocked in real time—while social, games, non-bank installs & browser research stay open."
+                                "Usage Access & Overlay Shield are active. Any banking institution, online banking app, prepaid bank (Netspend, Green Dot, GO2bank, Bluebird, Chime), or Yahoo Mail is blocked in real time—while ALL Play Store third-party browsers, social, games, and non-bank installs stay open."
                             } else {
-                                "VaultLock requires Android Usage Access and Display Over Other Apps to intercept banking institutions, online banking, prepaid banks & Yahoo Mail while leaving non-bank apps and browsers open."
+                                "VaultLock requires Android Usage Access and Display Over Other Apps to intercept banking institutions, online banking, prepaid banks & Yahoo Mail while leaving all Play Store third-party browsers and non-bank apps open."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -170,6 +174,168 @@ fun BlockedAppsScreen(
                                         Text("Overlay Shield", color = SovereignGold)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Play Store Third-Party Browser Guard Card (Zero Built-in Browser)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.OpenInBrowser,
+                                    contentDescription = null,
+                                    tint = EmeraldShield
+                                )
+                                Column {
+                                    Text(
+                                        text = "Play Store Third-Party Browsers",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = "${uiState.installedBrowsers.size} third-party browser APK(s) accepted • Zero built-in browser",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SovereignGold
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = EmeraldShield.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "ALL ACCEPTED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = EmeraldShield,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "VaultLock uses your Play Store & third-party browser APKs directly (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, Kiwi, Via, Tor, etc.) discovered live via Android PackageManager. Banking links & habits are learned in 1 try and blocked before opening any external browser.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                val isAutoSelected = uiState.config.preferredBrowserPackage.isBlank()
+                                FilterChip(
+                                    selected = isAutoSelected,
+                                    onClick = { onSetPreferredBrowser("") },
+                                    label = { Text("Ask Any Browser") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = EmeraldShield.copy(alpha = 0.2f),
+                                        selectedLabelColor = EmeraldShield
+                                    ),
+                                    modifier = Modifier.testTag("browser_chip_auto")
+                                )
+                            }
+                            items(uiState.installedBrowsers, key = { it.packageName }) { browser ->
+                                val selected = uiState.config.preferredBrowserPackage == browser.packageName
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSetPreferredBrowser(browser.packageName) },
+                                    label = { Text(browser.displayName) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = EmeraldShield.copy(alpha = 0.2f),
+                                        selectedLabelColor = EmeraldShield
+                                    ),
+                                    modifier = Modifier.testTag("browser_chip_${browser.packageName}")
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = externalBrowserInput,
+                            onValueChange = { externalBrowserInput = it },
+                            placeholder = { Text("Enter safe website or search query to open in Play Store browser...") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Public,
+                                    contentDescription = "Safe URL or search query"
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("external_browser_url_input")
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onLaunchSafeBrowserInput(externalBrowserInput)
+                                    externalBrowserInput = ""
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldShield,
+                                    contentColor = ObsidianVoid
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .testTag("launch_external_browser_button")
+                            ) {
+                                Text(
+                                    text = if (externalBrowserInput.isBlank()) "Open Browser" else "Screen & Open",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = if (uiState.isDefaultLinkGuardActive) {
+                                    onOpenExternalBrowser
+                                } else {
+                                    onRequestDefaultLinkGuard
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (uiState.isDefaultLinkGuardActive) EmeraldShield else SovereignGold
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .testTag("default_link_guard_button")
+                            ) {
+                                Text(
+                                    text = if (uiState.isDefaultLinkGuardActive) {
+                                        "Link Guard Active"
+                                    } else {
+                                        "Set Link Guard"
+                                    },
+                                    color = if (uiState.isDefaultLinkGuardActive) EmeraldShield else SovereignGold,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
                     }
@@ -300,7 +466,7 @@ fun BlockedAppsScreen(
                                             color = EmeraldShield
                                         )
                                         Text(
-                                            text = "Safe Google Search & External Browser Guard",
+                                            text = "1-Time Learning • Blocks Every Repeat Locally",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = SovereignGold
                                         )
@@ -313,7 +479,7 @@ fun BlockedAppsScreen(
                                     }
                                 }
                                 Text(
-                                    text = "VaultLock automatically learns website banking login forms, prepaid portals (Chime, Netspend, Green Dot), and search habits via Safe Google Search & External Browser Guard, syncing rules to Cloud Firestore.",
+                                    text = "VaultLock learns website banking login portals, prepaid portals (Chime, Netspend, Green Dot), and portal APKs in 1 attempt via Link Guard, external browser screening, and Usage Access—blocking every repeat on-device via Room & SecurityPrefs.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -341,102 +507,33 @@ fun BlockedAppsScreen(
                                     )
                                 }
 
+                                Text(
+                                    text = uiState.config.learnedHabitTerms.sorted().joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
                                 if (uiState.config.learnedHabitCounts.isNotEmpty()) {
                                     val summary = uiState.config.learnedHabitCounts.entries
                                         .sortedByDescending { it.value }
-                                        .take(6)
+                                        .take(8)
                                         .joinToString(" • ") { "${it.key} (${it.value}x)" }
-                                    Text(
-                                        text = summary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = EmeraldShield
-                                    )
-                                }
-
-                                when (val cloudPortals = uiState.cloudPortalsState) {
-                                    is CloudUiState.Loading -> {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = EmeraldShield
-                                            )
-                                            Text(
-                                                text = "Syncing learned banking habits with Firebase...",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    is CloudUiState.Error -> {
-                                        Text(
-                                            text = "Cloud sync notice: ${cloudPortals.message}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = CrimsonLock
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("local_learned_habits_summary")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Shield,
+                                            contentDescription = null,
+                                            tint = EmeraldShield,
+                                            modifier = Modifier.size(15.dp)
                                         )
-                                    }
-                                    is CloudUiState.Success -> {
-                                        val portals = cloudPortals.data
-                                        if (portals.isEmpty()) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.CloudDone,
-                                                    contentDescription = null,
-                                                    tint = EmeraldShield,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Text(
-                                                    text = "Firebase Cloud synced — blocked bank logins and habits appear here automatically.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        } else {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.testTag("cloud_learned_habits_list")
-                                            ) {
-                                                portals.take(6).forEach { portal ->
-                                                    Surface(
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        color = MaterialTheme.colorScheme.surface,
-                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Column(modifier = Modifier.weight(1f)) {
-                                                                Text(
-                                                                    text = "${portal.habitTerm} • ${portal.portalRule}",
-                                                                    style = MaterialTheme.typography.labelMedium,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                                Text(
-                                                                    text = "${portal.categoryEnum.name.replace('_', ' ')} • Peak ${portal.peakHour}:00",
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                                )
-                                                            }
-                                                            Text(
-                                                                text = "${portal.attemptCount}x blocked",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = SovereignGold
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        Text(
+                                            text = summary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = EmeraldShield
+                                        )
                                     }
                                 }
                             }
@@ -833,7 +930,7 @@ private fun AddCustomBlockedLinkDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Enter any bank or prepaid login portal URL (e.g., https://app.chime.com/login or https://portal.mybank.com). VaultLock will automatically learn this portal and register it under External Browser Guard, so next time anyone attempts to log in, it will be blocked immediately.",
+                    text = "Enter any bank or prepaid login portal URL (e.g., https://app.chime.com/login or https://portal.mybank.com). VaultLock will automatically learn this portal and register it under Link Guard & External Browser Guard, so next time anyone attempts to log in, it will be blocked immediately.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -1,23 +1,21 @@
 package com.example.blocker
 
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import com.example.data.repository.VaultRepository
+import com.example.security.SystemPermissionsHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Intercepts external HTTP/HTTPS links routed to VaultLock without using any VPN or DNS.
- * Chime login links (e.g., https://app.chime.com/login?...), banking institutions,
- * online banking, prepaid banks, Yahoo Mail, and blocked custom URLs are intercepted
- * immediately with BlockedOverlayActivity; safe research and video links are forwarded
- * cleanly to an external browser.
+ * Intercepts external HTTP/HTTPS links routed to VaultLock without using any VPN, DNS,
+ * or built-in browser. Chime login links, banking institutions, online banking, prepaid banks,
+ * Yahoo Mail, learned personal banking habits, and blocked custom URLs are intercepted immediately
+ * with BlockedOverlayActivity; safe links are forwarded cleanly to any installed Play Store
+ * third-party browser APK.
  */
 class LinkGuardActivity : ComponentActivity() {
 
@@ -66,9 +64,9 @@ class LinkGuardActivity : ComponentActivity() {
                     val learned = repository.learnAndBlockBankingPortal(
                         url = targetUrl,
                         habitCategory = if (isChimeLink) {
-                            com.example.cloud.HabitCategory.PREPAID_LOGIN
+                            HabitCategory.PREPAID_LOGIN
                         } else {
-                            com.example.cloud.HabitCategory.WEB_PORTAL_LOGIN
+                            HabitCategory.WEB_PORTAL_LOGIN
                         }
                     )
                     if (learned == null) {
@@ -117,39 +115,13 @@ class LinkGuardActivity : ComponentActivity() {
             }
             startActivity(shieldIntent)
         } else {
-            forwardToExternalBrowser(targetUrl)
+            SystemPermissionsHelper.launchThirdPartyBrowser(
+                context = this,
+                targetUrl = targetUrl,
+                preferredPackage = config.preferredBrowserPackage
+            )
         }
 
         finish()
-    }
-
-    private fun forwardToExternalBrowser(targetUrl: String) {
-        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
-        }
-        val candidates = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.queryIntentActivities(
-                viewIntent,
-                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.queryIntentActivities(viewIntent, PackageManager.MATCH_ALL)
-        }
-        val externalBrowserPkg = candidates
-            .firstOrNull { it.activityInfo.packageName != packageName }
-            ?.activityInfo
-            ?.packageName
-        if (!externalBrowserPkg.isNullOrBlank()) {
-            val externalIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                setPackage(externalBrowserPkg)
-            }
-            try {
-                startActivity(externalIntent)
-            } catch (_: Exception) {
-            }
-        }
     }
 }

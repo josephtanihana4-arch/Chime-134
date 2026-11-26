@@ -1,10 +1,10 @@
 package com.example.data.repository
 
 import android.content.Context
-import com.example.cloud.HabitCategory
-import com.example.cloud.VaultCloudRepository
+import com.example.blocker.HabitCategory
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.DeviceAppScanner
+import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
 import com.example.data.db.SavingsDepositEntity
@@ -13,13 +13,10 @@ import com.example.data.db.VaultDao
 import com.example.data.db.VaultDatabase
 import com.example.security.SecurityPrefs
 import com.example.security.VaultSecurityConfig
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 class VaultRepository(
     private val context: Context,
@@ -88,15 +85,6 @@ class VaultRepository(
         )
     }
 
-    private fun getCloudRepoIfSignedIn(): VaultCloudRepository? {
-        return try {
-            if (Firebase.auth.currentUser == null) return null
-            VaultCloudRepository(context)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     suspend fun recordBlockedAttempt(packageName: String, appLabel: String) {
         dao.incrementBlockAttempts(packageName)
         val title = "Blocked launch: $appLabel"
@@ -110,26 +98,9 @@ class VaultRepository(
             )
         )
         val pkgTokens = packageName.replace('.', ' ').replace('_', ' ')
-        val (_, learnedHabit) = securityPrefs.recordLearnedBankingHabit(
+        securityPrefs.recordLearnedBankingHabit(
             rawUrlOrPortal = null,
             rawQueryOrTitle = "$appLabel $pkgTokens"
-        )
-        val cloudRepo = getCloudRepoIfSignedIn() ?: return
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val habitTerm = learnedHabit ?: appLabel.lowercase()
-        cloudRepo.recordLearnedPortalOrHabit(
-            portalRule = packageName,
-            habitTerm = habitTerm,
-            habitCategory = HabitCategory.APP_LAUNCH_HABIT,
-            hourOfDay = hour
-        )
-        cloudRepo.recordHabitEvent(
-            eventType = EVENT_BLOCK_INTERCEPTED,
-            title = title,
-            detail = detail,
-            targetPortal = packageName,
-            habitPattern = habitTerm,
-            hourOfDay = hour
         )
     }
 
@@ -155,37 +126,19 @@ class VaultRepository(
         )
         val canonical = learnedPortal ?: return@withContext null
         val pattern = (habitTermHint?.takeIf { it.isNotBlank() } ?: learnedHabit ?: canonical).lowercase()
+        val resolvedCategory = if (canonical.contains("chime") || pattern.contains("chime")) {
+            HabitCategory.PREPAID_LOGIN
+        } else {
+            habitCategory
+        }
         val title = "Auto-Learned Bank Login Portal: $canonical"
-        val detail = "VaultLock learned this login habit ($pattern) at $canonical ($url). Future login attempts are blocked automatically."
+        val detail = "VaultLock learned this ${resolvedCategory.name.lowercase().replace('_', ' ')} habit ($pattern) at $canonical ($url). Future attempts are blocked automatically across third-party browsers and portal APKs."
         logSecurityEvent(
             eventType = EVENT_PORTAL_LEARNED,
             title = title,
             detail = detail,
             packageName = canonical
         )
-        val cloudRepo = getCloudRepoIfSignedIn()
-        if (cloudRepo != null) {
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val resolvedCategory = if (canonical.contains("chime") || pattern.contains("chime")) {
-                HabitCategory.PREPAID_LOGIN
-            } else {
-                habitCategory
-            }
-            cloudRepo.recordLearnedPortalOrHabit(
-                portalRule = canonical,
-                habitTerm = pattern,
-                habitCategory = resolvedCategory,
-                hourOfDay = hour
-            )
-            cloudRepo.recordHabitEvent(
-                eventType = EVENT_PORTAL_LEARNED,
-                title = title,
-                detail = detail,
-                targetPortal = canonical,
-                habitPattern = pattern,
-                hourOfDay = hour
-            )
-        }
         canonical
     }
 
@@ -206,33 +159,12 @@ class VaultRepository(
         } else {
             "Blocked Banking Login Portal: $portal"
         }
-        val detail = "VaultLock recorded habit pattern \"$pattern\" ($urlOrPortal) and reinforced 2-year block."
+        val detail = "VaultLock recorded local habit pattern \"$pattern\" (${habitCategory.name.lowercase().replace('_', ' ')}) for $urlOrPortal and reinforced 2-year block."
         logSecurityEvent(
             eventType = EVENT_WEB_BLOCKED,
             title = title,
             detail = detail,
             packageName = portal
-        )
-        val cloudRepo = getCloudRepoIfSignedIn() ?: return@withContext
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val resolvedCategory = if (pattern.contains("chime") || portal.contains("chime")) {
-            HabitCategory.PREPAID_LOGIN
-        } else {
-            habitCategory
-        }
-        cloudRepo.recordLearnedPortalOrHabit(
-            portalRule = portal,
-            habitTerm = pattern,
-            habitCategory = resolvedCategory,
-            hourOfDay = hour
-        )
-        cloudRepo.recordHabitEvent(
-            eventType = EVENT_WEB_BLOCKED,
-            title = title,
-            detail = detail,
-            targetPortal = portal,
-            habitPattern = pattern,
-            hourOfDay = hour
         )
     }
 
@@ -252,11 +184,6 @@ class VaultRepository(
                 title = "Logged entry",
                 detail = "Recorded entry for Month $safeMonth."
             )
-        )
-        getCloudRepoIfSignedIn()?.addCloudDeposit(
-            amountCents = amountCents,
-            note = cleanNote,
-            monthNumber = safeMonth
         )
     }
 
@@ -286,9 +213,14 @@ class VaultRepository(
         installedSet to installedLaunchers
     }
 
+    suspend fun scanInstalledBrowsers(): List<InstalledBrowserApp> = withContext(Dispatchers.IO) {
+        DeviceAppScanner.getInstalledThirdPartyBrowsers(context)
+    }
+
     suspend fun autoDiscoverAndLockInstalledBanksAndMail(
         installedLaunchers: List<InstalledDeviceApp>,
-        learnedHabitTerms: Set<String> = securityPrefs.getConfig().learnedHabitTerms
+        learnedHabitTerms: Set<String> = securityPrefs.getConfig().learnedHabitTerms,
+        detectedBrowserPackages: Set<String> = DeviceAppScanner.getInstalledBrowserPackageSet(context)
     ): Int = withContext(Dispatchers.IO) {
         val existing = dao.getActiveBlockedPackageNames().toSet()
         val discovered = installedLaunchers
@@ -297,7 +229,8 @@ class VaultRepository(
                     packageName = it.packageName,
                     displayName = it.displayName,
                     isNonBankCategory = it.isNonBankCategory,
-                    learnedHabitTerms = learnedHabitTerms
+                    learnedHabitTerms = learnedHabitTerms,
+                    detectedBrowserPackages = detectedBrowserPackages
                 )
             }
             .filter { dao.getBlockedApp(it.packageName) == null }
@@ -363,12 +296,14 @@ class VaultRepository(
             ?: packageName
 
         val learnedHabits = securityPrefs.getConfig().learnedHabitTerms
+        val detectedBrowsers = DeviceAppScanner.getInstalledBrowserPackageSet(context)
         val isRestrictedInstall = catalogMatch != null ||
             BankingAppCatalog.isLikelyBankOrMailApp(
                 packageName = packageName,
                 displayName = displayName,
                 isNonBankCategory = isNonBankCategory,
-                learnedHabitTerms = learnedHabits
+                learnedHabitTerms = learnedHabits,
+                detectedBrowserPackages = detectedBrowsers
             ) ||
             (existing?.isBlocked == true)
 
@@ -397,29 +332,10 @@ class VaultRepository(
             )
         )
         val pkgTokens = packageName.replace('.', ' ').replace('_', ' ')
-        val (_, learnedHabit) = securityPrefs.recordLearnedBankingHabit(
+        securityPrefs.recordLearnedBankingHabit(
             rawUrlOrPortal = null,
             rawQueryOrTitle = "$displayName $pkgTokens"
         )
-        val cloudRepo = getCloudRepoIfSignedIn()
-        if (cloudRepo != null) {
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val habitTerm = learnedHabit ?: displayName.lowercase()
-            cloudRepo.recordLearnedPortalOrHabit(
-                portalRule = packageName,
-                habitTerm = habitTerm,
-                habitCategory = HabitCategory.APP_LAUNCH_HABIT,
-                hourOfDay = hour
-            )
-            cloudRepo.recordHabitEvent(
-                eventType = EVENT_INSTALL_BLOCKED,
-                title = title,
-                detail = detail,
-                targetPortal = packageName,
-                habitPattern = habitTerm,
-                hourOfDay = hour
-            )
-        }
         try {
             val uninstallIntent = android.content.Intent(
                 android.content.Intent.ACTION_DELETE,
@@ -472,43 +388,6 @@ class VaultRepository(
             rawQueryOrTitle = "$resolvedLabel $pkgTokens"
         )
         resolvedLabel
-    }
-
-    suspend fun autoLockLearnedApkFromCloud(
-        packageName: String,
-        displayNameHint: String
-    ) = withContext(Dispatchers.IO) {
-        val cleanPkg = packageName.trim()
-        if (cleanPkg.isBlank() ||
-            cleanPkg == context.packageName ||
-            cleanPkg.contains('/') ||
-            !cleanPkg.contains('.') ||
-            BankingAppCatalog.isBrowserApp(cleanPkg) ||
-            BankingAppCatalog.isProtectedSettingsPackage(cleanPkg) ||
-            BankingAppCatalog.installerAndStorePackages.contains(cleanPkg) ||
-            BankingAppCatalog.isSoftwareUpdatePackage(cleanPkg)
-        ) {
-            return@withContext
-        }
-        val existing = dao.getBlockedApp(cleanPkg)
-        if (existing != null) {
-            if (!existing.isBlocked) {
-                dao.setAppBlocked(cleanPkg, true)
-            }
-            return@withContext
-        }
-        val resolvedName = displayNameHint.trim().ifBlank { cleanPkg }
-        dao.insertBlockedAppsIfMissing(
-            listOf(
-                BlockedAppEntity(
-                    packageName = cleanPkg,
-                    displayName = resolvedName,
-                    category = BankingAppCatalog.inferCategory(cleanPkg, resolvedName),
-                    isBlocked = true,
-                    isCustom = true
-                )
-            )
-        )
     }
 
     companion object {

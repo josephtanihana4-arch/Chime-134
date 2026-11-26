@@ -19,7 +19,8 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.example.MainActivity
+import com.example.data.repository.VaultRepository
+import com.example.security.SystemPermissionsHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -228,7 +229,7 @@ class OverlayShieldWindow(context: Context) {
         }
 
         val searchButton = Button(appContext).apply {
-            text = "Open Safe Google Search"
+            text = "Open Play Store Browser"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             isAllCaps = false
@@ -238,7 +239,7 @@ class OverlayShieldWindow(context: Context) {
                 cornerRadius = dp(16).toFloat()
                 setStroke(dp(1), Color.parseColor("#F59E0B"))
             }
-            setOnClickListener { openSafeSearchInVaultLock() }
+            setOnClickListener { openExternalPlayStoreBrowser() }
         }
 
         val spacerSmall = View(appContext).apply {
@@ -343,15 +344,17 @@ class OverlayShieldWindow(context: Context) {
         }
     }
 
-    private fun openSafeSearchInVaultLock() {
+    private fun openExternalPlayStoreBrowser() {
         dismiss()
-        val intent = Intent(appContext, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(MainActivity.EXTRA_OPEN_SEARCH, true)
-        }
-        try {
-            appContext.startActivity(intent)
+        val preferred = try {
+            VaultRepository.getInstance(appContext).securityPrefs.getConfig().preferredBrowserPackage
         } catch (_: Exception) {
+            ""
         }
+        SystemPermissionsHelper.launchThirdPartyBrowser(
+            context = appContext,
+            targetUrl = "https://www.google.com",
+            preferredPackage = preferred
+        )
     }
 }

@@ -2,11 +2,20 @@ package com.example.blocker
 
 import java.net.URI
 
+enum class HabitCategory {
+    WEB_PORTAL_LOGIN,
+    PREPAID_LOGIN,
+    SEARCH_HABIT,
+    APP_LAUNCH_HABIT,
+    UNKNOWN
+}
+
 /**
- * Pure Kotlin HTTP/HTTPS URL and hostname filter for VaultLock's Link Guard
- * and in-app Safe Research Browser.
+ * Pure Kotlin HTTP/HTTPS URL, search query, and banking habit filter for VaultLock's
+ * Link Guard and External Third-Party Browser Shield.
  *
- * Operates strictly at the URL/WebView navigation layer with NO VPN and NO DNS interception.
+ * Operates strictly at the real Android Intent & OS monitoring layer with NO VPN,
+ * NO DNS interception, NO built-in WebView browser, and NO simulation.
  */
 object WebBlockFilter {
 

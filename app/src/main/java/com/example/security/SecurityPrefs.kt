@@ -33,7 +33,8 @@ data class VaultSecurityConfig(
     val customBlockedUrls: Set<String> = DEFAULT_BLOCKED_LOGIN_URLS,
     val learnedBankPortals: Set<String> = DEFAULT_LEARNED_PORTALS,
     val learnedHabitTerms: Set<String> = DEFAULT_HABIT_TERMS,
-    val learnedHabitCounts: Map<String, Int> = emptyMap()
+    val learnedHabitCounts: Map<String, Int> = emptyMap(),
+    val preferredBrowserPackage: String = ""
 ) {
     companion object {
         val DEFAULT_BLOCKED_LOGIN_URLS: Set<String> = setOf("app.chime.com/login")
@@ -617,37 +618,12 @@ class SecurityPrefs(context: Context) {
         return canonical to habitTerm
     }
 
-    fun mergeCloudLearnedRules(
-        portals: Set<String>,
-        habitTerms: Set<String>,
-        habitCounts: Map<String, Int> = emptyMap()
-    ) {
-        if (portals.isEmpty() && habitTerms.isEmpty() && habitCounts.isEmpty()) return
-        val mergedPortals = (getLearnedBankLoginPortals() + portals)
-            .map { it.trim().lowercase() }
-            .filter { it.isNotBlank() }
-            .toSet()
-        val mergedCustom = (getCustomBlockedUrls() + mergedPortals)
-            .map { it.trim().lowercase() }
-            .filter { it.isNotBlank() }
-            .toSet()
-        val mergedTerms = (getLearnedHabitTerms() + habitTerms)
-            .map { it.trim().lowercase() }
-            .filter { it.length >= 3 }
-            .toSet()
-        val mergedCounts = getLearnedHabitCounts().toMutableMap()
-        habitCounts.forEach { (term, cloudCount) ->
-            val clean = term.trim().lowercase()
-            if (clean.length >= 3 && cloudCount > 0) {
-                mergedCounts[clean] = maxOf(mergedCounts[clean] ?: 0, cloudCount)
-            }
-        }
-        prefs.edit()
-            .putStringSet(KEY_LEARNED_BANK_PORTALS, mergedPortals)
-            .putStringSet(KEY_CUSTOM_BLOCKED_URLS, mergedCustom)
-            .putStringSet(KEY_LEARNED_HABIT_TERMS, mergedTerms)
-            .putStringSet(KEY_LEARNED_HABIT_COUNTS, mergedCounts.entries.map { "${it.key}|${it.value}" }.toSet())
-            .apply()
+    fun getPreferredBrowserPackage(): String {
+        return prefs.getString(KEY_PREFERRED_BROWSER_PACKAGE, null).orEmpty().trim()
+    }
+
+    fun setPreferredBrowserPackage(packageName: String) {
+        prefs.edit().putString(KEY_PREFERRED_BROWSER_PACKAGE, packageName.trim()).apply()
         emitUpdate()
     }
 
@@ -695,7 +671,8 @@ class SecurityPrefs(context: Context) {
             customBlockedUrls = getCustomBlockedUrls(),
             learnedBankPortals = getLearnedBankLoginPortals(),
             learnedHabitTerms = getLearnedHabitTerms(),
-            learnedHabitCounts = getLearnedHabitCounts()
+            learnedHabitCounts = getLearnedHabitCounts(),
+            preferredBrowserPackage = getPreferredBrowserPackage()
         )
     }
 
@@ -730,6 +707,7 @@ class SecurityPrefs(context: Context) {
         private const val KEY_LEARNED_BANK_PORTALS = "learned_bank_portals"
         private const val KEY_LEARNED_HABIT_TERMS = "learned_habit_terms"
         private const val KEY_LEARNED_HABIT_COUNTS = "learned_habit_counts"
+        private const val KEY_PREFERRED_BROWSER_PACKAGE = "preferred_browser_package"
         private const val MAX_ATTEMPTS_BEFORE_COOLDOWN = 5
     }
 }

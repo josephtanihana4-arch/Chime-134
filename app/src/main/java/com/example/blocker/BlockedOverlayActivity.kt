@@ -133,12 +133,13 @@ class BlockedOverlayActivity : ComponentActivity() {
                         startActivity(gamesIntent)
                         finish()
                     },
-                    onOpenSafeSearch = {
-                        val searchIntent = Intent(this, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                            putExtra(MainActivity.EXTRA_OPEN_SEARCH, true)
-                        }
-                        startActivity(searchIntent)
+                    onOpenExternalBrowser = {
+                        val preferred = repository.securityPrefs.getConfig().preferredBrowserPackage
+                        SystemPermissionsHelper.launchThirdPartyBrowser(
+                            context = this,
+                            targetUrl = "https://www.google.com",
+                            preferredPackage = preferred
+                        )
                         finish()
                     }
                 )
@@ -177,7 +178,7 @@ private fun BlockedShieldScreen(
     onOpenBluetoothSettings: () -> Unit,
     onAdminAuthorized: () -> Unit,
     onOpenGamesHub: () -> Unit,
-    onOpenSafeSearch: () -> Unit
+    onOpenExternalBrowser: () -> Unit
 ) {
     val config = remember { repository.securityPrefs.getConfig() }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -270,7 +271,7 @@ private fun BlockedShieldScreen(
                             blockedAppName.contains("AI Studio", ignoreCase = true)) ->
                             "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 2-year savings lock. General research and video websites remain open."
                         isWebShield ->
-                            "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked in both VaultLock's Built-in Google Search Engine and external browsers (zero VPN/DNS). VaultLock automatically learns login portals to block future attempts immediately while safe research and video sites stay open."
+                            "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked across Link Guard and Play Store third-party browsers (zero VPN/DNS, zero built-in browser). VaultLock learns banking habits in 1 try and blocks every repeat automatically."
                         isInstallGuard ->
                             "VaultLock detected a restricted bank, prepaid bank, or Yahoo Mail installation and locked it during your 2-year lock. Social, games, and non-bank apps remain allowed."
                         isTamperShield ->
@@ -371,11 +372,11 @@ private fun BlockedShieldScreen(
             }
 
             OutlinedButton(
-                onClick = onOpenSafeSearch,
+                onClick = onOpenExternalBrowser,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .testTag("overlay_open_safe_search_button"),
+                    .testTag("overlay_open_external_browser_button"),
                 border = BorderStroke(1.dp, EmeraldShield),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldShield)
@@ -388,7 +389,7 @@ private fun BlockedShieldScreen(
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = "Open Safe Google Search",
+                    text = "Open Play Store Browser",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )

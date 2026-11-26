@@ -29,7 +29,7 @@ import kotlin.random.Random
 
 @Composable
 fun GamesAndGeminiHubScreen(
-    onOpenSafeSearch: () -> Unit = {}
+    onOpenExternalBrowser: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Reflex Game, 1 = Memory Grid
 
@@ -61,16 +61,16 @@ fun GamesAndGeminiHubScreen(
                         color = Color.White
                     )
                     Text(
-                        text = "Interactive focus games & live Google Search redirect",
+                        text = "Interactive focus games & Play Store browser redirect",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFA0AEC0)
                     )
                 }
                 OutlinedButton(
-                    onClick = onOpenSafeSearch,
+                    onClick = onOpenExternalBrowser,
                     border = BorderStroke(1.dp, EmeraldShield),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.testTag("hub_open_google_search_button")
+                    modifier = Modifier.testTag("hub_open_external_browser_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Search,
@@ -80,7 +80,7 @@ fun GamesAndGeminiHubScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Google",
+                        text = "Browser",
                         style = MaterialTheme.typography.labelMedium,
                         color = EmeraldShield,
                         fontWeight = FontWeight.Bold

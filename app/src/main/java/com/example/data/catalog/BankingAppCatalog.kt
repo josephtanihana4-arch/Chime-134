@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import com.example.data.db.BlockedAppEntity
 
@@ -18,6 +19,12 @@ data class InstalledDeviceApp(
     val packageName: String,
     val displayName: String,
     val isNonBankCategory: Boolean = false
+)
+
+data class InstalledBrowserApp(
+    val packageName: String,
+    val displayName: String,
+    val isDefaultHandler: Boolean = false
 )
 
 object BankingAppCatalog {
@@ -342,10 +349,21 @@ object BankingAppCatalog {
         "com.yandex.browser"
     )
 
-    fun isBrowserApp(packageName: String): Boolean {
+    fun isBrowserApp(
+        packageName: String,
+        detectedBrowserPackages: Set<String> = emptySet()
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        if (detectedBrowserPackages.contains(packageName)) return true
         if (browserPackages.contains(packageName)) return true
         val lower = packageName.lowercase()
-        return lower.contains("browser") || lower.contains("chrome")
+        return lower.contains("browser") ||
+            lower.contains("chrome") ||
+            lower.contains("firefox") ||
+            lower.contains("sbrowser") ||
+            lower.contains("duckduckgo") ||
+            lower.contains("vivaldi") ||
+            lower.contains("opera")
     }
 
     fun getCatalogMatch(packageName: String): CatalogBankApp? {
@@ -532,12 +550,13 @@ object BankingAppCatalog {
         displayName: String,
         isNonBankCategory: Boolean = false,
         learnedHabitTerms: Set<String> = emptySet(),
-        activeClassName: String? = null
+        activeClassName: String? = null,
+        detectedBrowserPackages: Set<String> = emptySet()
     ): Boolean {
         if (packageName.isBlank()) return false
         if (getCatalogMatch(packageName) != null) return true
         if (isNonBankCategory) return false
-        if (isBrowserApp(packageName) ||
+        if (isBrowserApp(packageName, detectedBrowserPackages) ||
             isBluetoothOrMusicApp(packageName, displayName) ||
             protectedSystemPackages.contains(packageName) ||
             installerAndStorePackages.contains(packageName) ||
@@ -632,5 +651,86 @@ object DeviceAppScanner {
             .distinctBy { it.packageName }
             .sortedBy { it.displayName.lowercase() }
             .toList()
+    }
+
+    /**
+     * Dynamically discovers ALL third-party Play Store & device browser APKs capable of
+     * handling HTTP/HTTPS web browsing via real Android PackageManager Intent resolution
+     * (accepts any installed browser APK with zero hardcoded browser limits).
+     */
+    fun getInstalledThirdPartyBrowsers(context: Context): List<InstalledBrowserApp> {
+        val pm = context.packageManager
+        val ownPackage = context.packageName
+        val httpsIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        val httpIntent = Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com")).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+
+        val defaultResolvedPkg = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.resolveActivity(
+                    httpsIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.resolveActivity(httpsIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }?.activityInfo?.packageName
+        } catch (_: Exception) {
+            null
+        }
+
+        val resolveInfos = buildList {
+            for (queryIntent in listOf(httpsIntent, httpIntent)) {
+                val results = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.queryIntentActivities(
+                            queryIntent,
+                            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.queryIntentActivities(queryIntent, PackageManager.MATCH_ALL)
+                    }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                addAll(results)
+            }
+        }
+
+        return resolveInfos
+            .asSequence()
+            .mapNotNull { info ->
+                val activityInfo = info.activityInfo ?: return@mapNotNull null
+                val pkg = activityInfo.packageName ?: return@mapNotNull null
+                if (pkg == ownPackage || pkg == "android") return@mapNotNull null
+                val appLabel = try {
+                    val appInfo = activityInfo.applicationInfo
+                    if (appInfo != null) {
+                        pm.getApplicationLabel(appInfo).toString()
+                    } else {
+                        info.loadLabel(pm).toString()
+                    }
+                } catch (_: Exception) {
+                    info.loadLabel(pm)?.toString()
+                }?.takeIf { it.isNotBlank() }
+                    ?: BankingAppCatalog.friendlySystemAppName(pkg)
+                    ?: pkg
+                InstalledBrowserApp(
+                    packageName = pkg,
+                    displayName = appLabel,
+                    isDefaultHandler = pkg == defaultResolvedPkg
+                )
+            }
+            .distinctBy { it.packageName }
+            .sortedWith(compareByDescending<InstalledBrowserApp> { it.isDefaultHandler }.thenBy { it.displayName.lowercase() })
+            .toList()
+    }
+
+    fun getInstalledBrowserPackageSet(context: Context): Set<String> {
+        return getInstalledThirdPartyBrowsers(context).map { it.packageName }.toSet()
     }
 }
