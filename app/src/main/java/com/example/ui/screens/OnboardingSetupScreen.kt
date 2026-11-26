@@ -1,0 +1,549 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PublicOff
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.ui.components.ADMIN_PIN_LENGTH
+import com.example.ui.components.NumericPinPad
+import com.example.ui.components.PinDotsIndicator
+import com.example.ui.theme.CrimsonLock
+import com.example.ui.theme.DeepVaultNavy
+import com.example.ui.theme.EmeraldShield
+import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.SovereignGold
+
+@Composable
+fun OnboardingSetupScreen(
+    onSetupComplete: (
+        masterPin: String,
+        separateAppPin: String,
+        includeCoreBanks: Boolean,
+        enableWebBlocker: Boolean
+    ) -> Unit
+) {
+    var step by remember { mutableIntStateOf(0) }
+    var includeCoreBanks by remember { mutableStateOf(true) }
+    var enableWebBlocker by remember { mutableStateOf(true) }
+    var masterPin by remember { mutableStateOf("") }
+    var separateAppPin by remember { mutableStateOf("") }
+    var confirmSeparatePin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(ObsidianVoid, DeepVaultNavy)
+                )
+            )
+            .systemBarsPadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 560.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .clip(RoundedCornerShape(24.dp))
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_vault_banner),
+                    contentDescription = "VaultLock Security Vault",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.2f),
+                                    ObsidianVoid.copy(alpha = 0.92f)
+                                )
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = EmeraldShield,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "STEP ${step + 1} OF 4",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldShield
+                        )
+                    }
+                    Text(
+                        text = when (step) {
+                            0 -> "2-Year Bank & Prepaid Lock"
+                            1 -> "Set Vault Master PIN"
+                            2 -> "Set Separate In-App PIN"
+                            else -> "Confirm & Seal 2-Year Vault"
+                        },
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White
+                    )
+                }
+            }
+
+            when (step) {
+                0 -> {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalance,
+                                    contentDescription = null,
+                                    tint = SovereignGold
+                                )
+                                Text(
+                                    text = "Configure 2-Year Block Scope",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                            Text(
+                                text = "VaultLock blocks any banking institution, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), and Yahoo Mail for 2 full years (24 months). Unlocking, making the APK inactive, and uninstalling VaultLock are blocked during the 2-year unit.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = includeCoreBanks,
+                                        onCheckedChange = { includeCoreBanks = it },
+                                        colors = CheckboxDefaults.colors(checkedColor = EmeraldShield)
+                                    )
+                                    Column(modifier = Modifier.padding(start = 6.dp)) {
+                                        Text(
+                                            text = "Block All Bank Institutions & Prepaid Banks",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = "Blocks Chime, Netspend, Green Dot, GO2bank, Bluebird, Serve, Chase, BofA, Credit Unions, Yahoo Mail & 45+ apps.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = enableWebBlocker,
+                                        onCheckedChange = { enableWebBlocker = it },
+                                        colors = CheckboxDefaults.colors(checkedColor = EmeraldShield)
+                                    )
+                                    Column(modifier = Modifier.padding(start = 6.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PublicOff,
+                                                contentDescription = null,
+                                                tint = EmeraldShield,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Block Online Banking Websites",
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                        }
+                                        Text(
+                                            text = "Filters online banking portals, .bank domains & prepaid bank sites via Link Guard & Safe Research Browser (no VPN/DNS) while allowing videos and research.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    pinError = null
+                                    step = 1
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .testTag("onboarding_next_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldShield,
+                                    contentColor = ObsidianVoid
+                                ),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text(
+                                    text = "Continue to Vault Master PIN",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null
+                                )
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { step = 0 }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back"
+                                    )
+                                }
+                                Text(
+                                    text = "Set 6-Digit Vault Master PIN",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                            Text(
+                                text = "This Vault Master PIN seals the 2-year commitment and rotates your cycle after 2 years. You will next set a DIFFERENT Separate In-App PIN.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            PinDotsIndicator(
+                                pinLength = ADMIN_PIN_LENGTH,
+                                filledCount = masterPin.length
+                            )
+                            NumericPinPad(
+                                onDigit = { digit ->
+                                    if (masterPin.length < ADMIN_PIN_LENGTH) {
+                                        val next = masterPin + digit
+                                        masterPin = next
+                                        if (next.length == ADMIN_PIN_LENGTH) {
+                                            separateAppPin = ""
+                                            pinError = null
+                                            step = 2
+                                        }
+                                    }
+                                },
+                                onBackspace = {
+                                    if (masterPin.isNotEmpty()) masterPin = masterPin.dropLast(1)
+                                },
+                                onClear = { masterPin = "" }
+                            )
+                        }
+                    }
+                }
+
+                2 -> {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = {
+                                    masterPin = ""
+                                    separateAppPin = ""
+                                    pinError = null
+                                    step = 1
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back"
+                                    )
+                                }
+                                Text(
+                                    text = "Set Separate In-App PIN",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                            Text(
+                                text = "Choose a DIFFERENT 6-digit Separate In-App PIN used inside VaultLock controls. It cannot be the same as your Vault Master PIN.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            PinDotsIndicator(
+                                pinLength = ADMIN_PIN_LENGTH,
+                                filledCount = separateAppPin.length,
+                                isError = pinError != null
+                            )
+                            if (pinError != null) {
+                                Text(
+                                    text = pinError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CrimsonLock,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            NumericPinPad(
+                                onDigit = { digit ->
+                                    pinError = null
+                                    if (separateAppPin.length < ADMIN_PIN_LENGTH) {
+                                        val next = separateAppPin + digit
+                                        separateAppPin = next
+                                        if (next.length == ADMIN_PIN_LENGTH) {
+                                            if (next == masterPin) {
+                                                pinError = "Must be different from your Vault Master PIN."
+                                                separateAppPin = ""
+                                            } else {
+                                                confirmSeparatePin = ""
+                                                step = 3
+                                            }
+                                        }
+                                    }
+                                },
+                                onBackspace = {
+                                    if (separateAppPin.isNotEmpty()) {
+                                        separateAppPin = separateAppPin.dropLast(1)
+                                    }
+                                },
+                                onClear = { separateAppPin = "" }
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = {
+                                    separateAppPin = ""
+                                    confirmSeparatePin = ""
+                                    pinError = null
+                                    step = 2
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back"
+                                    )
+                                }
+                                Text(
+                                    text = "Confirm Separate In-App PIN",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                            Text(
+                                text = "Re-enter your Separate In-App PIN to seal the 2-year lock. Locked apps cannot be unlocked and VaultLock cannot be made inactive or uninstalled during the 2-year unit.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            PinDotsIndicator(
+                                pinLength = ADMIN_PIN_LENGTH,
+                                filledCount = confirmSeparatePin.length,
+                                isError = pinError != null
+                            )
+                            if (pinError != null) {
+                                Text(
+                                    text = pinError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CrimsonLock
+                                )
+                            }
+                            NumericPinPad(
+                                onDigit = { digit ->
+                                    pinError = null
+                                    if (confirmSeparatePin.length < ADMIN_PIN_LENGTH) {
+                                        val next = confirmSeparatePin + digit
+                                        confirmSeparatePin = next
+                                        if (next.length == ADMIN_PIN_LENGTH) {
+                                            if (next == separateAppPin && next != masterPin) {
+                                                onSetupComplete(
+                                                    masterPin,
+                                                    separateAppPin,
+                                                    includeCoreBanks,
+                                                    enableWebBlocker
+                                                )
+                                            } else {
+                                                pinError = "Separate PIN did not match. Try again."
+                                                confirmSeparatePin = ""
+                                            }
+                                        }
+                                    }
+                                },
+                                onBackspace = {
+                                    if (confirmSeparatePin.isNotEmpty()) {
+                                        confirmSeparatePin = confirmSeparatePin.dropLast(1)
+                                    }
+                                },
+                                onClear = { confirmSeparatePin = "" }
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = EmeraldShield,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Dual PBKDF2 PINs • Sealed Per 2 Years",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = EmeraldShield.copy(alpha = 0.1f),
+                border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = EmeraldShield,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Uses real Android Usage Access, Overlay Shield, Uninstaller Guard, Link Guard, Safe Browser, and Device Admin — zero VPN/DNS, no simulator.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}

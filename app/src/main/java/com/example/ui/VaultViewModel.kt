@@ -1,0 +1,697 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.blocker.BlockerMonitorService
+import com.example.data.catalog.BankingAppCatalog
+import com.example.data.catalog.InstalledDeviceApp
+import com.example.data.db.BlockedAppEntity
+import com.example.data.db.SavingsDepositEntity
+import com.example.data.db.SecurityEventEntity
+import com.example.data.repository.VaultRepository
+import com.example.security.SecurityPrefs
+import com.example.security.SystemPermissionsHelper
+import com.example.security.SystemProtectionStatus
+import com.example.security.VaultSecurityConfig
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+sealed interface PendingAdminAction {
+    val promptTitle: String
+    val promptSubtitle: String
+    val isSealedDuringTwoYearUnit: Boolean
+    val requiresMasterPin: Boolean
+        get() = false
+
+    data class ToggleAppBlock(
+        val packageName: String,
+        val displayName: String,
+        val targetBlocked: Boolean
+    ) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !targetBlocked
+        override val promptTitle: String =
+            if (targetBlocked) "Lock $displayName" else "Unlock $displayName"
+        override val promptSubtitle: String =
+            if (targetBlocked) {
+                "Enter your Separate In-App PIN (not your Vault Master PIN) to lock $displayName."
+            } else {
+                "Enter your Separate In-App PIN to unblock $displayName after the 2-year lock completes."
+            }
+    }
+
+    data class AddCustomApp(
+        val packageName: String,
+        val displayName: String,
+        val category: String
+    ) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val promptTitle: String = "Add $displayName to VaultLock"
+        override val promptSubtitle: String =
+            "Enter your Separate In-App PIN (must differ from Master PIN) to lock this app."
+    }
+
+    data class AddCustomBlockedLink(
+        val url: String
+    ) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val promptTitle: String = "Block Web Login Link"
+        override val promptSubtitle: String =
+            "Enter your Separate In-App PIN to lock this banking or login link for the 2-year unit."
+    }
+
+    data class RemoveCustomApp(val app: BlockedAppEntity) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = true
+        override val promptTitle: String = "Remove ${app.displayName}"
+        override val promptSubtitle: String =
+            "Removing a blocked app is sealed until your 2-year lock completes."
+    }
+
+    data class SetProtectionActive(val active: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !active
+        override val promptTitle: String =
+            if (active) "Keep Blocker Shield Active" else "Inactivate VaultLock APK"
+        override val promptSubtitle: String =
+            if (active) {
+                "Enter your Separate In-App PIN to reinforce real-time Chime, bank & Yahoo Mail protection."
+            } else {
+                "Making the VaultLock APK inactive is not allowed during the 2-year lock unit."
+            }
+    }
+
+    data class SetTamperGuard(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Enable Anti-Tamper & Uninstall Guard" else "Disable Anti-Tamper Guard"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN to enable Settings & Uninstaller protection."
+            } else {
+                "Disabling Anti-Tamper & Uninstall protection is not allowed during the 2-year unit."
+            }
+    }
+
+    data class SetInstallBlocker(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Enable New Bank Install Lock" else "Disable New Bank Install Lock"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN to auto-lock newly installed bank, prepaid & Yahoo Mail apps."
+            } else {
+                "Disabling automatic new bank install locking is not allowed during the 2-year unit."
+            }
+    }
+
+    data class SetAiStudioWebBlocker(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Block AI Studio in Safe Browser" else "Allow AI Studio in Safe Browser"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN to block aistudio.google.com in Safe Browser & Link Guard (no VPN/DNS)."
+            } else {
+                "Disabling AI Studio Web Blocker is sealed until the 2-year unit completes."
+            }
+    }
+
+    data class SetOnlineBankingWebBlocker(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Block Online & Prepaid Banking Web" else "Allow Online Banking Web"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN to block online banking, bank institutions & prepaid bank URLs (no VPN/DNS)."
+            } else {
+                "Disabling the Online & Prepaid Banking Web Blocker is not allowed during the 2-year unit."
+            }
+    }
+
+    data class SetAutoRelockEveryTwoYears(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Enable Auto-Lock Per 2 Years" else "Disable Auto-Lock Per 2 Years"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN so VaultLock automatically re-locks every 2 years."
+            } else {
+                "Disabling 2-year auto-relock is not allowed during the 2-year unit."
+            }
+    }
+
+    data object ExtendLockTwoYears : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val promptTitle: String = "Extend 2-Year Commitment"
+        override val promptSubtitle: String =
+            "Enter your Separate In-App PIN to lock in an additional 2 years."
+    }
+
+    data object DeactivateDeviceAdmin : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = true
+        override val promptTitle: String = "Uninstall / Remove Protection"
+        override val promptSubtitle: String =
+            "Uninstalling VaultLock or deactivating Device Admin is blocked during the 2-year lock unit."
+    }
+
+    data object StartNextTwoYearPinCycle : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val requiresMasterPin: Boolean = true
+        override val promptTitle: String = "Verify Completed 2-Year Master PIN"
+        override val promptSubtitle: String =
+            "Enter your Vault Master PIN to configure a fresh 2-year Master PIN and Separate In-App PIN."
+    }
+}
+
+data class VaultUiState(
+    val config: VaultSecurityConfig = VaultSecurityConfig(),
+    val systemStatus: SystemProtectionStatus = SystemProtectionStatus(),
+    val blockedApps: List<BlockedAppEntity> = emptyList(),
+    val installedPackageNames: Set<String> = emptySet(),
+    val installedDeviceApps: List<InstalledDeviceApp> = emptyList(),
+    val deposits: List<SavingsDepositEntity> = emptyList(),
+    val totalSavedCents: Long = 0L,
+    val totalBlockedAttempts: Int = 0,
+    val securityEvents: List<SecurityEventEntity> = emptyList(),
+    val nowMillis: Long = System.currentTimeMillis()
+)
+
+class VaultViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val appContext = application.applicationContext
+    private val repository = VaultRepository.getInstance(appContext)
+
+    private val _systemStatus = MutableStateFlow(SystemPermissionsHelper.getStatus(appContext))
+    private val _installedPackageNames = MutableStateFlow<Set<String>>(emptySet())
+    private val _installedDeviceApps = MutableStateFlow<List<InstalledDeviceApp>>(emptyList())
+    private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
+
+    private val _pendingAction = MutableStateFlow<PendingAdminAction?>(null)
+    val pendingAction: StateFlow<PendingAdminAction?> = _pendingAction.asStateFlow()
+
+    private val _pinError = MutableStateFlow<String?>(null)
+    val pinError: StateFlow<String?> = _pinError.asStateFlow()
+
+    private val _showNewCyclePinDialog = MutableStateFlow(false)
+    val showNewCyclePinDialog: StateFlow<Boolean> = _showNewCyclePinDialog.asStateFlow()
+
+    private val _separatePinSetupError = MutableStateFlow<String?>(null)
+    val separatePinSetupError: StateFlow<String?> = _separatePinSetupError.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow<String?>(null)
+    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private val deviceSnapshotFlow = combine(
+        _systemStatus,
+        _installedPackageNames,
+        _installedDeviceApps,
+        _nowMillis
+    ) { sys, installedSet, installedList, now ->
+        DeviceSnapshot(sys, installedSet, installedList, now)
+    }
+
+    private val vaultDataFlow = combine(
+        repository.securityConfig,
+        repository.blockedApps,
+        repository.deposits,
+        repository.totalSavedCents,
+        repository.totalBlockedAttempts,
+        repository.securityEvents
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        VaultDataSnapshot(
+            config = values[0] as VaultSecurityConfig,
+            blockedApps = values[1] as List<BlockedAppEntity>,
+            deposits = values[2] as List<SavingsDepositEntity>,
+            totalSavedCents = values[3] as Long,
+            totalBlockedAttempts = values[4] as Int,
+            securityEvents = values[5] as List<SecurityEventEntity>
+        )
+    }
+
+    val uiState: StateFlow<VaultUiState> = combine(
+        vaultDataFlow,
+        deviceSnapshotFlow
+    ) { data, dev ->
+        VaultUiState(
+            config = data.config,
+            systemStatus = dev.systemStatus,
+            blockedApps = data.blockedApps,
+            installedPackageNames = dev.installedSet,
+            installedDeviceApps = dev.installedList,
+            deposits = data.deposits,
+            totalSavedCents = data.totalSavedCents,
+            totalBlockedAttempts = data.totalBlockedAttempts,
+            securityEvents = data.securityEvents,
+            nowMillis = dev.nowMillis
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = VaultUiState(
+            config = repository.securityPrefs.getConfig(),
+            systemStatus = SystemPermissionsHelper.getStatus(appContext)
+        )
+    )
+
+    init {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            val cfg = repository.securityPrefs.getConfig()
+            if (cfg.hasActiveTwoYearLock && !cfg.isProtectionActive) {
+                repository.securityPrefs.setProtectionActive(true)
+            }
+            refreshDeviceState()
+            if (repository.securityPrefs.getConfig().isProtectionActive || cfg.hasActiveTwoYearLock) {
+                BlockerMonitorService.start(appContext)
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                val now = System.currentTimeMillis()
+                val rolledCycle = repository.securityPrefs.checkAndRolloverTwoYearCycleIfNeeded(now)
+                if (rolledCycle != null) {
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_LOCK_STARTED,
+                        title = "Auto-Locked for 2-Year Cycle #$rolledCycle",
+                        detail = "VaultLock automatically re-locked itself for the next 2-year term."
+                    )
+                    BlockerMonitorService.start(appContext)
+                }
+                val cfg = repository.securityPrefs.getConfig()
+                if (cfg.hasActiveTwoYearLock && !BlockerMonitorService.isRunning) {
+                    BlockerMonitorService.start(appContext)
+                }
+                _nowMillis.value = now
+                delay(1_000L)
+            }
+        }
+    }
+
+    fun refreshDeviceState() {
+        _systemStatus.value = SystemPermissionsHelper.getStatus(appContext)
+        val config = repository.securityPrefs.getConfig()
+        if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
+            repository.securityPrefs.setProtectionActive(true)
+        }
+        if ((config.isProtectionActive || config.hasActiveTwoYearLock) && !BlockerMonitorService.isRunning) {
+            BlockerMonitorService.start(appContext)
+        }
+        viewModelScope.launch {
+            val (installedSet, installedList) = repository.scanInstalledApps()
+            _installedPackageNames.value = installedSet
+            _installedDeviceApps.value = installedList
+            repository.autoDiscoverAndLockInstalledBanksAndMail(installedList)
+        }
+    }
+
+    fun scanInstalledBanksNow() {
+        viewModelScope.launch {
+            val (installedSet, installedList) = repository.scanInstalledApps()
+            _installedPackageNames.value = installedSet
+            _installedDeviceApps.value = installedList
+            val newlyLocked = repository.autoDiscoverAndLockInstalledBanksAndMail(installedList)
+            _statusBanner.value = if (newlyLocked > 0) {
+                "Auto-locked $newlyLocked newly detected bank/mail app(s) on this device."
+            } else {
+                "Scanned ${installedList.size} device apps — Chime, Yahoo Mail & detected banks are locked."
+            }
+        }
+    }
+
+    fun completeOnboardingSetup(
+        masterPin: String,
+        separateAppPin: String,
+        includeChimeBanksAndYahoo: Boolean,
+        enableOnlineBankingWebBlocker: Boolean = true
+    ) {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            if (!repository.securityPrefs.setDualPins(masterPin, separateAppPin)) {
+                _statusBanner.value = "Separate In-App PIN cannot be the same as your Vault Master PIN."
+                return@launch
+            }
+            repository.securityPrefs.startTwoYearCommitment(savingsGoalCents = 0L)
+            repository.securityPrefs.setOnlineBankingWebBlockerEnabled(enableOnlineBankingWebBlocker)
+            if (includeChimeBanksAndYahoo) {
+                BankingAppCatalog.knownBankingApps.forEach { app ->
+                    if (app.defaultBlocked) {
+                        repository.setAppBlocked(app.packageName, app.displayName, true)
+                    }
+                }
+            }
+            repository.logSecurityEvent(
+                eventType = VaultRepository.EVENT_LOCK_STARTED,
+                title = "2-Year Bank & Prepaid Lock Armed",
+                detail = "Dual separate PINs armed; unlocking, inactivity, and VaultLock uninstallation are blocked for 2 years."
+            )
+            BlockerMonitorService.start(appContext)
+            refreshDeviceState()
+        }
+    }
+
+    fun configureSeparateAppPinForUpgrade(separateAppPin: String): Boolean {
+        val ok = repository.securityPrefs.setSeparateAppPin(separateAppPin)
+        if (!ok) {
+            _separatePinSetupError.value =
+                "Separate In-App PIN cannot match your Vault Master PIN. Enter a different 6-digit PIN."
+            return false
+        }
+        _separatePinSetupError.value = null
+        _statusBanner.value = "Separate In-App PIN configured."
+        return true
+    }
+
+    fun clearSeparatePinSetupError() {
+        _separatePinSetupError.value = null
+    }
+
+    fun requestAdminAction(action: PendingAdminAction) {
+        val config = repository.securityPrefs.getConfig()
+        val dateStr = if (config.lockEndMillis > 0L) {
+            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(config.lockEndMillis))
+        } else {
+            "2-year cycle completion"
+        }
+
+        if (action is PendingAdminAction.StartNextTwoYearPinCycle && !config.isTwoYearTermComplete) {
+            _statusBanner.value =
+                "PIN rotation is locked until your 2-year unit completes on $dateStr."
+            return
+        }
+
+        if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
+            _statusBanner.value =
+                "Not allowed in 2-year lock unit (until $dateStr): unlocking apps, making VaultLock inactive, or uninstalling is blocked."
+            return
+        }
+
+        _pinError.value = null
+        _pendingAction.value = action
+    }
+
+    fun dismissPinChallenge() {
+        _pinError.value = null
+        _pendingAction.value = null
+    }
+
+    fun submitAdminPin(pin: String) {
+        val action = _pendingAction.value ?: return
+        val result = if (action.requiresMasterPin) {
+            repository.securityPrefs.verifyAdminPin(pin, consumeOneTimePin = false)
+        } else {
+            repository.securityPrefs.verifySeparateAppPin(pin)
+        }
+        when (result) {
+            SecurityPrefs.PinCheckResult.Success -> {
+                _pinError.value = null
+                _pendingAction.value = null
+                executeAuthorizedAction(action)
+            }
+            SecurityPrefs.PinCheckResult.SamePinRejected -> {
+                _pinError.value =
+                    "Use your Separate In-App PIN here — Vault Master PIN cannot be used for in-app actions."
+            }
+            SecurityPrefs.PinCheckResult.OneTimePinAlreadyConsumed -> {
+                _pinError.value =
+                    "Unlocking is blocked for this 2-year unit."
+            }
+            is SecurityPrefs.PinCheckResult.Invalid -> {
+                _pinError.value =
+                    "Incorrect PIN (${result.remainingBeforeLockout} tries left before cooldown)."
+            }
+            is SecurityPrefs.PinCheckResult.LockedOut -> {
+                _pinError.value =
+                    "Security lockout active. Try again in ${result.remainingSeconds} seconds."
+            }
+        }
+    }
+
+    private fun executeAuthorizedAction(action: PendingAdminAction) {
+        viewModelScope.launch {
+            val config = repository.securityPrefs.getConfig()
+            if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
+                _statusBanner.value =
+                    "Blocked: unlocking apps, making VaultLock inactive, or uninstalling is forbidden during the 2-year lock unit."
+                return@launch
+            }
+
+            when (action) {
+                is PendingAdminAction.ToggleAppBlock -> {
+                    repository.setAppBlocked(
+                        action.packageName,
+                        action.displayName,
+                        action.targetBlocked
+                    )
+                    _statusBanner.value = if (action.targetBlocked) {
+                        "${action.displayName} is now locked."
+                    } else {
+                        "${action.displayName} unlocked after 2-year completion."
+                    }
+                }
+
+                is PendingAdminAction.AddCustomApp -> {
+                    repository.addCustomBlockedApp(
+                        action.packageName,
+                        action.displayName,
+                        action.category
+                    )
+                    _statusBanner.value = "Added ${action.displayName} to active blocklist."
+                }
+
+                is PendingAdminAction.RemoveCustomApp -> {
+                    repository.removeCustomBlockedApp(action.app)
+                    _statusBanner.value = "Removed ${action.app.displayName}."
+                }
+
+                is PendingAdminAction.SetProtectionActive -> {
+                    if (!repository.securityPrefs.setProtectionActive(action.active)) {
+                        _statusBanner.value = "VaultLock APK cannot be made inactive during the 2-year term."
+                        return@launch
+                    }
+                    if (action.active) {
+                        BlockerMonitorService.start(appContext)
+                        repository.logSecurityEvent(
+                            eventType = VaultRepository.EVENT_LOCK_STARTED,
+                            title = "Blocker Shield Active",
+                            detail = "Real-time Chime, banking & Yahoo Mail monitoring reinforced."
+                        )
+                        _statusBanner.value = "VaultLock Shield is active."
+                    } else {
+                        BlockerMonitorService.stop(appContext)
+                        repository.logSecurityEvent(
+                            eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
+                            title = "Blocker Shield Paused Post-Term",
+                            detail = "Protection paused after 2-year lock completion."
+                        )
+                        _statusBanner.value = "Protection paused after 2-year completion."
+                    }
+                }
+
+                is PendingAdminAction.SetTamperGuard -> {
+                    if (!repository.securityPrefs.setTamperGuardEnabled(action.enabled)) {
+                        _statusBanner.value = "Anti-Tamper & Uninstall Guard cannot be disabled during the 2-year term."
+                        return@launch
+                    }
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "Anti-Tamper Shield Enabled" else "Anti-Tamper Shield Disabled",
+                        detail = "Settings & Uninstaller guard updated."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "Anti-Tamper & Uninstall Shield enabled."
+                    } else {
+                        "Anti-Tamper Shield disabled post-term."
+                    }
+                }
+
+                is PendingAdminAction.SetInstallBlocker -> {
+                    if (!repository.securityPrefs.setInstallBlockerEnabled(action.enabled)) {
+                        _statusBanner.value = "New bank install lock cannot be disabled during the 2-year term."
+                        return@launch
+                    }
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "New Bank Install Auto-Lock Enabled" else "New Bank Install Auto-Lock Disabled",
+                        detail = "Live bank, prepaid & Yahoo Mail install guard updated (non-bank apps stay allowed)."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "Auto-lock enabled for newly installed banks & prepaid apps."
+                    } else {
+                        "New bank install auto-lock disabled post-term."
+                    }
+                }
+
+                is PendingAdminAction.SetAiStudioWebBlocker -> {
+                    repository.securityPrefs.setAiStudioWebBlockerEnabled(action.enabled)
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "AI Studio Web Blocker Enabled" else "AI Studio Web Blocker Disabled",
+                        detail = "HTTP/HTTPS URL & Link Guard for aistudio.google.com updated (no VPN/DNS)."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "AI Studio Web Blocker active in Safe Browser & Link Guard."
+                    } else {
+                        "AI Studio Web Blocker disabled."
+                    }
+                }
+
+                is PendingAdminAction.SetOnlineBankingWebBlocker -> {
+                    if (!repository.securityPrefs.setOnlineBankingWebBlockerEnabled(action.enabled)) {
+                        _statusBanner.value = "Online banking web blocker cannot be disabled during the 2-year term."
+                        return@launch
+                    }
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "Online & Prepaid Banking Web Blocker Enabled" else "Online & Prepaid Banking Web Blocker Disabled",
+                        detail = "HTTP/HTTPS URL & Link Guard for online banking, bank institutions & prepaid banks updated (no VPN/DNS)."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "Online banking, bank institutions & prepaid bank URLs blocked via Link Guard & Safe Browser."
+                    } else {
+                        "Online & prepaid banking web blocker disabled post-term."
+                    }
+                }
+
+                is PendingAdminAction.SetAutoRelockEveryTwoYears -> {
+                    if (!repository.securityPrefs.setAutoRelockEveryTwoYears(action.enabled)) {
+                        _statusBanner.value = "2-year auto-relock cannot be disabled during an active 2-year term."
+                        return@launch
+                    }
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_LOCK_STARTED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "Per-2-Year Auto-Lock Enabled" else "Per-2-Year Auto-Lock Disabled",
+                        detail = "Recurring 2-year self-lock setting updated."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "VaultLock will auto-lock itself every 2 years."
+                    } else {
+                        "Per-2-year auto-relock disabled post-term."
+                    }
+                }
+
+                PendingAdminAction.ExtendLockTwoYears -> {
+                    repository.securityPrefs.extendLockByTwoYears()
+                    BlockerMonitorService.start(appContext)
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_LOCK_STARTED,
+                        title = "Extended 2-Year Lock",
+                        detail = "Lock period extended by 2 additional years using Separate In-App PIN."
+                    )
+                    _statusBanner.value = "Lock extended by 2 years."
+                }
+
+                PendingAdminAction.DeactivateDeviceAdmin -> {
+                    if (config.isUnlockForbiddenInTwoYearUnit) {
+                        _statusBanner.value = "Uninstalling VaultLock is blocked during the 2-year lock unit."
+                        return@launch
+                    }
+                    SystemPermissionsHelper.deactivateDeviceAdmin(appContext)
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = "Uninstall Protection Released Post-Term",
+                        detail = "Device Administrator deactivated after 2-year term completion."
+                    )
+                    refreshDeviceState()
+                    _statusBanner.value = "Device Admin deactivated after 2-year term."
+                }
+
+                PendingAdminAction.StartNextTwoYearPinCycle -> {
+                    _showNewCyclePinDialog.value = true
+                }
+
+                is PendingAdminAction.AddCustomBlockedLink -> {
+                    val learned = repository.learnAndBlockBankingPortal(action.url)
+                        ?: repository.securityPrefs.addCustomBlockedUrl(action.url)
+                    if (learned != null) {
+                        _statusBanner.value = "Learned and permanently locked portal: $learned. Next login attempt will be blocked!"
+                    } else {
+                        _statusBanner.value = "Enter a valid website host or URL (e.g., https://app.chime.com/login)."
+                    }
+                }
+            }
+        }
+    }
+
+    fun completeNewTwoYearCyclePin(newMasterPin: String, newSeparateAppPin: String): Boolean {
+        if (newMasterPin == newSeparateAppPin) {
+            return false
+        }
+        viewModelScope.launch {
+            if (!repository.securityPrefs.startNextTwoYearPinCycle(newMasterPin, newSeparateAppPin)) {
+                _statusBanner.value = "Master PIN and Separate In-App PIN cannot be identical."
+                return@launch
+            }
+            BlockerMonitorService.start(appContext)
+            repository.logSecurityEvent(
+                eventType = VaultRepository.EVENT_PIN_CHANGED,
+                title = "New 2-Year Dual PINs Armed",
+                detail = "Fresh 2-year Vault Master PIN and Separate In-App PIN initialized."
+            )
+            _showNewCyclePinDialog.value = false
+            _statusBanner.value = "New 2-year Master & Separate In-App PINs armed."
+        }
+        return true
+    }
+
+    fun dismissNewCyclePinDialog() {
+        _showNewCyclePinDialog.value = false
+    }
+
+    fun recordSafeBrowserBlockedWebAttempt(host: String, url: String) {
+        viewModelScope.launch {
+            repository.logSecurityEvent(
+                eventType = VaultRepository.EVENT_WEB_BLOCKED,
+                title = "Blocked Banking / Prepaid Website",
+                detail = "Safe Browser blocked $host ($url) without VPN or DNS.",
+                packageName = host
+            )
+        }
+    }
+
+    fun grantSettingsGraceBeforePermissionLaunch() {
+        val state = uiState.value
+        if (state.systemStatus.readinessCount < 4) {
+            repository.securityPrefs.grantSettingsGraceWindow(
+                durationMillis = 45_000L,
+                forceOnboardingSetup = true
+            )
+        }
+    }
+
+    fun grantSoftwareUpdateGraceBeforeLaunch() {
+        repository.securityPrefs.grantSoftwareUpdateGraceWindow()
+    }
+
+    fun grantBluetoothGraceBeforeLaunch() {
+        repository.securityPrefs.grantBluetoothGraceWindow()
+    }
+
+    fun clearStatusBanner() {
+        _statusBanner.value = null
+    }
+
+    private data class DeviceSnapshot(
+        val systemStatus: SystemProtectionStatus,
+        val installedSet: Set<String>,
+        val installedList: List<InstalledDeviceApp>,
+        val nowMillis: Long
+    )
+
+    private data class VaultDataSnapshot(
+        val config: VaultSecurityConfig,
+        val blockedApps: List<BlockedAppEntity>,
+        val deposits: List<SavingsDepositEntity>,
+        val totalSavedCents: Long,
+        val totalBlockedAttempts: Int,
+        val securityEvents: List<SecurityEventEntity>
+    )
+}

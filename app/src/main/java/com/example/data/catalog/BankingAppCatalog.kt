@@ -1,0 +1,581 @@
+package com.example.data.catalog
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import com.example.data.db.BlockedAppEntity
+
+data class CatalogBankApp(
+    val packageName: String,
+    val displayName: String,
+    val category: String,
+    val defaultBlocked: Boolean = true
+)
+
+data class InstalledDeviceApp(
+    val packageName: String,
+    val displayName: String,
+    val isNonBankCategory: Boolean = false
+)
+
+object BankingAppCatalog {
+    const val CAT_NEOBANK = "Neobank & Online"
+    const val CAT_PREPAID = "Prepaid Banks"
+    const val CAT_BANK = "Bank Institutions"
+    const val CAT_P2P = "P2P & Wallets"
+    const val CAT_MAIL = "Email & Recovery"
+    const val CAT_TRADING = "Investing & Crypto"
+    const val CAT_CUSTOM = "Custom App"
+
+    val knownBankingApps: List<CatalogBankApp> = listOf(
+        // Online & Neobanks
+        CatalogBankApp("com.onedebit.chime", "Chime Finance", CAT_NEOBANK, true),
+        CatalogBankApp("com.sofi.mobile", "SoFi Online Banking", CAT_NEOBANK, true),
+        CatalogBankApp("com.ally.MobileBanking", "Ally Online Bank", CAT_NEOBANK, true),
+        CatalogBankApp("com.varo.bank", "Varo Bank", CAT_NEOBANK, true),
+        CatalogBankApp("com.current.app", "Current", CAT_NEOBANK, true),
+        CatalogBankApp("com.dave", "Dave Banking", CAT_NEOBANK, true),
+        CatalogBankApp("com.moneylion", "MoneyLion", CAT_NEOBANK, true),
+        CatalogBankApp("com.hellobrigit.app", "Brigit", CAT_NEOBANK, true),
+        CatalogBankApp("com.onefinance.one", "One Finance", CAT_NEOBANK, true),
+        CatalogBankApp("com.onepay", "OnePay", CAT_NEOBANK, true),
+        CatalogBankApp("com.revolut.revolut", "Revolut", CAT_NEOBANK, true),
+        CatalogBankApp("com.transferwise.android", "Wise", CAT_NEOBANK, true),
+        CatalogBankApp("com.gs.marcus", "Marcus by Goldman Sachs", CAT_NEOBANK, true),
+
+        // Prepaid Banks & Reloadable Cards
+        CatalogBankApp("com.netspend.android", "Netspend Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.greendot.android.mobile", "Green Dot Prepaid Bank", CAT_PREPAID, true),
+        CatalogBankApp("com.greendot.go2bank", "GO2bank Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.gobank", "GoBank Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.americanexpress.bluebird", "Bluebird Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.americanexpress.serve", "Amex Serve Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.greendot.walmart", "Walmart MoneyCard", CAT_PREPAID, true),
+        CatalogBankApp("com.netspend.brinks", "Brink's Money Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.netspend.aceflare", "ACE Flare Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.payfare.android", "Payfare Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.unirush.rushcard", "RushCard Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.hrblock.spruce", "Spruce Prepaid Bank", CAT_PREPAID, true),
+        CatalogBankApp("com.step.app", "Step Prepaid", CAT_PREPAID, true),
+        CatalogBankApp("com.payoneer.android", "Payoneer", CAT_PREPAID, true),
+
+        // Major Banking Institutions & Credit Unions
+        CatalogBankApp("com.chase.sig.android", "Chase Mobile", CAT_BANK, true),
+        CatalogBankApp("com.infonow.bofa", "Bank of America", CAT_BANK, true),
+        CatalogBankApp("com.wf.wellsfargomobile", "Wells Fargo", CAT_BANK, true),
+        CatalogBankApp("com.konylabs.capitalone", "Capital One", CAT_BANK, true),
+        CatalogBankApp("com.citi.citimobile", "Citi Mobile", CAT_BANK, true),
+        CatalogBankApp("com.discover.mobile", "Discover Mobile", CAT_BANK, true),
+        CatalogBankApp("com.usbank.mobilebanking", "U.S. Bank", CAT_BANK, true),
+        CatalogBankApp("com.pnc.ecommerce.mobile", "PNC Mobile", CAT_BANK, true),
+        CatalogBankApp("com.tdbank", "TD Bank", CAT_BANK, true),
+        CatalogBankApp("com.truist.mobile", "Truist Mobile", CAT_BANK, true),
+        CatalogBankApp("com.regions.mobbanking", "Regions Bank", CAT_BANK, true),
+        CatalogBankApp("com.fifththird.mobile", "Fifth Third Bank", CAT_BANK, true),
+        CatalogBankApp("com.huntington.m", "Huntington Mobile", CAT_BANK, true),
+        CatalogBankApp("com.key.android", "KeyBank Mobile", CAT_BANK, true),
+        CatalogBankApp("com.mtb.mbanking", "M&T Mobile Banking", CAT_BANK, true),
+        CatalogBankApp("com.citizensbank.androidapp", "Citizens Bank", CAT_BANK, true),
+        CatalogBankApp("com.bmo.mobile", "BMO Digital Banking", CAT_BANK, true),
+        CatalogBankApp("com.usaa.mobile.android.usaa", "USAA", CAT_BANK, true),
+        CatalogBankApp("com.navyfederal.android", "Navy Federal Credit Union", CAT_BANK, true),
+        CatalogBankApp("com.syf.mysynchrony", "Synchrony Bank", CAT_BANK, true),
+        CatalogBankApp("com.barclays.us.mobile", "Barclays US", CAT_BANK, true),
+        CatalogBankApp("com.americanexpress.android.acctsvcs.us", "American Express", CAT_BANK, true),
+
+        // Email & Recovery
+        CatalogBankApp("com.yahoo.mobile.client.android.mail", "Yahoo Mail", CAT_MAIL, true),
+        CatalogBankApp("com.yahoo.mobile.client.android.mail.lite", "Yahoo Mail Lite", CAT_MAIL, true),
+
+        // P2P & Wallets
+        CatalogBankApp("com.squareup.cash", "Cash App", CAT_P2P, true),
+        CatalogBankApp("com.venmo", "Venmo", CAT_P2P, true),
+        CatalogBankApp("com.paypal.android.p2pmobile", "PayPal", CAT_P2P, true),
+        CatalogBankApp("com.zellepay.zelle", "Zelle", CAT_P2P, true),
+
+        // Investing & Brokerage Institutions
+        CatalogBankApp("com.robinhood.android", "Robinhood", CAT_TRADING, true),
+        CatalogBankApp("com.coinbase.android", "Coinbase", CAT_TRADING, true),
+        CatalogBankApp("com.schwab.mobile", "Charles Schwab", CAT_TRADING, true),
+        CatalogBankApp("com.fidelity.android", "Fidelity", CAT_TRADING, true)
+    )
+
+    /**
+     * System Settings is guarded by Anti-Tamper so VaultLock cannot be bypassed, while
+     * Play Store, Galaxy Store, and Package Installers stay open so social, games, and
+     * all non-bank apps can be installed freely.
+     */
+    val protectedSystemPackages: Set<String> = emptySet()
+
+    val installerAndStorePackages: Set<String> = setOf(
+        "com.android.vending",
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.sec.android.app.samsungapps",
+        "com.amazon.venezia",
+        "com.aurora.store",
+        "org.fdroid.fdroid",
+        "com.xiaomi.market",
+        "com.miui.packageinstaller",
+        "com.heytap.market",
+        "com.oppo.market",
+        "com.bbk.appstore",
+        "com.huawei.appmarket",
+        "com.oplus.appdetail",
+        "com.android.documentsui",
+        "com.google.android.documentsui"
+    )
+
+    val systemUpdatePackages: Set<String> = setOf(
+        "com.samsung.android.fotaagent",
+        "com.wssyncmldm",
+        "com.sec.android.soagent",
+        "com.samsung.android.app.updatecenter",
+        "com.google.android.gms.updater",
+        "com.google.android.modulemetadata",
+        "com.android.modulemetadata",
+        "com.android.dynsystem",
+        "com.android.updater",
+        "com.sec.android.app.parser",
+        "com.google.android.apps.restore",
+        "com.motorola.ccc.ota",
+        "com.oneplus.opbackup",
+        "com.oplus.ota",
+        "com.miui.updater",
+        "com.huawei.android.hwouc",
+        "com.lge.lgfota.permission",
+        "com.asus.dm",
+        "com.sonyericsson.updatecenter",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller"
+    )
+
+    private val softwareUpdateClassKeywords = listOf(
+        "update",
+        "fota",
+        "software",
+        "systemupdate",
+        "ota",
+        "osupdate",
+        "securityupdate",
+        "mainline",
+        "moduleupdate",
+        "firmware",
+        "dynsystem",
+        "patchlevel",
+        "systemdashboard",
+        "aboutdevice",
+        "mydevice"
+    )
+
+    private val tamperSensitiveSettingsKeywords = listOf(
+        "installedapp",
+        "appdetails",
+        "applicationdetails",
+        "appinfo",
+        "appinfodashboard",
+        "appstorage",
+        "manageapp",
+        "manageapplications",
+        "spaactivity",
+        "deviceadmin",
+        "adddeviceadmin",
+        "devicepolicymanager",
+        "deviceadminsettings",
+        "masterclear",
+        "factoryreset",
+        "resetdashboard",
+        "usageaccess",
+        "drawoverlay",
+        "manageoverlay",
+        "accessibility",
+        "forcestop",
+        "uninstaller",
+        "uninstallapp",
+        "uninstallactivity",
+        "appuninstall",
+        "packageuninstaller",
+        "batteryoptimization",
+        "ignorebatteryoptimization",
+        "appops",
+        "specialaccess",
+        "disableapp"
+    )
+
+    private val uninstallerClassKeywords = listOf(
+        "uninstaller",
+        "uninstallapp",
+        "uninstallactivity",
+        "appuninstall",
+        "packageuninstaller"
+    )
+
+    fun isSoftwareUpdatePackage(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        if (systemUpdatePackages.contains(packageName)) return true
+        val lower = packageName.lowercase()
+        return lower.contains("updater") ||
+            lower.contains("fota") ||
+            lower.contains("softwareupdate") ||
+            lower.contains("systemupdate") ||
+            lower.contains("wssyncmldm") ||
+            lower.contains("soagent") ||
+            lower.contains("dynsystem") ||
+            lower.endsWith(".ota")
+    }
+
+    fun isTamperSensitiveSettingsClass(className: String?): Boolean {
+        val cls = className?.lowercase().orEmpty()
+        if (cls.isBlank()) return false
+        return tamperSensitiveSettingsKeywords.any { cls.contains(it) }
+    }
+
+    fun isUninstallerOrApkDisableActivity(packageName: String, className: String?): Boolean {
+        val cls = className?.lowercase().orEmpty()
+        if (cls.isBlank()) return false
+        if (uninstallerClassKeywords.any { cls.contains(it) }) return true
+        if (isTamperSensitiveSettingsClass(cls)) return true
+        val pkgLower = packageName.lowercase()
+        return (pkgLower.contains("packageinstaller") || pkgLower == "com.android.settings") &&
+            cls.contains("uninstall")
+    }
+
+    fun isSoftwareUpdateActivity(packageName: String, className: String?): Boolean {
+        if (isSoftwareUpdatePackage(packageName)) return true
+        val cls = className?.lowercase().orEmpty()
+        if (cls.isBlank()) return false
+        if (isTamperSensitiveSettingsClass(cls)) return false
+        if (packageName == "com.android.settings" ||
+            packageName == "com.google.android.gms" ||
+            packageName == "com.android.vending" ||
+            packageName == "com.sec.android.app.samsungapps"
+        ) {
+            return softwareUpdateClassKeywords.any { cls.contains(it) }
+        }
+        return cls.contains("systemupdate") || cls.contains("softwareupdate") || cls.contains("fota")
+    }
+
+    private val bluetoothAndMediaSystemPackages: Set<String> = setOf(
+        "com.android.bluetooth",
+        "com.android.bluetoothmidiservice",
+        "com.google.android.bluetooth",
+        "com.samsung.android.bluetooth",
+        "com.android.mediacenter"
+    )
+
+    private val bluetoothSettingsClassKeywords = listOf(
+        "bluetooth",
+        "connecteddevice",
+        "devicepicker",
+        "pairing",
+        "audiostream",
+        "mediaroute",
+        "soundsettings",
+        "volumesettings",
+        "manageexternalsources"
+    )
+
+    fun isBluetoothOrMediaSettingsActivity(packageName: String, className: String?): Boolean {
+        if (bluetoothAndMediaSystemPackages.contains(packageName)) return true
+        val cls = className?.lowercase().orEmpty()
+        if (cls.isBlank()) return false
+        if (isTamperSensitiveSettingsClass(cls)) return false
+        if (packageName == "com.android.settings") {
+            return bluetoothSettingsClassKeywords.any { cls.contains(it) }
+        }
+        return cls.contains("bluetoothpairing") || cls.contains("bluetoothsettings")
+    }
+
+    val browserPackages: Set<String> = setOf(
+        "com.android.chrome",
+        "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
+        "com.sec.android.app.sbrowser",
+        "org.mozilla.firefox",
+        "org.mozilla.firefox_beta",
+        "org.mozilla.fenix",
+        "org.mozilla.focus",
+        "com.microsoft.emmx",
+        "com.brave.browser",
+        "com.opera.browser",
+        "com.opera.mini.native",
+        "com.opera.gx",
+        "com.duckduckgo.mobile.android",
+        "com.kiwibrowser.browser",
+        "com.vivaldi.browser",
+        "com.UCMobile.intl",
+        "org.torproject.torbrowser",
+        "com.ecosia.android",
+        "com.qwant.liberty",
+        "com.yandex.browser"
+    )
+
+    fun isBrowserApp(packageName: String): Boolean {
+        if (browserPackages.contains(packageName)) return true
+        val lower = packageName.lowercase()
+        return lower.contains("browser") || lower.contains("chrome")
+    }
+
+    fun getCatalogMatch(packageName: String): CatalogBankApp? {
+        return knownBankingApps.firstOrNull { it.packageName.equals(packageName, ignoreCase = true) }
+    }
+
+    fun friendlySystemAppName(packageName: String): String? {
+        return when (packageName) {
+            "com.android.settings" -> "Android Settings"
+            "com.android.vending" -> "Google Play Store"
+            "com.samsung.android.fotaagent" -> "Samsung Software Update"
+            "com.google.android.gms.updater" -> "Android System Update"
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller",
+            "com.samsung.android.packageinstaller" -> "Package Installer"
+            "com.sec.android.app.samsungapps" -> "Galaxy Store"
+            "com.amazon.venezia" -> "Amazon Appstore"
+            "com.aurora.store" -> "Aurora Store"
+            "com.android.chrome",
+            "com.chrome.beta",
+            "com.chrome.dev",
+            "com.chrome.canary" -> "Google Chrome"
+            "com.sec.android.app.sbrowser" -> "Samsung Internet"
+            "org.mozilla.firefox",
+            "org.mozilla.firefox_beta",
+            "org.mozilla.fenix",
+            "org.mozilla.focus" -> "Mozilla Firefox"
+            "com.microsoft.emmx" -> "Microsoft Edge"
+            "com.brave.browser" -> "Brave Browser"
+            "com.opera.browser",
+            "com.opera.mini.native",
+            "com.opera.gx" -> "Opera Browser"
+            "com.duckduckgo.mobile.android" -> "DuckDuckGo Browser"
+            else -> null
+        }
+    }
+
+    fun toSeedEntities(): List<BlockedAppEntity> {
+        return knownBankingApps.map {
+            BlockedAppEntity(
+                packageName = it.packageName,
+                displayName = it.displayName,
+                category = it.category,
+                isBlocked = it.defaultBlocked,
+                isCustom = false
+            )
+        }
+    }
+
+    private val prepaidKeywords = listOf(
+        "prepaid", "netspend", "greendot", "green dot", "go2bank", "gobank",
+        "bluebird", "moneycard", "brinks", "aceflare", "ace flare", "payfare",
+        "rushcard", "spruce", "amex serve", "accountnow", "kaiku", "payactiv",
+        "dailypay", "payoneer", "skrill", "neteller", "step.app"
+    )
+
+    private val p2pKeywords = listOf(
+        "cashapp", "cash app", "venmo", "paypal", "zelle", "momo", "gcash",
+        "id.dana", "dana.wallet", "truemoney", "zalopay", "viettelpay"
+    )
+
+    private val unambiguousBankOrMailKeywords = listOf(
+        "chime", "onedebit", "yahoo.mobile", "yahoo mail", "yahoomail",
+        "bank", "banking", "onlinebank", "ebanking", "netbanking", "mobilebank",
+        "creditunion", "credit union", "fintech", "neobank",
+        "com.chase.", "chase mobile", "chase bank",
+        "wellsfargo", "wells fargo", "bofa", "bankofamerica",
+        "capitalone", "capital one", "citibank", "sofi", "ally.mobile", "ally bank",
+        "moneylion", "brigit", "usbank", "u.s. bank", "tdbank", "td bank",
+        "usaa", "navyfederal", "navy federal", "truist", "regions.mob", "regions bank",
+        "fifththird", "fifth third", "huntington", "keybank", "citizensbank",
+        "mtb.mbanking", "bmo", "hsbc", "santander", "synchrony", "marcus by goldman",
+        "barclays", "americanexpress", "american express",
+        "robinhood", "coinbase", "schwab", "fidelity.android", "fidelity investments",
+        "vanguard.android", "vanguard group", "etrade",
+        "transferwise", "wise money", "revolut", "onepay", "onefinance", "varo", "current.app",
+        "com.dave", "klarna", "affirm", "afterpay",
+        "aistudio", "ai.studio", "makersuite", "aibuild", "ai build", "aicode", "aigenerator",
+        "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab"
+    ) + prepaidKeywords + p2pKeywords
+
+    private val bankWordBoundaryRegex = Regex("""\b(fcu|citi|pnc|bank|checking|savings|brokerage)\b""")
+
+    private val excludedNonBankPrefixes = listOf(
+        "com.android.",
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.google.android.ext.",
+        "com.google.android.webview",
+        "com.google.android.bluetooth",
+        "com.google.android.youtube",
+        "com.google.android.apps.youtube",
+        "com.samsung.android.bluetooth",
+        "com.samsung.android.app.watchmanager",
+        "com.samsung.accessory.",
+        "com.sec.android.app.music",
+        "com.apple.android.music",
+        "com.amazon.mp3",
+        "com.pandora.",
+        "com.soundcloud.",
+        "com.deezer.",
+        "com.aspiro.tidal",
+        "com.shazam.",
+        "com.audiomack.",
+        "com.bandcamp.",
+        "com.maxmpz.audioplayer",
+        "org.videolan.vlc",
+        "com.bose.",
+        "com.jbl.",
+        "com.sony.songpal",
+        "com.anker.soundcore",
+        "com.sonos.",
+        "com.beats.",
+        "com.skullcandy.",
+        "com.garmin.",
+        "com.fitbit.",
+        "com.instagram.",
+        "com.facebook.",
+        "com.whatsapp",
+        "com.snapchat.",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.twitter.",
+        "com.reddit.",
+        "com.discord",
+        "com.spotify.",
+        "com.netflix.",
+        "tv.twitch.",
+        "com.roblox.",
+        "com.mojang.",
+        "com.supercell.",
+        "com.king.",
+        "com.ea.",
+        "com.activision.",
+        "com.epicgames."
+    )
+
+    private val bluetoothOrMusicKeywords = listOf(
+        "bluetooth",
+        "earbuds",
+        "headphone",
+        "soundcore",
+        "spotify",
+        "musicplayer",
+        "music player",
+        "mp3player",
+        "mp3 player",
+        "audioplayer",
+        "audio player",
+        "equalizer",
+        "soundbar"
+    )
+
+    fun isBluetoothOrMusicApp(packageName: String, displayName: String): Boolean {
+        if (bluetoothAndMediaSystemPackages.contains(packageName)) return true
+        val combined = "${packageName.lowercase()} ${displayName.lowercase()}"
+        return bluetoothOrMusicKeywords.any { combined.contains(it) }
+    }
+
+    fun inferCategory(packageName: String, displayName: String): String {
+        getCatalogMatch(packageName)?.let { return it.category }
+        val combined = "${packageName.lowercase()} ${displayName.lowercase()}"
+        return when {
+            combined.contains("yahoo") -> CAT_MAIL
+            prepaidKeywords.any { combined.contains(it) } -> CAT_PREPAID
+            p2pKeywords.any { combined.contains(it) } -> CAT_P2P
+            combined.contains("chime") || combined.contains("sofi") ||
+                combined.contains("ally") || combined.contains("varo") ||
+                combined.contains("neobank") || combined.contains("onlinebank") -> CAT_NEOBANK
+            else -> CAT_BANK
+        }
+    }
+
+    fun isLikelyBankOrMailApp(
+        packageName: String,
+        displayName: String,
+        isNonBankCategory: Boolean = false
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        if (getCatalogMatch(packageName) != null) return true
+        if (isNonBankCategory) return false
+        if (isBrowserApp(packageName) ||
+            isBluetoothOrMusicApp(packageName, displayName) ||
+            protectedSystemPackages.contains(packageName) ||
+            installerAndStorePackages.contains(packageName) ||
+            systemUpdatePackages.contains(packageName) ||
+            excludedNonBankPrefixes.any { packageName.startsWith(it, ignoreCase = true) }
+        ) {
+            return false
+        }
+        val pkgLower = packageName.lowercase()
+        val nameLower = displayName.lowercase()
+        val combined = "$pkgLower $nameLower"
+        if (unambiguousBankOrMailKeywords.any { keyword -> combined.contains(keyword) }) {
+            return true
+        }
+        return bankWordBoundaryRegex.containsMatchIn(nameLower)
+    }
+}
+
+object DeviceAppScanner {
+
+    fun isNonBankSystemCategory(appInfo: ApplicationInfo?): Boolean {
+        if (appInfo == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return when (appInfo.category) {
+            ApplicationInfo.CATEGORY_GAME,
+            ApplicationInfo.CATEGORY_VIDEO,
+            ApplicationInfo.CATEGORY_AUDIO,
+            ApplicationInfo.CATEGORY_IMAGE,
+            ApplicationInfo.CATEGORY_SOCIAL,
+            ApplicationInfo.CATEGORY_NEWS,
+            ApplicationInfo.CATEGORY_MAPS -> true
+            else -> false
+        }
+    }
+
+    fun isPackageInstalled(context: Context, packageName: String): Boolean {
+        val pm = context.packageManager
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, 0)
+            }
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    fun getInstalledLauncherApps(context: Context): List<InstalledDeviceApp> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, 0)
+        }
+        val ownPackage = context.packageName
+        return resolveInfos
+            .asSequence()
+            .mapNotNull { info ->
+                val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+                if (pkg == ownPackage) return@mapNotNull null
+                val label = info.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: pkg
+                val nonBankCat = isNonBankSystemCategory(info.activityInfo?.applicationInfo)
+                InstalledDeviceApp(
+                    packageName = pkg,
+                    displayName = label,
+                    isNonBankCategory = nonBankCat
+                )
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.displayName.lowercase() }
+            .toList()
+    }
+}
