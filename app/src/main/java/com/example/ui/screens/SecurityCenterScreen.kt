@@ -18,11 +18,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Security
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.cloud.CloudUiState
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
 import com.example.ui.PendingAdminAction
@@ -65,6 +68,7 @@ fun SecurityCenterScreen(
     onOpenAndroidUpdate: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onRequestAdminAction: (PendingAdminAction) -> Unit,
+    onSignOutCloudAccount: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
@@ -135,6 +139,91 @@ fun SecurityCenterScreen(
             }
         }
 
+        // Firebase Cloud Sync Account Card
+        item {
+            val cloudPortalCount = (uiState.cloudPortalsState as? CloudUiState.Success)?.data?.size
+            val cloudStatusText = when (val state = uiState.cloudPortalsState) {
+                is CloudUiState.Loading -> "Syncing learned banking habits with Cloud Firestore..."
+                is CloudUiState.Error -> "Cloud sync warning: ${state.message}"
+                is CloudUiState.Success -> "Synced ${state.data.size} cloud portal rule(s) & ${uiState.config.learnedHabitTerms.size} personal habit keyword(s)."
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudDone,
+                                contentDescription = null,
+                                tint = EmeraldShield
+                            )
+                            Column {
+                                Text(
+                                    text = "Firebase Cloud Sync Account",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = uiState.userDisplayName.ifBlank { "Signed-in Google Member" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SovereignGold
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = EmeraldShield.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = if (cloudPortalCount != null) "$cloudPortalCount CLOUD" else "SYNCED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldShield,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = cloudStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedButton(
+                        onClick = onSignOutCloudAccount,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("sign_out_cloud_button"),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Logout,
+                            contentDescription = null,
+                            tint = SovereignGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sign Out Cloud Account", color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -187,8 +276,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.GppGood,
-                        title = "Anti-Tamper Settings Shield",
-                        subtitle = "Blocks tamper Settings screens (App Info, Reset, Device Admin) while allowing Android Software Updates & Bluetooth Settings.",
+                        title = "Anti-Tamper Admin & Popup Window Shield",
+                        subtitle = "Projects a real WindowManager overlay shield over administrative settings, Device Admin deactivation, App Info, and popup/uninstaller windows while allowing Android Software Updates & Bluetooth Settings.",
                         checked = config.isTamperGuardEnabled,
                         testTag = "switch_tamper_guard",
                         onToggle = {
@@ -213,8 +302,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
-                        title = "External Browser Guard & Auto-Learn Bank Logins",
-                        subtitle = "Monitors external browsers (Chrome, Samsung Internet, Firefox, Brave — zero in-app browser) without VPN or DNS. Auto-learns new bank login portals so next time anyone tries to log in, it is blocked automatically.",
+                        title = "Safe Google Search & External Browser Guard",
+                        subtitle = "Built-in Google Search Engine & external browser guard (Chrome, Samsung Internet, Firefox, Brave) without VPN or DNS. Blocks forbidden bank searches and auto-learns new bank login portals.",
                         checked = config.isOnlineBankingWebBlockerEnabled,
                         testTag = "switch_online_banking_web_blocker",
                         onToggle = {

@@ -7,6 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Calendar
 
+enum class PermissionSetupTarget {
+    USAGE_ACCESS,
+    OVERLAY,
+    DEVICE_ADMIN
+}
+
 data class VaultSecurityConfig(
     val isPinConfigured: Boolean = false,
     val isSeparateAppPinConfigured: Boolean = false,
@@ -25,11 +31,14 @@ data class VaultSecurityConfig(
     val settingsGraceUntilMillis: Long = 0L,
     val oneTimePinUsedAtMillis: Long = 0L,
     val customBlockedUrls: Set<String> = DEFAULT_BLOCKED_LOGIN_URLS,
-    val learnedBankPortals: Set<String> = DEFAULT_LEARNED_PORTALS
+    val learnedBankPortals: Set<String> = DEFAULT_LEARNED_PORTALS,
+    val learnedHabitTerms: Set<String> = DEFAULT_HABIT_TERMS,
+    val learnedHabitCounts: Map<String, Int> = emptyMap()
 ) {
     companion object {
         val DEFAULT_BLOCKED_LOGIN_URLS: Set<String> = setOf("app.chime.com/login")
         val DEFAULT_LEARNED_PORTALS: Set<String> = setOf("app.chime.com/login", "chime.com/login")
+        val DEFAULT_HABIT_TERMS: Set<String> = setOf("chime", "netspend", "greendot", "go2bank", "yahoo mail")
     }
     val isDualPinConfigured: Boolean
         get() = isPinConfigured && isSeparateAppPinConfigured
@@ -439,6 +448,32 @@ class SecurityPrefs(context: Context) {
         return true
     }
 
+    fun grantPermissionSetupGrace(
+        target: PermissionSetupTarget,
+        durationMillis: Long = 45_000L
+    ): Boolean {
+        prefs.edit()
+            .putLong(KEY_SETTINGS_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
+            .putString(KEY_SETTINGS_GRACE_TARGET, target.name)
+            .apply()
+        emitUpdate()
+        return true
+    }
+
+    fun revokeSettingsGraceWindow() {
+        prefs.edit()
+            .putLong(KEY_SETTINGS_GRACE_UNTIL, 0L)
+            .remove(KEY_SETTINGS_GRACE_TARGET)
+            .apply()
+        emitUpdate()
+    }
+
+    fun getSettingsGraceTarget(): PermissionSetupTarget? {
+        if (!isInSettingsGraceWindow()) return null
+        val raw = prefs.getString(KEY_SETTINGS_GRACE_TARGET, null) ?: return null
+        return runCatching { PermissionSetupTarget.valueOf(raw) }.getOrNull()
+    }
+
     fun isInSettingsGraceWindow(): Boolean {
         return prefs.getLong(KEY_SETTINGS_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
@@ -512,21 +547,108 @@ class SecurityPrefs(context: Context) {
             .toSet()
     }
 
+    fun getLearnedHabitTerms(): Set<String> {
+        val stored = prefs.getStringSet(KEY_LEARNED_HABIT_TERMS, null).orEmpty()
+        return (VaultSecurityConfig.DEFAULT_HABIT_TERMS + stored)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
+    fun getLearnedHabitCounts(): Map<String, Int> {
+        val stored = prefs.getStringSet(KEY_LEARNED_HABIT_COUNTS, null).orEmpty()
+        val counts = mutableMapOf<String, Int>()
+        for (entry in stored) {
+            val idx = entry.lastIndexOf('|')
+            if (idx > 0) {
+                val term = entry.substring(0, idx).trim().lowercase()
+                val count = entry.substring(idx + 1).toIntOrNull()
+                if (term.isNotBlank() && count != null && count > 0) {
+                    counts[term] = count
+                }
+            }
+        }
+        return counts
+    }
+
     /**
      * Dynamically learns a bank login portal URL or host when a user attempts to access it.
      * Persists the learned portal rule so that next time they try to log in, it will be
      * blocked automatically.
      */
     fun autoLearnBankLoginPortal(rawUrl: String): String? {
-        val canonical = com.example.blocker.WebBlockFilter.extractCanonicalPortalRule(rawUrl) ?: return null
-        val learnedSet = getLearnedBankLoginPortals().toMutableSet().apply { add(canonical) }
-        val customSet = getCustomBlockedUrls().toMutableSet().apply { add(canonical) }
+        return recordLearnedBankingHabit(rawUrlOrPortal = rawUrl, rawQueryOrTitle = null).first
+    }
+
+    /**
+     * Learns both the canonical banking login portal AND the person's banking habit term
+     * (e.g., "chime", "wells fargo", or a custom regional bank name), incrementing the real
+     * habit frequency counter so future variations are automatically recognized and blocked.
+     */
+    fun recordLearnedBankingHabit(
+        rawUrlOrPortal: String?,
+        rawQueryOrTitle: String? = null
+    ): Pair<String?, String?> {
+        val canonical = com.example.blocker.WebBlockFilter.extractCanonicalPortalRule(rawUrlOrPortal)
+        val habitTerm = com.example.blocker.WebBlockFilter.extractHabitTerm(
+            rawSource = rawUrlOrPortal,
+            secondaryText = rawQueryOrTitle
+        )?.trim()?.lowercase()?.takeIf { it.length >= 3 }
+
+        if (canonical == null && habitTerm == null) return null to null
+
+        val editor = prefs.edit()
+        if (canonical != null) {
+            val learnedSet = getLearnedBankLoginPortals().toMutableSet().apply { add(canonical) }
+            val customSet = getCustomBlockedUrls().toMutableSet().apply { add(canonical) }
+            editor.putStringSet(KEY_LEARNED_BANK_PORTALS, learnedSet)
+            editor.putStringSet(KEY_CUSTOM_BLOCKED_URLS, customSet)
+        }
+        if (habitTerm != null) {
+            val terms = getLearnedHabitTerms().toMutableSet().apply { add(habitTerm) }
+            val counts = getLearnedHabitCounts().toMutableMap()
+            counts[habitTerm] = (counts[habitTerm] ?: 0) + 1
+            val serializedCounts = counts.entries.map { "${it.key}|${it.value}" }.toSet()
+            editor.putStringSet(KEY_LEARNED_HABIT_TERMS, terms)
+            editor.putStringSet(KEY_LEARNED_HABIT_COUNTS, serializedCounts)
+        }
+        editor.apply()
+        emitUpdate()
+        return canonical to habitTerm
+    }
+
+    fun mergeCloudLearnedRules(
+        portals: Set<String>,
+        habitTerms: Set<String>,
+        habitCounts: Map<String, Int> = emptyMap()
+    ) {
+        if (portals.isEmpty() && habitTerms.isEmpty() && habitCounts.isEmpty()) return
+        val mergedPortals = (getLearnedBankLoginPortals() + portals)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val mergedCustom = (getCustomBlockedUrls() + mergedPortals)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val mergedTerms = (getLearnedHabitTerms() + habitTerms)
+            .map { it.trim().lowercase() }
+            .filter { it.length >= 3 }
+            .toSet()
+        val mergedCounts = getLearnedHabitCounts().toMutableMap()
+        habitCounts.forEach { (term, cloudCount) ->
+            val clean = term.trim().lowercase()
+            if (clean.length >= 3 && cloudCount > 0) {
+                mergedCounts[clean] = maxOf(mergedCounts[clean] ?: 0, cloudCount)
+            }
+        }
         prefs.edit()
-            .putStringSet(KEY_LEARNED_BANK_PORTALS, learnedSet)
-            .putStringSet(KEY_CUSTOM_BLOCKED_URLS, customSet)
+            .putStringSet(KEY_LEARNED_BANK_PORTALS, mergedPortals)
+            .putStringSet(KEY_CUSTOM_BLOCKED_URLS, mergedCustom)
+            .putStringSet(KEY_LEARNED_HABIT_TERMS, mergedTerms)
+            .putStringSet(KEY_LEARNED_HABIT_COUNTS, mergedCounts.entries.map { "${it.key}|${it.value}" }.toSet())
             .apply()
         emitUpdate()
-        return canonical
     }
 
     fun addCustomBlockedUrl(rawUrl: String): String? {
@@ -571,7 +693,9 @@ class SecurityPrefs(context: Context) {
             settingsGraceUntilMillis = prefs.getLong(KEY_SETTINGS_GRACE_UNTIL, 0L),
             oneTimePinUsedAtMillis = prefs.getLong(KEY_ONE_TIME_PIN_USED_AT, 0L),
             customBlockedUrls = getCustomBlockedUrls(),
-            learnedBankPortals = getLearnedBankLoginPortals()
+            learnedBankPortals = getLearnedBankLoginPortals(),
+            learnedHabitTerms = getLearnedHabitTerms(),
+            learnedHabitCounts = getLearnedHabitCounts()
         )
     }
 
@@ -596,6 +720,7 @@ class SecurityPrefs(context: Context) {
         private const val KEY_APP_FAILED_ATTEMPTS = "separate_app_failed_pin_attempts"
         private const val KEY_APP_LOCKOUT_UNTIL = "separate_app_lockout_until_millis"
         private const val KEY_SETTINGS_GRACE_UNTIL = "settings_grace_until_millis"
+        private const val KEY_SETTINGS_GRACE_TARGET = "settings_grace_target"
         private const val KEY_SOFTWARE_UPDATE_GRACE_UNTIL = "software_update_grace_until_millis"
         private const val KEY_BLUETOOTH_GRACE_UNTIL = "bluetooth_grace_until_millis"
         private const val KEY_TEMP_OVERRIDE_PKG = "temp_override_pkg"
@@ -603,6 +728,8 @@ class SecurityPrefs(context: Context) {
         private const val KEY_ONE_TIME_PIN_USED_AT = "one_time_pin_used_at_millis"
         private const val KEY_CUSTOM_BLOCKED_URLS = "custom_blocked_urls"
         private const val KEY_LEARNED_BANK_PORTALS = "learned_bank_portals"
+        private const val KEY_LEARNED_HABIT_TERMS = "learned_habit_terms"
+        private const val KEY_LEARNED_HABIT_COUNTS = "learned_habit_counts"
         private const val MAX_ATTEMPTS_BEFORE_COOLDOWN = 5
     }
 }

@@ -22,13 +22,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -52,11 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.cloud.CloudUiState
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
 import com.example.ui.PendingAdminAction
 import com.example.ui.VaultUiState
+import com.example.ui.theme.CrimsonLock
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SovereignGold
@@ -295,7 +300,7 @@ fun BlockedAppsScreen(
                                             color = EmeraldShield
                                         )
                                         Text(
-                                            text = "External Browser Guard • Zero In-App Browser in APK",
+                                            text = "Safe Google Search & External Browser Guard",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = SovereignGold
                                         )
@@ -308,7 +313,7 @@ fun BlockedAppsScreen(
                                     }
                                 }
                                 Text(
-                                    text = "VaultLock automatically learns any bank login portals attempted on your external browsers (Chrome, Samsung Internet, Firefox, Brave, etc.). Next time someone tries to log in, it will block them automatically while safe video & research websites stay open.",
+                                    text = "VaultLock automatically learns website banking login forms, prepaid portals (Chime, Netspend, Green Dot), and search habits via Safe Google Search & External Browser Guard, syncing rules to Cloud Firestore.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -317,6 +322,123 @@ fun BlockedAppsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Psychology,
+                                        contentDescription = null,
+                                        tint = SovereignGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "PERSON BANKING HABITS (${uiState.config.learnedHabitTerms.size} keywords)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SovereignGold
+                                    )
+                                }
+
+                                if (uiState.config.learnedHabitCounts.isNotEmpty()) {
+                                    val summary = uiState.config.learnedHabitCounts.entries
+                                        .sortedByDescending { it.value }
+                                        .take(6)
+                                        .joinToString(" • ") { "${it.key} (${it.value}x)" }
+                                    Text(
+                                        text = summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = EmeraldShield
+                                    )
+                                }
+
+                                when (val cloudPortals = uiState.cloudPortalsState) {
+                                    is CloudUiState.Loading -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = EmeraldShield
+                                            )
+                                            Text(
+                                                text = "Syncing learned banking habits with Firebase...",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    is CloudUiState.Error -> {
+                                        Text(
+                                            text = "Cloud sync notice: ${cloudPortals.message}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CrimsonLock
+                                        )
+                                    }
+                                    is CloudUiState.Success -> {
+                                        val portals = cloudPortals.data
+                                        if (portals.isEmpty()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CloudDone,
+                                                    contentDescription = null,
+                                                    tint = EmeraldShield,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = "Firebase Cloud synced — blocked bank logins and habits appear here automatically.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        } else {
+                                            Column(
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.testTag("cloud_learned_habits_list")
+                                            ) {
+                                                portals.take(6).forEach { portal ->
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = MaterialTheme.colorScheme.surface,
+                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(
+                                                                    text = "${portal.habitTerm} • ${portal.portalRule}",
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                Text(
+                                                                    text = "${portal.categoryEnum.name.replace('_', ' ')} • Peak ${portal.peakHour}:00",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                )
+                                                            }
+                                                            Text(
+                                                                text = "${portal.attemptCount}x blocked",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = SovereignGold
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 

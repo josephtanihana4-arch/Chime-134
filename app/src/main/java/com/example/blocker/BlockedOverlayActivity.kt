@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -131,6 +132,14 @@ class BlockedOverlayActivity : ComponentActivity() {
                         }
                         startActivity(gamesIntent)
                         finish()
+                    },
+                    onOpenSafeSearch = {
+                        val searchIntent = Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            putExtra(MainActivity.EXTRA_OPEN_SEARCH, true)
+                        }
+                        startActivity(searchIntent)
+                        finish()
                     }
                 )
             }
@@ -167,7 +176,8 @@ private fun BlockedShieldScreen(
     onOpenAndroidUpdate: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onAdminAuthorized: () -> Unit,
-    onOpenGamesHub: () -> Unit
+    onOpenGamesHub: () -> Unit,
+    onOpenSafeSearch: () -> Unit
 ) {
     val config = remember { repository.securityPrefs.getConfig() }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -260,11 +270,11 @@ private fun BlockedShieldScreen(
                             blockedAppName.contains("AI Studio", ignoreCase = true)) ->
                             "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 2-year savings lock. General research and video websites remain open."
                         isWebShield ->
-                            "Online banking, banking institutions, and learned bank login portals are blocked on your external browser (no built-in browser in app, zero VPN/DNS). VaultLock automatically learned this portal so next time you attempt to log in, it will be blocked immediately. Research and video websites remain open."
+                            "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked in both VaultLock's Built-in Google Search Engine and external browsers (zero VPN/DNS). VaultLock automatically learns login portals to block future attempts immediately while safe research and video sites stay open."
                         isInstallGuard ->
                             "VaultLock detected a restricted bank, prepaid bank, or Yahoo Mail installation and locked it during your 2-year lock. Social, games, and non-bank apps remain allowed."
                         isTamperShield ->
-                            "System Settings (including Factory Reset & Master Clear) are locked during your 2-year commitment to prevent removal or bypass."
+                            "Administrative settings, Device Admin removal, popup/uninstaller dialogs, and System Reset controls are shielded by VaultLock's overlay protector during your 2-year commitment."
                         else ->
                             "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 2-year vault is locked."
                     },
@@ -361,6 +371,30 @@ private fun BlockedShieldScreen(
             }
 
             OutlinedButton(
+                onClick = onOpenSafeSearch,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("overlay_open_safe_search_button"),
+                border = BorderStroke(1.dp, EmeraldShield),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldShield)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = EmeraldShield
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = "Open Safe Google Search",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            OutlinedButton(
                 onClick = onOpenGamesHub,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -378,7 +412,7 @@ private fun BlockedShieldScreen(
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = "Play Cool Games & Gemini Features",
+                    text = "Play Focus Games & Brain Training",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )

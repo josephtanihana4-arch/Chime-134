@@ -1,25 +1,37 @@
 package com.example.ui
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import android.content.Context
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.blocker.BlockerMonitorService
+import com.example.cloud.BankHabitEvent
+import com.example.cloud.CloudSavingsDeposit
+import com.example.cloud.CloudUiState
+import com.example.cloud.HabitCategory
+import com.example.cloud.LearnedBankPortal
+import com.example.cloud.VaultCloudRepository
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
 import com.example.data.db.SavingsDepositEntity
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
+import com.example.security.PermissionSetupTarget
 import com.example.security.SecurityPrefs
 import com.example.security.SystemPermissionsHelper
 import com.example.security.SystemProtectionStatus
 import com.example.security.VaultSecurityConfig
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -181,13 +193,21 @@ data class VaultUiState(
     val totalSavedCents: Long = 0L,
     val totalBlockedAttempts: Int = 0,
     val securityEvents: List<SecurityEventEntity> = emptyList(),
+    val cloudPortalsState: CloudUiState<List<LearnedBankPortal>> = CloudUiState.Loading,
+    val cloudHabitEventsState: CloudUiState<List<BankHabitEvent>> = CloudUiState.Loading,
+    val cloudDepositsState: CloudUiState<List<CloudSavingsDeposit>> = CloudUiState.Loading,
+    val cloudUserId: String = "",
+    val userDisplayName: String = "",
     val nowMillis: Long = System.currentTimeMillis()
 )
 
-class VaultViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val appContext = application.applicationContext
-    private val repository = VaultRepository.getInstance(appContext)
+class VaultViewModel(
+    private val appContext: Context,
+    private val repository: VaultRepository,
+    private val cloudRepository: VaultCloudRepository,
+    val currentUserId: String,
+    val userDisplayName: String
+) : ViewModel() {
 
     private val _systemStatus = MutableStateFlow(SystemPermissionsHelper.getStatus(appContext))
     private val _installedPackageNames = MutableStateFlow<Set<String>>(emptySet())
@@ -208,6 +228,45 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private fun <T> Flow<List<T>>.toCloudUiStateFlow(): StateFlow<CloudUiState<List<T>>> =
+        this
+            .map<List<T>, CloudUiState<List<T>>> { CloudUiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (error is CancellationException && firestoreError == null) throw error
+                emit(
+                    CloudUiState.Error(
+                        firestoreError?.localizedMessage
+                            ?: error.localizedMessage
+                            ?: "Unable to sync cloud vault data."
+                    )
+                )
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = CloudUiState.Loading
+            )
+
+    private val cloudPortalsState: StateFlow<CloudUiState<List<LearnedBankPortal>>> =
+        cloudRepository.observeLearnedPortals(currentUserId).toCloudUiStateFlow()
+
+    private val cloudHabitEventsState: StateFlow<CloudUiState<List<BankHabitEvent>>> =
+        cloudRepository.observeHabitEvents(currentUserId).toCloudUiStateFlow()
+
+    private val cloudDepositsState: StateFlow<CloudUiState<List<CloudSavingsDeposit>>> =
+        cloudRepository.observeCloudDeposits(currentUserId).toCloudUiStateFlow()
+
+    private val cloudSnapshotFlow = combine(
+        cloudPortalsState,
+        cloudHabitEventsState,
+        cloudDepositsState
+    ) { portals, habitEvents, deposits ->
+        CloudSnapshot(portals, habitEvents, deposits)
+    }
 
     private val deviceSnapshotFlow = combine(
         _systemStatus,
@@ -239,8 +298,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     val uiState: StateFlow<VaultUiState> = combine(
         vaultDataFlow,
-        deviceSnapshotFlow
-    ) { data, dev ->
+        deviceSnapshotFlow,
+        cloudSnapshotFlow
+    ) { data, dev, cloud ->
         VaultUiState(
             config = data.config,
             systemStatus = dev.systemStatus,
@@ -251,6 +311,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             totalSavedCents = data.totalSavedCents,
             totalBlockedAttempts = data.totalBlockedAttempts,
             securityEvents = data.securityEvents,
+            cloudPortalsState = cloud.portalsState,
+            cloudHabitEventsState = cloud.habitEventsState,
+            cloudDepositsState = cloud.depositsState,
+            cloudUserId = currentUserId,
+            userDisplayName = userDisplayName,
             nowMillis = dev.nowMillis
         )
     }.stateIn(
@@ -258,7 +323,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = VaultUiState(
             config = repository.securityPrefs.getConfig(),
-            systemStatus = SystemPermissionsHelper.getStatus(appContext)
+            systemStatus = SystemPermissionsHelper.getStatus(appContext),
+            cloudUserId = currentUserId,
+            userDisplayName = userDisplayName
         )
     )
 
@@ -273,6 +340,41 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             if (repository.securityPrefs.getConfig().isProtectionActive || cfg.hasActiveTwoYearLock) {
                 BlockerMonitorService.start(appContext)
             }
+            syncCloudProfileSnapshot()
+        }
+        viewModelScope.launch {
+            cloudPortalsState.collect { portalsResult ->
+                if (portalsResult is CloudUiState.Success) {
+                    val portals = portalsResult.data
+                    if (portals.isNotEmpty()) {
+                        val portalSet = portals.map { it.portalRule }.filter { it.isNotBlank() }.toSet()
+                        val habitTerms = portals.map { it.habitTerm }.filter { it.length >= 3 }.toSet()
+                        val habitCounts = portals
+                            .filter { it.habitTerm.length >= 3 && it.attemptCount > 0L }
+                            .associate { it.habitTerm to it.attemptCount.toInt() }
+                        repository.securityPrefs.mergeCloudLearnedRules(
+                            portals = portalSet,
+                            habitTerms = habitTerms,
+                            habitCounts = habitCounts
+                        )
+                        portals
+                            .filter { it.categoryEnum == HabitCategory.APP_LAUNCH_HABIT }
+                            .forEach { apkPortal ->
+                                repository.autoLockLearnedApkFromCloud(
+                                    packageName = apkPortal.portalRule,
+                                    displayNameHint = apkPortal.habitTerm
+                                )
+                            }
+                        val installed = _installedDeviceApps.value
+                        if (installed.isNotEmpty()) {
+                            repository.autoDiscoverAndLockInstalledBanksAndMail(
+                                installedLaunchers = installed,
+                                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms
+                            )
+                        }
+                    }
+                }
+            }
         }
         viewModelScope.launch {
             while (true) {
@@ -285,6 +387,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                         detail = "VaultLock automatically re-locked itself for the next 2-year term."
                     )
                     BlockerMonitorService.start(appContext)
+                    syncCloudProfileSnapshot()
                 }
                 val cfg = repository.securityPrefs.getConfig()
                 if (cfg.hasActiveTwoYearLock && !BlockerMonitorService.isRunning) {
@@ -294,6 +397,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 delay(1_000L)
             }
         }
+    }
+
+    private suspend fun syncCloudProfileSnapshot() {
+        val cfg = repository.securityPrefs.getConfig()
+        cloudRepository.syncUserProfile(
+            userId = currentUserId,
+            displayName = userDisplayName,
+            lockCycleNumber = cfg.lockCycleNumber,
+            savingsGoalCents = cfg.savingsGoalCents,
+            protectionActive = cfg.isProtectionActive || cfg.hasActiveTwoYearLock,
+            learnedPortalCount = cfg.learnedBankPortals.size
+        )
     }
 
     fun refreshDeviceState() {
@@ -309,7 +424,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val (installedSet, installedList) = repository.scanInstalledApps()
             _installedPackageNames.value = installedSet
             _installedDeviceApps.value = installedList
-            repository.autoDiscoverAndLockInstalledBanksAndMail(installedList)
+            repository.autoDiscoverAndLockInstalledBanksAndMail(
+                installedLaunchers = installedList,
+                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms
+            )
         }
     }
 
@@ -318,7 +436,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val (installedSet, installedList) = repository.scanInstalledApps()
             _installedPackageNames.value = installedSet
             _installedDeviceApps.value = installedList
-            val newlyLocked = repository.autoDiscoverAndLockInstalledBanksAndMail(installedList)
+            val newlyLocked = repository.autoDiscoverAndLockInstalledBanksAndMail(
+                installedLaunchers = installedList,
+                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms
+            )
             _statusBanner.value = if (newlyLocked > 0) {
                 "Auto-locked $newlyLocked newly detected bank/mail app(s) on this device."
             } else {
@@ -355,6 +476,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             )
             BlockerMonitorService.start(appContext)
             refreshDeviceState()
+            syncCloudProfileSnapshot()
         }
     }
 
@@ -609,9 +731,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 is PendingAdminAction.AddCustomBlockedLink -> {
-                    val learned = repository.learnAndBlockBankingPortal(action.url)
-                        ?: repository.securityPrefs.addCustomBlockedUrl(action.url)
+                    val learned = repository.learnAndBlockBankingPortal(
+                        url = action.url,
+                        habitCategory = HabitCategory.WEB_PORTAL_LOGIN
+                    ) ?: repository.securityPrefs.addCustomBlockedUrl(action.url)
                     if (learned != null) {
+                        syncCloudProfileSnapshot()
                         _statusBanner.value = "Learned and permanently locked portal: $learned. Next login attempt will be blocked!"
                     } else {
                         _statusBanner.value = "Enter a valid website host or URL (e.g., https://app.chime.com/login)."
@@ -636,6 +761,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 title = "New 2-Year Dual PINs Armed",
                 detail = "Fresh 2-year Vault Master PIN and Separate In-App PIN initialized."
             )
+            syncCloudProfileSnapshot()
             _showNewCyclePinDialog.value = false
             _statusBanner.value = "New 2-year Master & Separate In-App PINs armed."
         }
@@ -648,11 +774,55 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun recordSafeBrowserBlockedWebAttempt(host: String, url: String) {
         viewModelScope.launch {
-            repository.logSecurityEvent(
-                eventType = VaultRepository.EVENT_WEB_BLOCKED,
-                title = "Blocked Banking / Prepaid Website",
-                detail = "Safe Browser blocked $host ($url) without VPN or DNS.",
-                packageName = host
+            repository.recordBankingHabitAttempt(
+                targetLabel = host,
+                urlOrPortal = url,
+                habitCategory = HabitCategory.WEB_PORTAL_LOGIN,
+                isSearchQuery = false
+            )
+            syncCloudProfileSnapshot()
+        }
+    }
+
+    fun recordSafeSearchBlockedAttempt(
+        targetLabel: String,
+        url: String,
+        isSearchQuery: Boolean,
+        shouldAutoLearn: Boolean,
+        habitCategory: HabitCategory = if (isSearchQuery) HabitCategory.SEARCH_HABIT else HabitCategory.WEB_PORTAL_LOGIN
+    ) {
+        viewModelScope.launch {
+            if (shouldAutoLearn && !isSearchQuery) {
+                val learned = repository.learnAndBlockBankingPortal(
+                    url = url,
+                    habitTermHint = targetLabel,
+                    habitCategory = habitCategory
+                )
+                if (learned != null) {
+                    syncCloudProfileSnapshot()
+                    return@launch
+                }
+            }
+            repository.recordBankingHabitAttempt(
+                targetLabel = targetLabel,
+                urlOrPortal = url,
+                habitCategory = habitCategory,
+                isSearchQuery = isSearchQuery
+            )
+            syncCloudProfileSnapshot()
+        }
+    }
+
+    fun grantPermissionSetupGrace(target: PermissionSetupTarget) {
+        val alreadyGranted = when (target) {
+            PermissionSetupTarget.USAGE_ACCESS -> SystemPermissionsHelper.hasUsageStatsPermission(appContext)
+            PermissionSetupTarget.OVERLAY -> SystemPermissionsHelper.hasOverlayPermission(appContext)
+            PermissionSetupTarget.DEVICE_ADMIN -> SystemPermissionsHelper.isDeviceAdminActive(appContext)
+        }
+        if (!alreadyGranted) {
+            repository.securityPrefs.grantPermissionSetupGrace(
+                target = target,
+                durationMillis = 45_000L
             )
         }
     }
@@ -678,6 +848,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun clearStatusBanner() {
         _statusBanner.value = null
     }
+
+    private data class CloudSnapshot(
+        val portalsState: CloudUiState<List<LearnedBankPortal>>,
+        val habitEventsState: CloudUiState<List<BankHabitEvent>>,
+        val depositsState: CloudUiState<List<CloudSavingsDeposit>>
+    )
 
     private data class DeviceSnapshot(
         val systemStatus: SystemProtectionStatus,

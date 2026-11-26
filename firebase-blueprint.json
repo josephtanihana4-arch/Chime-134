@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "UserVaultProfile": {
+      "title": "UserVaultProfile",
+      "description": "Cloud-backed VaultLock user commitment summary and portal learning metrics.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display label."
+        },
+        "lockCycleNumber": {
+          "type": "integer",
+          "description": "Current 2-year lock cycle number (>= 1)."
+        },
+        "savingsGoalCents": {
+          "type": "integer",
+          "description": "2-year savings goal in cents (>= 0)."
+        },
+        "protectionActive": {
+          "type": "boolean",
+          "description": "Whether VaultLock protection is active."
+        },
+        "learnedPortalCount": {
+          "type": "integer",
+          "description": "Number of learned banking portals and habits."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "lockCycleNumber",
+        "savingsGoalCents",
+        "protectionActive",
+        "learnedPortalCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearnedBankPortal": {
+      "title": "LearnedBankPortal",
+      "description": "Dynamically learned banking login portal or person banking habit rule (e.g., Chime, online banking login URL, search/form habit).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "portalRule": {
+          "type": "string",
+          "description": "Canonical blocked host/path rule (e.g., app.chime.com/login)."
+        },
+        "habitTerm": {
+          "type": "string",
+          "description": "Learned banking habit keyword or brand token (e.g., chime, chase)."
+        },
+        "habitCategory": {
+          "type": "string",
+          "enum": [
+            "PREPAID_LOGIN",
+            "WEB_PORTAL_LOGIN",
+            "SEARCH_HABIT",
+            "FORM_LOGIN_HABIT",
+            "APP_LAUNCH_HABIT"
+          ],
+          "description": "Classification of the learned banking login habit."
+        },
+        "attemptCount": {
+          "type": "integer",
+          "description": "Observed login/search attempt count (>= 1)."
+        },
+        "peakHour": {
+          "type": "integer",
+          "description": "Hour of day (0-23) when this banking habit was observed."
+        },
+        "autoBlocked": {
+          "type": "boolean",
+          "description": "True when automatically blocked on future attempts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when rule was first learned."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest habit observation."
+        }
+      },
+      "required": [
+        "userId",
+        "portalRule",
+        "habitTerm",
+        "habitCategory",
+        "attemptCount",
+        "peakHour",
+        "autoBlocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BankHabitEvent": {
+      "title": "BankHabitEvent",
+      "description": "Audit record for a blocked website banking login, form login, or personal banking habit event.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "eventType": {
+          "type": "string",
+          "description": "Security event classification."
+        },
+        "title": {
+          "type": "string",
+          "description": "Event headline."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Detailed description of the intercepted banking login or habit."
+        },
+        "targetPortal": {
+          "type": "string",
+          "description": "Canonical portal host/path or package intercepted."
+        },
+        "habitPattern": {
+          "type": "string",
+          "description": "Matched habit keyword or brand."
+        },
+        "hourOfDay": {
+          "type": "integer",
+          "description": "Local hour (0-23) of the attempt."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "eventType",
+        "title",
+        "detail",
+        "targetPortal",
+        "habitPattern",
+        "hourOfDay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSavingsDeposit": {
+      "title": "CloudSavingsDeposit",
+      "description": "User-authored savings deposit entry synced across devices during the 2-year lock.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Deposit amount in cents (> 0)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note or label."
+        },
+        "monthNumber": {
+          "type": "integer",
+          "description": "Lock month number (1-24)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "amountCents",
+        "note",
+        "monthNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserVaultProfile" },
+      "description": "Per-user VaultLock cloud profile and commitment metadata."
+    },
+    "/users/{userId}/learnedPortals/{portalId}": {
+      "schema": { "$ref": "#/entities/LearnedBankPortal" },
+      "description": "Learned banking login portals and personal banking habit rules."
+    },
+    "/users/{userId}/habitEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/BankHabitEvent" },
+      "description": "Blocked banking login and habit detection events."
+    },
+    "/users/{userId}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/CloudSavingsDeposit" },
+      "description": "User savings deposits synced to Cloud Firestore."
+    }
+  }
+}

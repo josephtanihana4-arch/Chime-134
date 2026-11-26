@@ -247,7 +247,7 @@ fun OnboardingSetupScreen(
                                             )
                                         }
                                         Text(
-                                            text = "Filters online banking portals, .bank domains & prepaid bank sites via Link Guard & Safe Research Browser (no VPN/DNS) while allowing videos and research.",
+                                            text = "Filters forbidden bank queries, online banking portals, .bank domains & prepaid bank sites via Built-in Safe Google Search & Link Guard (no VPN/DNS) while allowing videos and research.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -538,7 +538,7 @@ fun OnboardingSetupScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Uses real Android Usage Access, Overlay Shield, Uninstaller Guard, Link Guard, Safe Browser, and Device Admin — zero VPN/DNS, no simulator.",
+                        text = "Uses real Android Usage Access, WindowManager Overlay Protector, Admin Settings Guard, Uninstaller Guard, Built-in Google Search Engine, and Device Admin — zero simulation.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -1,103 +1,125 @@
 # VaultLock (v4.0)
 
-**[⬇️ Direct Download: VaultLock.apk (v4.0 — 18.8 MB)](./apk/VaultLock.apk?raw=true)** · **[Browse APK Folder](./apk/VaultLock.apk)**
+**[⬇️ Direct Download: VaultLock.apk (v4.0 — 26.7 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
 
-**VaultLock** is a standalone Android commitment and self-lock application written in **Kotlin** and **Jetpack Compose**. Every Kotlin source file, Room database schema, background guard service, security receiver, and Material 3 UI resource is compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
+**VaultLock** is a standalone Android financial self-lock, banking portal shield, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. Every Kotlin source file (all 32 files under `app/src/main/java/com/example/`), Room database entity, Firebase Cloud Firestore sync repository, Credential Manager Google Sign-In flow, background monitor service, WebView login-form detector, and Material 3 resource is compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
 
-All enforcement operates via **100% real Android OS APIs** (`UsageStatsManager`, `SYSTEM_ALERT_WINDOW`, `DevicePolicyManager`, `PackageManager`, and HTTP/HTTPS `ACTION_VIEW` intent filtering) with **zero VPN, zero DNS proxying, zero built-in browser, and zero simulation**.
+All device protection and web/APK habit learning runs through **100% real Android OS APIs and Firebase Cloud Firestore** (`UsageStatsManager`, `SYSTEM_ALERT_WINDOW` / `WindowManager`, `DevicePolicyManager`, `PackageManager`, `WebView` + `@JavascriptInterface` DOM inspection, HTTP/HTTPS `ACTION_VIEW` link interception, Credential Manager Google Sign-In, and Cloud Firestore)—with **zero VPN, zero DNS proxying, and zero simulation**.
 
 ---
 
-## Direct APK Download Link
+## Single Unified APK Download
 
-| Package | Version | Application ID | Size | Direct Download Link |
+| Package | Version | Application ID | Size | Direct Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **VaultLock.apk** | `4.0` (code `4`) | `com.aistudio.vaultlock.mkrxqp` | `18.8 MB` (`18,843,618` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
+| **VaultLock.apk** | `4.0` (code `4`) | `com.aistudio.vaultlock.mkrxqp` | `26.7 MiB` (`27,975,121` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
 
-- **Direct Repo Raw Download Link:** [`apk/VaultLock.apk?raw=true`](./apk/VaultLock.apk?raw=true)
-- **SHA-256 Checksum:** `dd52c489c8f51bcbc822ec7b7c8de967300578325f7c267d06d1b4cd982f530e`
-- **Your Private GitHub Direct Download Links (after running `git push -u origin main --tags`):**
-  - **Raw File Link:** `https://github.com/<YOUR_GITHUB_USERNAME>/<YOUR_REPOSITORY_NAME>/raw/main/apk/VaultLock.apk`
-  - **Release Asset Link:** `https://github.com/<YOUR_GITHUB_USERNAME>/<YOUR_REPOSITORY_NAME>/releases/download/v4.0.0/VaultLock.apk`
-
----
-
-## All New Features Included in This Unified APK
-
-### 1. Google Search & Browser Query Forbidden Bank Detector
-- **Real-Time Search Interception:** Automatically inspects search queries and URL parameters entered into Google Search (`google.com`), Bing, DuckDuckGo, and Yahoo Search.
-- **Smart Query Analysis:** Detects when a user searches for forbidden banking login portals (e.g., "Chime login", "Netspend login", "Wells Fargo online banking signin").
-- **Instant Shield Blocking:** Intercepts the search intent immediately, blocking the request and displaying the VaultLock shield with redirection to the Cool Games & Gemini Focus Hub.
-
-### 2. Built-In Google Research Engineering & AI Feature Detector
-- **Automatic Platform Detection:** Detects and blocks Google Research Engineering and experimental AI platforms across external browsers and installed packages:
-  - `research.google`, `research.google.com`, `google.com/research`
-  - `deepmind.google`, `deepmind.com`
-  - `labs.google`, `labs.google.com`, `google.com/labs`, `experiments.withgoogle.com`
-  - `colab.research.google.com`, `colab.google`, `colab.google.com`
-  - `notebooklm.google`, `notebooklm.google.com`
-  - `aistudio.google.com`, `makersuite.google.com`, `ai.studio`, `ai.google.dev`, `developers.generativeai.google`
-  - `console.cloud.google.com/vertex-ai`, `cloud.google.com/vertex-ai`, `cloud.google.com/generative-ai-studio`
-
-### 3. Auto-Learning Bank Login Portal Engine (Auto-Learn & Block)
-- **Dynamic Login Detection & Canonicalization:** Automatically inspects bank login links (including full tracking URLs such as `https://app.chime.com/login?_gl=...`), strips transient session/tracking parameters (`_gl=`, `session=`, `redirect=`), and extracts the canonical portal rule (e.g., `app.chime.com/login`).
-- **Permanent Auto-Learning:** Once any banking or prepaid login portal is detected, VaultLock persists it into the encrypted `learnedBankPortals` and `customBlockedUrls` rules and logs an `EVENT_PORTAL_LEARNED` audit event. Any future login attempt on any external browser is intercepted immediately.
-
-### 4. External Browser Guard (Zero In-App Browser)
-- **No Built-In WebView Browser:** VaultLock contains **zero** built-in browser screens inside the APK.
-- **System Browser Protection:** `LinkGuardActivity` intercepts HTTP/HTTPS link navigation at priority `999` across external browsers (**Chrome**, **Samsung Internet**, **Firefox**, **Microsoft Edge**, **Brave**, **Opera**, **DuckDuckGo**), blocking banking, Chime, Yahoo Mail, and Google Research/AI portals while forwarding safe links straight to your installed external browser.
-
-### 5. Sealed 2-Year Self-Lock Unit & Dual Separate PIN Architecture
-- **Dual Distinct 6-Digit PINs:** Enforces a **Vault Master PIN** (seals the 2-year lock) and a **Separate In-App PIN** (must be strictly different from the Master PIN). Protected with salted `PBKDF2WithHmacSHA256` hashing and brute-force cooldown timers.
-- **No Uninstalling or Inactivity Per 2-Year Unit:** Locks protection continuously for 24 months with automatic cycle rollover (`autoRelockEveryTwoYears`). `BlockerDeviceAdminReceiver` and `BlockerMonitorService` block uninstallation, App Info tampering, Force Stop, Usage Access revocation, and Factory Reset attempts.
-
-### 6. Allowed Freely: Non-Bank App Uninstallation & Phone Settings
-- **Free Non-Bank Management:** Users can freely install and uninstall non-bank apps, games, social apps, music/audio players, Bluetooth companion tools, or unwanted news popups/bloatware.
-- **Phone Setup & OS Updates Preserved:** Android Software Updates (`fotaagent`, `wssyncmldm`, Play System updates) and Bluetooth pairing settings remain accessible.
-
-### 7. Cool Games & Gemini Focus Hub
-- **Built-In Redirection from Block Shield:** Blocked attempts offer instant redirection to the offline **Cool Games & Gemini Focus Hub** featuring an interactive reflex trainer game and on-device savings focus insights (zero chat box UI).
+- **Unified APK Path in Repository:** `apk/VaultLock.apk`
+- **Direct Repo Raw Link:** [`./apk/VaultLock.apk?raw=true`](./apk/VaultLock.apk?raw=true)
+- **SHA-256 Checksum:** `8d388bd32251757046ccdbb71317e1a03965dc1a1271ee3471b4494fba1e8250`
+- **GitHub Raw / Release URL Pattern (after pushing to GitHub):**
+  - Raw File: `https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk`
+  - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.0.0/VaultLock.apk`
 
 ---
 
-## Quick Device Installation Guide
+## Key Features Compiled Into `VaultLock.apk`
 
-1. Download **[`apk/VaultLock.apk`](./apk/VaultLock.apk)** onto your Android phone.
-2. Tap `VaultLock.apk` in your Files app and allow **Install unknown apps** when prompted.
-3. Open **VaultLock** and complete the 4-step setup:
-   - Set your **Vault Master PIN**.
-   - Set your **Separate In-App PIN** (must differ from Master PIN).
-   - Enable **Usage Access**, **Display Over Other Apps**, and **Device Administrator** for real-time tamper-resistant enforcement.
+### 1. One-Time Banking Habit Learning & Cross-Channel Blocking (Portals + Portal APKs)
+- **Learns Once, Blocks Every Time:** The very first time a person interacts with any banking login portal, prepaid portal (such as **Chime**, **Netspend**, **Green Dot**, **GO2bank**, **Bluebird**), banking search query, or portal APK, VaultLock extracts both the canonical portal rule (e.g., `app.chime.com/login` or `portal.mybank.org/auth`) and the personal habit keyword (e.g., `chime`, `mybank`).
+- **Cross-Channel Enforcement:** Once a banking habit is learned, **every subsequent repeat** of that same habit is blocked automatically across:
+  - In-app **Safe Google Search** queries and URL navigation (`SafeGoogleSearchScreen.kt` + `WebBlockFilter.kt`)
+  - Live **Website Banking Login Forms** (`@JavascriptInterface` DOM detector + `MutationObserver` catching `<input type="password">`, `user id`, `pin`, and financial login pages, including SPAs)
+  - External browser links via **`LinkGuardActivity`** (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo)
+  - Foreground & newly installed **Portal APKs** (`BlockerMonitorService.kt`, `PackageInstallReceiver.kt`, `BankingAppCatalog.kt`)
+- **Non-Bank Apps & Research Stay Open:** Social media, games, Bluetooth tools, music players, Android OS updates, YouTube, Wikipedia, GitHub, and academic/`.edu`/`.gov` sites remain freely accessible.
+
+### 2. Firebase Cloud Firestore & Google Sign-In Sync
+- **Google Sign-In Gate:** Authenticates users via Jetpack **Credential Manager** (`GetSignInWithGoogleOption` & silent `GetGoogleIdOption` auto-sign-in) and Firebase Authentication (`GoogleAuthScreen.kt`).
+- **Real-Time Firestore Sync:** Stores user-scoped (`/users/{uid}/...`) documents across `learnedPortals`, `habitEvents`, and `deposits` (`VaultCloudRepository.kt`, `VaultCloudModels.kt`), automatically merging cloud-learned portals, habit keywords, and learned portal APKs back into device enforcement.
+- **Zero-Trust Security Rules:** Deployed in `firestore.rules` (validated by `firebase-blueprint.json` and `firestore.test.js`), enforcing strict ownership, server timestamps, and field validation.
+
+### 3. Built-In Google Search Bank Detector & DOM Form Shield
+- **Live Google Search Engine:** Intercepts forbidden banking/prepaid searches and direct URLs both in the top search bar and inside Google search pages (`SafeGoogleSearchScreen.kt`).
+- **Live Login-Form Inspection:** Injects a read-only DOM detector (`VaultHabitBridge`) on page load, form focus, submit, and DOM mutations to block unrecognized bank/credit-union login portals immediately.
+
+### 4. Administrative Settings, Popup Window & Uninstaller Shield
+- **Overlay & Device Admin Protection:** `BlockerMonitorService`, `OverlayShieldWindow`, and `BlockerDeviceAdminReceiver` project a real `WindowManager` shield over tamper-sensitive Android Settings, Device Admin deactivation, App Info, Force Stop, and popup/uninstaller dialogs while preserving Android Software Updates and Bluetooth pairing settings.
+- **Sealed 2-Year Self-Lock & Dual Separate PINs:** Enforces distinct PBKDF2-salted **Vault Master PIN** and **Separate In-App PIN**, blocking app unlocks, shield deactivation, and uninstallation for the full 24-month cycle (`autoRelockEveryTwoYears`).
+
+### 5. Cool Games & Focus Hub
+- Redirects intercepted attempts to an offline reflex focus trainer and savings goal hub (`GamesAndGeminiHubScreen.kt`).
 
 ---
 
-## Private Separate Repository & Release Setup (No Public Store Publishing)
+## Unified Source Architecture (32 Kotlin Files -> 1 APK)
 
-To host this project in its own **private** Git repository and generate an independent download link without releasing the package publicly:
-
-1. Create a new **Private** repository on GitHub (e.g., `vaultlock-android-guard`). Do not initialize it with another README.
-2. Push this repository (the single unified `apk/VaultLock.apk` is already committed on `main`):
-   ```bash
-   git remote add origin https://github.com/<YOUR_GITHUB_USERNAME>/<YOUR_REPOSITORY_NAME>.git
-   git push -u origin main --tags
-   ```
-3. On GitHub, open **Releases -> Draft a new release**, create tag `v4.0.0`, attach **`apk/VaultLock.apk`**, and click **Publish release**.
-4. Direct release download link:
-   ```
-   https://github.com/<YOUR_GITHUB_USERNAME>/<YOUR_REPOSITORY_NAME>/releases/download/v4.0.0/VaultLock.apk
-   ```
+```text
+app/src/main/java/com/example/
+├── MainActivity.kt                      # Auth gate, Navigation & UID-scoped ViewModel wiring
+├── blocker/
+│   ├── BlockedOverlayActivity.kt        # Full-screen block shield & redirection actions
+│   ├── BlockerMonitorService.kt         # Foreground UsageStats monitor & APK habit cross-matcher
+│   ├── BootCompletedReceiver.kt         # Re-arms protection automatically on device reboot
+│   ├── LinkGuardActivity.kt             # External HTTP/HTTPS link interceptor & portal learner
+│   ├── OverlayShieldWindow.kt           # Real WindowManager tamper/popup shield overlay
+│   ├── PackageInstallReceiver.kt        # Real-time ACTION_PACKAGE_ADDED bank/portal APK guard
+│   └── WebBlockFilter.kt                # URL, search query, habit term & DOM form analyzer
+├── cloud/
+│   ├── FirestoreErrorHandler.kt         # Structured Firestore error logging
+│   ├── GoogleAuthScreen.kt              # Credential Manager Google Sign-In & auth flow
+│   ├── VaultCloudModels.kt              # Firestore models & CloudUiState sealed states
+│   └── VaultCloudRepository.kt          # User-scoped Firestore listeners & atomic mutations
+├── data/
+│   ├── catalog/BankingAppCatalog.kt     # Bank/prepaid/portal APK & system screen classifier
+│   ├── db/                              # Room database, DAO, and entities
+│   └── repository/VaultRepository.kt    # Unified local Room + Prefs + Cloud Firestore repository
+├── security/
+│   ├── BlockerDeviceAdminReceiver.kt    # DevicePolicyManager uninstall guard
+│   ├── PinHasher.kt                     # Salted PBKDF2WithHmacSHA256 PIN hashing
+│   ├── SecurityPrefs.kt                 # Dual-PIN, 2-year seal & learned habit persistence
+│   └── SystemPermissionsHelper.kt       # Usage Access, Overlay & Device Admin checks
+└── ui/
+    ├── VaultViewModel.kt                # Lifecycle-aware state & two-tier cloud flow handling
+    ├── components/PinComponents.kt      # PIN pad & dual-PIN modal dialogs
+    ├── screens/                         # Dashboard, BlockedApps, SafeGoogleSearch, Security, Onboarding, Games
+    └── theme/                           # Material 3 Dark/Gold/Emerald palette & typography
+```
 
 ---
 
-## Single APK Source Conversion & Verification Commands
+## Installation on Android
 
-All 26 Kotlin source files under `app/src/main/java/com/example/` and all Android XML/font/drawable resources compile directly into one APK (`apk/VaultLock.apk`):
+1. Download **[`apk/VaultLock.apk`](./apk/VaultLock.apk?raw=true)** on your Android device.
+2. Open the downloaded APK and allow **Install unknown apps** when prompted.
+3. Sign in with your Google account to enable Firebase Cloud Sync, set your **Vault Master PIN** and **Separate In-App PIN**, and grant **Usage Access**, **Display Over Other Apps**, and **Device Administrator**.
+
+---
+
+## Pushing to GitHub & Publishing the Single APK
 
 ```bash
-# Convert all code and resources into one unified APK
-gradle :app:assembleDebug
-cp app/build/outputs/apk/debug/app-debug.apk apk/VaultLock.apk
+git add README.md apk/VaultLock.apk
+git commit -m "Package unified VaultLock v4.0 APK and update README.md"
+git push -u origin main
+```
 
-# Run all local JVM & Robolectric verification tests (33 tasks)
+To attach the APK as a GitHub Release asset:
+1. Open **Releases → Draft a new release** in your GitHub repository.
+2. Create tag `v4.0.0`, upload `apk/VaultLock.apk`, and click **Publish release**.
+
+---
+
+## Build & Verification Commands
+
+```bash
+# 1. Compile all 32 Kotlin files, resources, and Firebase config into one APK
+gradle :app:assembleDebug
+mkdir -p apk && cp app/build/outputs/apk/debug/app-debug.apk apk/VaultLock.apk
+
+# 2. Run all Android JVM & Robolectric unit tests
 gradle :app:testDebugUnitTest
+
+# 3. Verify Cloud Firestore security rules against the local emulator
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
 ```

@@ -611,4 +611,225 @@ class ExampleRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun `administrative settings, OEM settings packages, and popup uninstaller classes are shielded while software updates stay allowed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.android.settings"))
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.samsung.android.settings"))
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.miui.securitycenter"))
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.android.settings.intelligence"))
+        assertFalse(BankingAppCatalog.isProtectedSettingsPackage("com.google.android.packageinstaller"))
+        assertTrue(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller.UninstallerActivity"
+            )
+        )
+        assertFalse(BankingAppCatalog.isProtectedSettingsPackage("com.android.chrome"))
+
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DeviceAdminAdd"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.applications.DeviceAdminSettings"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.RemoveAdminActivity"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.SubSettings\$SoftwareUpdateFragment"
+            )
+        )
+
+        // One-time targeted setup grace works only for the specified target and revokes cleanly
+        prefs.setDualPins("739150", "846209")
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+        assertTrue(prefs.grantPermissionSetupGrace(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, 60_000L))
+        assertTrue(prefs.isInSettingsGraceWindow())
+        assertEquals(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, prefs.getSettingsGraceTarget())
+        prefs.revokeSettingsGraceWindow()
+        assertFalse(prefs.isInSettingsGraceWindow())
+        assertEquals(null, prefs.getSettingsGraceTarget())
+    }
+
+    @Test
+    fun `built-in google search detector blocks forbidden bank queries, URLs, and bank page titles`() {
+        // Direct user input in the built-in Google Search bar
+        assertTrue(WebBlockFilter.isBlockedSearchInput("wells fargo"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("chime bank"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("bank of america login"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("yahoo mail"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("netspend prepaid"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("https://app.chime.com/login"))
+
+        // Allowed general research and review searches remain open
+        assertFalse(WebBlockFilter.isBlockedSearchInput("chime review"))
+        assertFalse(WebBlockFilter.isBlockedSearchInput("android kotlin tutorial"))
+        assertFalse(WebBlockFilter.isBlockedSearchInput("weather forecast today"))
+
+        // Google Search URL extraction and blocking
+        assertEquals(
+            "wells fargo",
+            WebBlockFilter.extractSearchQueryFromUrl("https://www.google.com/search?q=wells+fargo&oq=wells")
+        )
+        assertTrue(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=wells+fargo"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=yahoo+mail"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=bank+of+america"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=chime+review"))
+
+        // Page title detection catches bank login portals loaded after redirects
+        assertTrue(WebBlockFilter.isSuspiciousBankPageTitle("Sign In - Chase Online Banking", "https://portal.chase-login-example.com/auth"))
+        assertTrue(WebBlockFilter.isSuspiciousBankPageTitle("Chime Member Login", "https://portal.chime-example.com/login"))
+        assertTrue(WebBlockFilter.isSuspiciousBankPageTitle("Yahoo Mail - Sign in", "https://portal.ymail-example.com/login"))
+        assertFalse(WebBlockFilter.isSuspiciousBankPageTitle("Google Search - Kotlin Coroutines", "https://www.google.com/search?q=kotlin"))
+        assertFalse(WebBlockFilter.isSuspiciousBankPageTitle("Sign In - Chase Online Banking", "https://en.wikipedia.org/wiki/Online_banking"))
+    }
+
+    @Test
+    fun `person banking habit learning detects website login forms, learns terms, and merges cloud rules`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Extract meaningful habit terms from bank portals & queries
+        assertEquals("chime", WebBlockFilter.extractHabitTerm("https://app.chime.com/login", "Chime Sign In"))
+        assertEquals("firsttechfed", WebBlockFilter.extractHabitTerm("https://portal.firsttechfed.com/auth/login", "Member Login"))
+
+        // DOM form analysis catches generic/custom bank login forms while ignoring non-financial pages
+        assertTrue(
+            WebBlockFilter.analyzeWebPageDomSignals(
+                url = "https://member.customregion.org/login",
+                title = "Member Portal",
+                bodyTextSample = "Online Banking Sign In - Enter your User ID and Password to view Checking Account",
+                hasPasswordInput = true
+            ) != null
+        )
+        assertEquals(
+            null,
+            WebBlockFilter.analyzeWebPageDomSignals(
+                url = "https://github.com/login",
+                title = "Sign in to GitHub",
+                bodyTextSample = "Username or email address Password Sign in",
+                hasPasswordInput = true
+            )
+        )
+
+        // Recording a learned banking habit updates portals, habit terms, and frequency counts
+        val (learnedPortal, learnedHabit) = prefs.recordLearnedBankingHabit(
+            rawUrlOrPortal = "https://portal.firsttechfed.com/auth/login",
+            rawQueryOrTitle = "FirstTechFed Member Login"
+        )
+        assertEquals("portal.firsttechfed.com/auth", learnedPortal)
+        assertEquals("firsttechfed", learnedHabit)
+
+        val afterLocalLearn = prefs.getConfig()
+        assertTrue(afterLocalLearn.learnedHabitTerms.contains("firsttechfed"))
+        assertEquals(1, afterLocalLearn.learnedHabitCounts["firsttechfed"])
+
+        // Learned habit term immediately blocks subsequent searches and URLs for that institution
+        assertTrue(
+            WebBlockFilter.matchesLearnedHabitTerms(
+                rawText = "firsttechfed online login",
+                learnedHabitTerms = afterLocalLearn.learnedHabitTerms
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedSearchInput(
+                rawInput = "firsttechfed login",
+                learnedHabitTerms = afterLocalLearn.learnedHabitTerms
+            )
+        )
+
+        // Cloud merge combines Firestore-synced portals & habit counters without losing local state
+        prefs.mergeCloudLearnedRules(
+            portals = setOf("online.mountaincu.org/signin"),
+            habitTerms = setOf("mountaincu"),
+            habitCounts = mapOf("mountaincu" to 4, "firsttechfed" to 3)
+        )
+        val afterMerge = prefs.getConfig()
+        assertTrue(afterMerge.learnedBankPortals.contains("online.mountaincu.org/signin"))
+        assertTrue(afterMerge.learnedHabitTerms.contains("mountaincu"))
+        assertEquals(4, afterMerge.learnedHabitCounts["mountaincu"])
+        assertEquals(3, afterMerge.learnedHabitCounts["firsttechfed"])
+    }
+
+    @Test
+    fun `one-time habit learning blocks every repeat across bank portals and portal APKs`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+        prefs.setDualPins("739150", "846209")
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            repo.ensureSeeded()
+
+            // 1. User visits an unrecognized bank login portal 1 time -> VaultLock learns it
+            val learnedPortal = repo.learnAndBlockBankingPortal(
+                url = "https://portal.summitunion.org/auth/login",
+                habitTermHint = "SummitUnion Member Portal"
+            )
+            assertEquals("portal.summitunion.org/auth", learnedPortal)
+
+            val updatedHabits = prefs.getConfig().learnedHabitTerms
+            assertTrue(updatedHabits.contains("summitunion"))
+
+            // Every repeat across different URLs, searches, DOM forms, AND portal APKs is blocked
+            assertTrue(
+                WebBlockFilter.isBlockedUrl(
+                    url = "https://m.summitunion.org/dashboard",
+                    blockOnlineAndPrepaidBanks = true,
+                    customBlockedUrls = prefs.getConfig().customBlockedUrls,
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertTrue(
+                WebBlockFilter.isBlockedSearchInput(
+                    rawInput = "summitunion login",
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertTrue(
+                WebBlockFilter.analyzeWebPageDomSignals(
+                    url = "https://web.custom-sso-gateway.org/signin",
+                    title = "Sign In",
+                    bodyTextSample = "Welcome back to SummitUnion member access. Enter Password.",
+                    hasPasswordInput = true,
+                    learnedHabitTerms = updatedHabits
+                ) != null
+            )
+
+            // Matching portal APK installed or opened on device is also automatically detected & locked
+            val blockedPortalApk = repo.handleNewlyInstalledPackage(
+                packageName = "org.summitunion.memberapp",
+                resolvedLabel = "SummitUnion Portal"
+            )
+            assertTrue(blockedPortalApk != null && blockedPortalApk.isBlocked)
+            assertTrue(repo.getActiveBlockedPackages().contains("org.summitunion.memberapp"))
+
+            // Generic bank/member portal APKs are detected even before any URL visit, while non-banks stay allowed
+            assertTrue(
+                BankingAppCatalog.isLikelyBankOrMailApp(
+                    packageName = "com.example.cardaccess",
+                    displayName = "MyCard Banking Portal",
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertFalse(
+                BankingAppCatalog.isLikelyBankOrMailApp(
+                    packageName = "com.example.games.puzzle",
+                    displayName = "Puzzle Portal Game",
+                    isNonBankCategory = true,
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.weather", "Local Weather"))
+        } finally {
+            db.close()
+        }
+    }
 }

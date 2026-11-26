@@ -21,6 +21,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
         scope.launch {
             try {
                 val repo = VaultRepository.getInstance(context)
+                repo.securityPrefs.revokeSettingsGraceWindow()
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_LOCK_STARTED,
                     title = "Uninstall Protection Enabled",
@@ -49,6 +50,14 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             } finally {
                 pendingResult.finish()
             }
+        }
+        try {
+            BlockerMonitorService.showImmediateTamperShield(
+                context = context,
+                title = "VaultLock Uninstaller & Device Admin Shield",
+                blockedPackage = context.packageName
+            )
+        } catch (_: Exception) {
         }
         val shieldIntent = Intent(context, BlockedOverlayActivity::class.java).apply {
             addFlags(

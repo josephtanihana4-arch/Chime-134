@@ -2,28 +2,26 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -31,9 +29,9 @@ import kotlin.random.Random
 
 @Composable
 fun GamesAndGeminiHubScreen(
-    onNavigateHome: () -> Unit = {}
+    onOpenSafeSearch: () -> Unit = {}
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Cool Games, 1 = Gemini Features
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Reflex Game, 1 = Memory Grid
 
     Box(
         modifier = Modifier
@@ -50,73 +48,66 @@ fun GamesAndGeminiHubScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Cool Games & Gemini Hub",
+                        text = "Focus Games & Safe Hub",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Text(
-                        text = "Redirected diversion & background feature center",
+                        text = "Interactive focus games & live Google Search redirect",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFA0AEC0)
                     )
                 }
-                Surface(
+                OutlinedButton(
+                    onClick = onOpenSafeSearch,
+                    border = BorderStroke(1.dp, EmeraldShield),
                     shape = RoundedCornerShape(12.dp),
-                    color = SovereignGold.copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, SovereignGold)
+                    modifier = Modifier.testTag("hub_open_google_search_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = SovereignGold,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Active",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SovereignGold,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = EmeraldShield,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Google",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = EmeraldShield,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
-            // Tab Selector
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TabButton(
                     modifier = Modifier.weight(1f),
-                    title = "Cool Games",
+                    title = "Reflex Trainer",
                     icon = Icons.Filled.SportsEsports,
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 }
                 )
                 TabButton(
                     modifier = Modifier.weight(1f),
-                    title = "Gemini Features",
-                    icon = Icons.Filled.Psychology,
+                    title = "Memory Grid",
+                    icon = Icons.Filled.GridView,
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 }
                 )
             }
 
-            // Content Area
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -125,7 +116,7 @@ fun GamesAndGeminiHubScreen(
                 if (selectedTab == 0) {
                     CoolGamesSection()
                 } else {
-                    GeminiFeaturesSection()
+                    MemorySequenceGameSection()
                 }
             }
         }
@@ -149,7 +140,9 @@ private fun TabButton(
         border = BorderStroke(1.dp, if (selected) SovereignGold else Color(0xFF334155))
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -252,7 +245,9 @@ private fun CoolGamesSection() {
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (reactionState == "TAP NOW!") EmeraldShield else SovereignGold
                         ),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
                     ) {
                         Text(
                             text = if (!isWaiting) "Start Reflex Test" else if (startTime > 0L) "TAP NOW!" else "Get Ready...",
@@ -276,20 +271,15 @@ private fun CoolGamesSection() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Brain Puzzle Grid",
+                        text = "Session Focus Score",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Text(
-                        text = "Score earned from redirected focus activities: $gameScore pts",
+                        text = "Points earned from focus drills: $gameScore pts",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SovereignGold
-                    )
-                    Text(
-                        text = "Playing casual logic games keeps your mind active and channels login attempts into productive focus.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFA0AEC0)
                     )
                 }
             }
@@ -298,19 +288,36 @@ private fun CoolGamesSection() {
 }
 
 @Composable
-private fun GeminiFeaturesSection() {
-    var generatedInsight by remember {
-        mutableStateOf("Tap below to generate an instant Gemini AI focus insight, logic puzzle, or productivity challenge.")
-    }
-    var isLoading by remember { mutableStateOf(false) }
+private fun MemorySequenceGameSection() {
+    var level by remember { mutableIntStateOf(1) }
+    var sequence by remember { mutableStateOf(listOf<Int>()) }
+    var highlightedTile by remember { mutableIntStateOf(-1) }
+    var userStep by remember { mutableIntStateOf(0) }
+    var isPlayingSequence by remember { mutableStateOf(false) }
+    var isUserTurn by remember { mutableStateOf(false) }
+    var statusText by remember { mutableStateOf("Tap 'Start Round' and repeat the glowing sequence.") }
+    val scope = rememberCoroutineScope()
 
-    val sampleGeminiInsights = listOf(
-        "Gemini Focus Insight: 'Deep work is the superpower of the 21st century. Eliminating distractions for 90 minutes yields 4x more output than fragmented attention.'",
-        "Gemini Logic Challenge: 'If you have 3 boxes: one with apples, one with oranges, and one with both, and all are labeled incorrectly, how many do you need to open to fix all labels? Answer: Just 1 from the mixed box!'",
-        "Gemini Productivity Prompt: 'Reframe restricted moments as opportunities for skill building. Take 15 minutes to learn a new programming syntax or algorithm.'",
-        "Gemini Algorithm Spotlight: 'Binary Search operates in O(log n) time complexity, dividing the search space in half with every iteration. Highly efficient for large datasets.'",
-        "Gemini Health & Mindset Tip: 'Consistent micro-breaks every 50 minutes reduce cognitive fatigue and enhance long-term problem-solving stamina.'"
-    )
+    fun startRound(targetLevel: Int) {
+        isPlayingSequence = true
+        isUserTurn = false
+        userStep = 0
+        val nextSeq = List(targetLevel + 2) { Random.nextInt(0, 4) }
+        sequence = nextSeq
+        statusText = "Watch the sequence (Level $targetLevel)..."
+        scope.launch {
+            delay(400L)
+            for (tile in nextSeq) {
+                highlightedTile = tile
+                delay(420L)
+                highlightedTile = -1
+                delay(200L)
+            }
+            isPlayingSequence = false
+            isUserTurn = true
+            statusText = "Your turn! Tap ${nextSeq.size} tiles in order."
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -325,58 +332,98 @@ private fun GeminiFeaturesSection() {
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Psychology,
+                            imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
                             tint = SovereignGold,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = "Gemini AI Knowledge & Focus Engine",
+                            text = "Memory Pattern Grid • Level $level",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                     }
 
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF0F172A),
-                        border = BorderStroke(1.dp, Color(0xFF334155))
-                    ) {
-                        Text(
-                            text = generatedInsight,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFE2E8F0),
-                            modifier = Modifier.padding(16.dp)
-                        )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFE2E8F0),
+                        textAlign = TextAlign.Center
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (row in 0..1) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                for (col in 0..1) {
+                                    val idx = row * 2 + col
+                                    val isLit = highlightedTile == idx
+                                    val tileColor = when (idx) {
+                                        0 -> EmeraldShield
+                                        1 -> SovereignGold
+                                        2 -> Color(0xFF38BDF8)
+                                        else -> Color(0xFFA78BFA)
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isLit) tileColor else tileColor.copy(alpha = 0.22f),
+                                        border = BorderStroke(2.dp, tileColor),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(84.dp)
+                                            .clickable(enabled = isUserTurn && !isPlayingSequence) {
+                                                if (sequence.getOrNull(userStep) == idx) {
+                                                    val nextStep = userStep + 1
+                                                    if (nextStep >= sequence.size) {
+                                                        isUserTurn = false
+                                                        val nextLevel = level + 1
+                                                        level = nextLevel
+                                                        statusText = "Correct! Advancing to Level $nextLevel."
+                                                    } else {
+                                                        userStep = nextStep
+                                                    }
+                                                } else {
+                                                    isUserTurn = false
+                                                    level = 1
+                                                    statusText = "Wrong tile! Reset to Level 1. Try again."
+                                                }
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "${idx + 1}",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isLit) ObsidianVoid else Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Button(
-                        onClick = {
-                            isLoading = true
-                            val nextInsight = sampleGeminiInsights.random()
-                            generatedInsight = nextInsight
-                            isLoading = false
-                        },
+                        onClick = { if (!isPlayingSequence) startRound(level) },
+                        enabled = !isPlayingSequence,
                         colors = ButtonDefaults.buttonColors(containerColor = SovereignGold),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = null,
-                            tint = DeepVaultNavy
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Generate Fresh Gemini Insight",
+                            text = if (isPlayingSequence) "Watch Pattern..." else "Start Level $level",
                             fontWeight = FontWeight.Bold,
                             color = DeepVaultNavy
                         )

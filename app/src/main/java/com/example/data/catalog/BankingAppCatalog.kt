@@ -109,6 +109,27 @@ object BankingAppCatalog {
      */
     val protectedSystemPackages: Set<String> = emptySet()
 
+    val protectedSettingsPackages: Set<String> = setOf(
+        "com.android.settings",
+        "com.samsung.android.settings",
+        "com.miui.securitycenter",
+        "com.oplus.safecenter",
+        "com.coloros.safecenter",
+        "com.huawei.systemmanager",
+        "com.iqoo.secure",
+        "com.vivo.permissionmanager",
+        "com.android.settings.intelligence"
+    )
+
+    fun isProtectedSettingsPackage(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        if (protectedSettingsPackages.contains(packageName)) return true
+        val lower = packageName.lowercase()
+        return lower == "com.android.settings" ||
+            lower.startsWith("com.android.settings.") ||
+            lower.startsWith("com.samsung.android.settings")
+    }
+
     val installerAndStorePackages: Set<String> = setOf(
         "com.android.vending",
         "com.google.android.packageinstaller",
@@ -185,6 +206,13 @@ object BankingAppCatalog {
         "adddeviceadmin",
         "devicepolicymanager",
         "deviceadminsettings",
+        "removeadmin",
+        "deactivateadmin",
+        "securitydashboard",
+        "securitysettings",
+        "privacydashboard",
+        "datetimesettings",
+        "developmentsettings",
         "masterclear",
         "factoryreset",
         "resetdashboard",
@@ -239,8 +267,8 @@ object BankingAppCatalog {
         if (uninstallerClassKeywords.any { cls.contains(it) }) return true
         if (isTamperSensitiveSettingsClass(cls)) return true
         val pkgLower = packageName.lowercase()
-        return (pkgLower.contains("packageinstaller") || pkgLower == "com.android.settings") &&
-            cls.contains("uninstall")
+        return (pkgLower.contains("packageinstaller") || isProtectedSettingsPackage(packageName)) &&
+            (cls.contains("uninstall") || cls.contains("delete") || cls.contains("disable"))
     }
 
     fun isSoftwareUpdateActivity(packageName: String, className: String?): Boolean {
@@ -379,6 +407,14 @@ object BankingAppCatalog {
         "id.dana", "dana.wallet", "truemoney", "zalopay", "viettelpay"
     )
 
+    private val portalBankApkKeywords = listOf(
+        "bank portal", "banking portal", "member portal", "card portal",
+        "prepaid portal", "account portal", "credit portal", "pay portal",
+        "bankportal", "bankingportal", "memberportal", "cardportal",
+        "prepaidportal", "directdeposit", "creditcard", "debitcard",
+        "treasury", "wealth", "financial", "fintech"
+    )
+
     private val unambiguousBankOrMailKeywords = listOf(
         "chime", "onedebit", "yahoo.mobile", "yahoo mail", "yahoomail",
         "bank", "banking", "onlinebank", "ebanking", "netbanking", "mobilebank",
@@ -397,9 +433,9 @@ object BankingAppCatalog {
         "com.dave", "klarna", "affirm", "afterpay",
         "aistudio", "ai.studio", "makersuite", "aibuild", "ai build", "aicode", "aigenerator",
         "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab"
-    ) + prepaidKeywords + p2pKeywords
+    ) + prepaidKeywords + p2pKeywords + portalBankApkKeywords
 
-    private val bankWordBoundaryRegex = Regex("""\b(fcu|citi|pnc|bank|checking|savings|brokerage)\b""")
+    private val bankWordBoundaryRegex = Regex("""\b(fcu|citi|pnc|bank|checking|savings|brokerage|prepaid)\b""")
 
     private val excludedNonBankPrefixes = listOf(
         "com.android.",
@@ -494,7 +530,9 @@ object BankingAppCatalog {
     fun isLikelyBankOrMailApp(
         packageName: String,
         displayName: String,
-        isNonBankCategory: Boolean = false
+        isNonBankCategory: Boolean = false,
+        learnedHabitTerms: Set<String> = emptySet(),
+        activeClassName: String? = null
     ): Boolean {
         if (packageName.isBlank()) return false
         if (getCatalogMatch(packageName) != null) return true
@@ -510,11 +548,28 @@ object BankingAppCatalog {
         }
         val pkgLower = packageName.lowercase()
         val nameLower = displayName.lowercase()
-        val combined = "$pkgLower $nameLower"
+        val classLower = activeClassName?.lowercase().orEmpty()
+        val combined = "$pkgLower $nameLower $classLower"
         if (unambiguousBankOrMailKeywords.any { keyword -> combined.contains(keyword) }) {
             return true
         }
-        return bankWordBoundaryRegex.containsMatchIn(nameLower)
+        if (bankWordBoundaryRegex.containsMatchIn(nameLower) ||
+            bankWordBoundaryRegex.containsMatchIn(classLower)
+        ) {
+            return true
+        }
+        if (learnedHabitTerms.isNotEmpty()) {
+            val matchedLearnedHabit = learnedHabitTerms.any { rawTerm ->
+                val term = rawTerm.trim().lowercase()
+                term.length >= 4 && (
+                    pkgLower.contains(term) ||
+                        nameLower.contains(term) ||
+                        classLower.contains(term)
+                    )
+            }
+            if (matchedLearnedHabit) return true
+        }
+        return false
     }
 }
 

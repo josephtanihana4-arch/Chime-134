@@ -27,12 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -56,8 +56,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,16 +70,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.cloud.VaultAuthScreen
+import com.example.cloud.VaultCloudRepository
+import com.example.cloud.attemptAutoSignIn
+import com.example.cloud.authStateFlow
+import com.example.cloud.signOutCloudAccount
+import com.example.data.repository.VaultRepository
+import com.example.security.PermissionSetupTarget
 import com.example.security.SystemPermissionsHelper
 import com.example.ui.VaultViewModel
 import com.example.ui.components.ADMIN_PIN_LENGTH
@@ -87,15 +99,20 @@ import com.example.ui.components.PinDotsIndicator
 import com.example.ui.screens.BlockedAppsScreen
 import com.example.ui.screens.GamesAndGeminiHubScreen
 import com.example.ui.screens.OnboardingSetupScreen
+import com.example.ui.screens.SafeGoogleSearchScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.VaultDashboardScreen
 import com.example.ui.theme.CrimsonLock
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.SovereignGold
 import com.example.ui.theme.VaultLockTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 const val ROUTE_VAULT = "vault_dashboard"
 const val ROUTE_BLOCKLIST = "blocked_apps"
+const val ROUTE_SEARCH = "safe_google_search"
 const val ROUTE_SECURITY = "security_center"
 const val ROUTE_GAMES_GEMINI = "games_gemini"
 
@@ -110,19 +127,23 @@ private data class VaultNavItem(
 class MainActivity : ComponentActivity() {
     private var pendingExternalUrl by mutableStateOf<String?>(null)
     private var pendingOpenGamesHub by mutableStateOf(false)
+    private var pendingOpenSearch by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingExternalUrl = intent?.getStringExtra(EXTRA_OPEN_BROWSER_URL)
         pendingOpenGamesHub = intent?.getBooleanExtra(EXTRA_OPEN_GAMES_HUB, false) == true
+        pendingOpenSearch = intent?.getBooleanExtra(EXTRA_OPEN_SEARCH, false) == true
         setContent {
             VaultLockTheme(darkTheme = true) {
-                VaultLockApp(
+                VaultLockRoot(
                     externalUrlRequest = pendingExternalUrl,
                     onExternalUrlConsumed = { pendingExternalUrl = null },
                     openGamesHubRequest = pendingOpenGamesHub,
-                    onGamesHubConsumed = { pendingOpenGamesHub = false }
+                    onGamesHubConsumed = { pendingOpenGamesHub = false },
+                    openSearchRequest = pendingOpenSearch,
+                    onSearchConsumed = { pendingOpenSearch = false }
                 )
             }
         }
@@ -137,22 +158,107 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_GAMES_HUB, false)) {
             pendingOpenGamesHub = true
         }
+        if (intent.getBooleanExtra(EXTRA_OPEN_SEARCH, false)) {
+            pendingOpenSearch = true
+        }
     }
 
     companion object {
         const val EXTRA_OPEN_BROWSER_URL = "extra_open_browser_url"
         const val EXTRA_OPEN_GAMES_HUB = "extra_open_games_hub"
+        const val EXTRA_OPEN_SEARCH = "extra_open_search"
+    }
+}
+
+@Composable
+fun VaultLockRoot(
+    externalUrlRequest: String? = null,
+    onExternalUrlConsumed: () -> Unit = {},
+    openGamesHubRequest: Boolean = false,
+    onGamesHubConsumed: () -> Unit = {},
+    openSearchRequest: Boolean = false,
+    onSearchConsumed: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
+        initialValue = Firebase.auth.currentUser
+    )
+
+    LaunchedEffect(Unit) {
+        if (Firebase.auth.currentUser == null) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {},
+                onUnauthenticated = {},
+                scope = scope
+            )
+        }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        VaultAuthScreen(
+            onAuthSuccess = {
+                // AuthStateListener updates currentUser reactively
+            }
+        )
+    } else {
+        key(user.uid) {
+            val appContext = context.applicationContext
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.takeIf { it.isNotBlank() }
+                ?: "VaultLock Member"
+            val authenticatedViewModel: VaultViewModel = viewModel(
+                key = user.uid,
+                factory = viewModelFactory {
+                    initializer {
+                        VaultViewModel(
+                            appContext = appContext,
+                            repository = VaultRepository.getInstance(appContext),
+                            cloudRepository = VaultCloudRepository(
+                                FirebaseFirestore.getInstance(
+                                    appContext.getString(R.string.firestore_database_id)
+                                )
+                            ),
+                            currentUserId = user.uid,
+                            userDisplayName = displayName
+                        )
+                    }
+                }
+            )
+            VaultLockApp(
+                viewModel = authenticatedViewModel,
+                onSignOutCloudAccount = {
+                    signOutCloudAccount(
+                        credentialManager = credentialManager,
+                        scope = scope
+                    )
+                },
+                externalUrlRequest = externalUrlRequest,
+                onExternalUrlConsumed = onExternalUrlConsumed,
+                openGamesHubRequest = openGamesHubRequest,
+                onGamesHubConsumed = onGamesHubConsumed,
+                openSearchRequest = openSearchRequest,
+                onSearchConsumed = onSearchConsumed
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultLockApp(
-    viewModel: VaultViewModel = viewModel(),
+    viewModel: VaultViewModel,
+    onSignOutCloudAccount: () -> Unit = {},
     externalUrlRequest: String? = null,
     onExternalUrlConsumed: () -> Unit = {},
     openGamesHubRequest: Boolean = false,
-    onGamesHubConsumed: () -> Unit = {}
+    onGamesHubConsumed: () -> Unit = {},
+    openSearchRequest: Boolean = false,
+    onSearchConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -194,17 +300,17 @@ fun VaultLockApp(
     }
 
     val openUsageAccess = {
-        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.USAGE_ACCESS)
         context.startActivity(SystemPermissionsHelper.createUsageAccessIntent())
     }
 
     val openOverlayPermission = {
-        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.OVERLAY)
         context.startActivity(SystemPermissionsHelper.createOverlayPermissionIntent(context))
     }
 
     val activateDeviceAdmin = {
-        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.DEVICE_ADMIN)
         deviceAdminLauncher.launch(SystemPermissionsHelper.createDeviceAdminIntent(context))
     }
 
@@ -266,6 +372,13 @@ fun VaultLockApp(
                 testTag = "nav_blocklist"
             ),
             VaultNavItem(
+                route = ROUTE_SEARCH,
+                label = "Search",
+                selectedIcon = Icons.Filled.Search,
+                unselectedIcon = Icons.Outlined.Search,
+                testTag = "nav_search"
+            ),
+            VaultNavItem(
                 route = ROUTE_SECURITY,
                 label = "Security",
                 selectedIcon = Icons.Filled.Security,
@@ -274,7 +387,7 @@ fun VaultLockApp(
             ),
             VaultNavItem(
                 route = ROUTE_GAMES_GEMINI,
-                label = "Hub",
+                label = "Games",
                 selectedIcon = Icons.Filled.SportsEsports,
                 unselectedIcon = Icons.Outlined.SportsEsports,
                 testTag = "nav_games_gemini"
@@ -285,10 +398,32 @@ fun VaultLockApp(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: ROUTE_VAULT
+    var initialSearchUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(externalUrlRequest) {
         if (!externalUrlRequest.isNullOrBlank()) {
+            initialSearchUrl = externalUrlRequest
+            navController.navigate(ROUTE_SEARCH) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
             onExternalUrlConsumed()
+        }
+    }
+
+    LaunchedEffect(openSearchRequest) {
+        if (openSearchRequest) {
+            navController.navigate(ROUTE_SEARCH) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onSearchConsumed()
         }
     }
 
@@ -448,6 +583,22 @@ fun VaultLockApp(
                             )
                         }
 
+                        composable(ROUTE_SEARCH) {
+                            SafeGoogleSearchScreen(
+                                config = uiState.config,
+                                initialUrl = initialSearchUrl,
+                                onBlockedAttempt = { target, url, isSearchQuery, shouldAutoLearn, habitCategory ->
+                                    viewModel.recordSafeSearchBlockedAttempt(
+                                        targetLabel = target,
+                                        url = url,
+                                        isSearchQuery = isSearchQuery,
+                                        shouldAutoLearn = shouldAutoLearn,
+                                        habitCategory = habitCategory
+                                    )
+                                }
+                            )
+                        }
+
                         composable(ROUTE_SECURITY) {
                             SecurityCenterScreen(
                                 uiState = uiState,
@@ -456,11 +607,22 @@ fun VaultLockApp(
                                 onOpenBluetoothSettings = openBluetoothSettings,
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
-                                }
+                                },
+                                onSignOutCloudAccount = onSignOutCloudAccount
                             )
                         }
                         composable(ROUTE_GAMES_GEMINI) {
-                            GamesAndGeminiHubScreen()
+                            GamesAndGeminiHubScreen(
+                                onOpenSafeSearch = {
+                                    navController.navigate(ROUTE_SEARCH) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            )
                         }
                     }
                 }

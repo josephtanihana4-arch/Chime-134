@@ -38,15 +38,18 @@ class LinkGuardActivity : ComponentActivity() {
             config.isUnlockForbiddenInTwoYearUnit
 
         val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals
+        val learnedHabits = config.learnedHabitTerms
         val isBankingLogin = WebBlockFilter.isBankingLoginUrl(targetUrl) ||
             WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
-            WebBlockFilter.matchesCustomBlockedRule(targetUrl, allBlockedRules)
+            WebBlockFilter.matchesCustomBlockedRule(targetUrl, allBlockedRules) ||
+            WebBlockFilter.matchesLearnedHabitTerms(host, learnedHabits)
 
         val isBlocked = isShieldArmed && (isBankingLogin || WebBlockFilter.isBlockedUrl(
             url = targetUrl,
             blockAiStudio = config.isAiStudioWebBlockerEnabled,
             blockOnlineAndPrepaidBanks = config.isOnlineBankingWebBlockerEnabled,
-            customBlockedUrls = allBlockedRules
+            customBlockedUrls = allBlockedRules,
+            learnedHabitTerms = learnedHabits
         ))
 
         if (isBlocked) {
@@ -60,7 +63,14 @@ class LinkGuardActivity : ComponentActivity() {
 
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 if (isBankingLogin && !isAiStudioLink) {
-                    val learned = repository.learnAndBlockBankingPortal(targetUrl)
+                    val learned = repository.learnAndBlockBankingPortal(
+                        url = targetUrl,
+                        habitCategory = if (isChimeLink) {
+                            com.example.cloud.HabitCategory.PREPAID_LOGIN
+                        } else {
+                            com.example.cloud.HabitCategory.WEB_PORTAL_LOGIN
+                        }
+                    )
                     if (learned == null) {
                         repository.logSecurityEvent(
                             eventType = VaultRepository.EVENT_WEB_BLOCKED,
