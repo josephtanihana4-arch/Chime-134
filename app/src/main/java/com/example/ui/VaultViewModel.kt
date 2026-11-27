@@ -438,6 +438,15 @@ class VaultViewModel(
         }
     }
 
+    fun uninstallPhoneApp(packageName: String) {
+        try {
+            val intent = SystemPermissionsHelper.createUninstallAppIntent(packageName)
+            appContext.startActivity(intent)
+        } catch (e: Exception) {
+            _statusBanner.value = "Unable to uninstall $packageName: ${e.localizedMessage}"
+        }
+    }
+
     fun exploreBanksOnInternet(query: String, loadNextRegistryPage: Boolean = false) {
         if (_isExploringInternet.value) return
         viewModelScope.launch {

@@ -149,6 +149,12 @@ object SystemPermissionsHelper {
         }
     }
 
+    fun createUninstallAppIntent(packageName: String): Intent {
+        return Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
     fun deactivateDeviceAdmin(context: Context) {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             ?: return

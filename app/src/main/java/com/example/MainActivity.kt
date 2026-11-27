@@ -504,6 +504,7 @@ fun VaultLockApp(
                                 onExploreBanksOnInternet = { query, loadNextPage ->
                                     viewModel.exploreBanksOnInternet(query, loadNextPage)
                                 },
+                                onUninstallApp = { pkg -> viewModel.uninstallPhoneApp(pkg) },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }

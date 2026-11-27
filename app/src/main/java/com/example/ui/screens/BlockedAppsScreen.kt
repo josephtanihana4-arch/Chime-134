@@ -83,6 +83,7 @@ fun BlockedAppsScreen(
     onLaunchSafeBrowserInput: (String) -> Unit,
     onOpenExternalBrowser: () -> Unit,
     onExploreBanksOnInternet: (query: String, loadNextPage: Boolean) -> Unit,
+    onUninstallApp: (String) -> Unit,
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -971,6 +972,9 @@ fun BlockedAppsScreen(
                         },
                         onRemoveRequested = {
                             onRequestAdminAction(PendingAdminAction.RemoveCustomApp(app))
+                        },
+                        onUninstallRequested = {
+                            onUninstallApp(app.packageName)
                         }
                     )
                 }
@@ -1116,7 +1120,8 @@ private fun BlockedAppRow(
     app: BlockedAppEntity,
     isInstalled: Boolean,
     onToggleRequested: () -> Unit,
-    onRemoveRequested: () -> Unit
+    onRemoveRequested: () -> Unit,
+    onUninstallRequested: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -1209,6 +1214,21 @@ private fun BlockedAppRow(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = "Remove custom app (requires PIN)",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (isInstalled) {
+                IconButton(
+                    onClick = onUninstallRequested,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("uninstall_app_${app.packageName}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Uninstall app from phone (real Android OS)",
+                        tint = CrimsonLock
                     )
                 }
             }
