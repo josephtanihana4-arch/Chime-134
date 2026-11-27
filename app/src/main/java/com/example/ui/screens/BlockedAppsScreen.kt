@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -30,9 +31,11 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -48,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,10 +61,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.catalog.BankingAppCatalog
+import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
+import com.example.data.db.ForbiddenSiteEntity
 import com.example.ui.PendingAdminAction
 import com.example.ui.VaultUiState
+import com.example.ui.theme.CrimsonLock
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SovereignGold
@@ -75,11 +82,16 @@ fun BlockedAppsScreen(
     onRequestDefaultLinkGuard: () -> Unit,
     onLaunchSafeBrowserInput: (String) -> Unit,
     onOpenExternalBrowser: () -> Unit,
+    onExploreBanksOnInternet: (query: String, loadNextPage: Boolean) -> Unit,
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var activeTabIndex by remember { mutableIntStateOf(0) } // 0 = Apps & Browsers, 1 = Forbidden Bank Sites
     var searchQuery by remember { mutableStateOf("") }
     var externalBrowserInput by remember { mutableStateOf("") }
+    var internetExplorerQuery by remember { mutableStateOf("") }
+    var forbiddenSitesSearch by remember { mutableStateOf("") }
+    var selectedSiteFilter by remember { mutableStateOf("All") }
     var selectedFilter by remember { mutableStateOf("All") }
     var showDevicePickerDialog by remember { mutableStateOf(false) }
     var showCustomPkgDialog by remember { mutableStateOf(false) }
@@ -106,6 +118,38 @@ fun BlockedAppsScreen(
                 "All" -> true
                 "Installed" -> uiState.installedPackageNames.contains(app.packageName)
                 else -> app.category == selectedFilter
+            }
+            matchesQuery && matchesFilter
+        }
+    }
+
+    val siteFilters = listOf(
+        "All",
+        "Prepaid & Chime",
+        "FDIC Internet",
+        "Global Internet",
+        "Auto-Learned"
+    )
+
+    val filteredForbiddenSites = remember(uiState.forbiddenSites, forbiddenSitesSearch, selectedSiteFilter) {
+        uiState.forbiddenSites.filter { site ->
+            val matchesQuery = forbiddenSitesSearch.isBlank() ||
+                site.institutionName.contains(forbiddenSitesSearch, ignoreCase = true) ||
+                site.rule.contains(forbiddenSitesSearch, ignoreCase = true) ||
+                site.region.contains(forbiddenSitesSearch, ignoreCase = true)
+
+            val matchesFilter = when (selectedSiteFilter) {
+                "All" -> true
+                "Prepaid & Chime" -> site.category == GlobalBankDirectory.CAT_PREPAID_LOGIN ||
+                    site.rule.contains("chime", ignoreCase = true) ||
+                    site.institutionName.contains("chime", ignoreCase = true)
+                "FDIC Internet" -> site.source == GlobalBankDirectory.SRC_FDIC_API
+                "Global Internet" -> site.source == GlobalBankDirectory.SRC_WIKIDATA_GLOBAL ||
+                    site.source == GlobalBankDirectory.SRC_INTERNET_EXPLORER ||
+                    site.category == GlobalBankDirectory.CAT_GLOBAL_BANK
+                "Auto-Learned" -> site.source == GlobalBankDirectory.SRC_LINK_GUARD_LEARNED ||
+                    site.source == GlobalBankDirectory.SRC_CLIPBOARD_AUTO_LEARNED
+                else -> true
             }
             matchesQuery && matchesFilter
         }
@@ -180,6 +224,314 @@ fun BlockedAppsScreen(
                 }
             }
 
+            // Section Toggle: Apps & Browsers vs Forbidden Bank Sites & Live Internet Explorer
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val appsSelected = activeTabIndex == 0
+                        Button(
+                            onClick = { activeTabIndex = 0 },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (appsSelected) EmeraldShield else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (appsSelected) ObsidianVoid else MaterialTheme.colorScheme.onSurface
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("tab_apps_browsers")
+                        ) {
+                            Text(
+                                text = "Apps & Browsers (${uiState.blockedApps.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = { activeTabIndex = 1 },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!appsSelected) CrimsonLock else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (!appsSelected) ObsidianVoid else MaterialTheme.colorScheme.onSurface
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("tab_forbidden_sites")
+                        ) {
+                            Text(
+                                text = "Forbidden Sites (${uiState.forbiddenSites.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (activeTabIndex == 1) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, CrimsonLock.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Public,
+                                        contentDescription = null,
+                                        tint = CrimsonLock
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Live Internet Bank Explorer",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = "${uiState.forbiddenSites.size} verified bank sites blocked in listen • No DNS/VPS",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SovereignGold
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = CrimsonLock.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = "BLOCKED IN LISTEN",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CrimsonLock,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Explores real bank & login portals directly on the internet via FDIC BankFind, Wikidata Global Financial SPARQL, DuckDuckGo & live HTTPS HTML probing (including Chime, Stride Bank, The Bancorp Bank, plus universal .bank / .creditunion & login portal enforcement across Link Guard, Clipboard Listener & Third-Party Browsers).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (uiState.fdicRegistryTotalAvailable > 0) {
+                                Text(
+                                    text = "Live FDIC US Institution Registry: ${uiState.fdicRegistryTotalAvailable} chartered banks indexed on-demand.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = EmeraldShield
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = internetExplorerQuery,
+                                onValueChange = { internetExplorerQuery = it },
+                                placeholder = { Text("Explore any bank or portal on internet (e.g. chime, chase, credit union)...") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Search banks on internet"
+                                    )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("internet_bank_query_input")
+                            )
+
+                            Button(
+                                onClick = {
+                                    onExploreBanksOnInternet(internetExplorerQuery, false)
+                                },
+                                enabled = !uiState.isExploringInternet,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CrimsonLock,
+                                    contentColor = ObsidianVoid
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("explore_internet_banks_button")
+                            ) {
+                                if (uiState.isExploringInternet) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = ObsidianVoid
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Exploring Banks on Internet...")
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Sync,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (internetExplorerQuery.isBlank()) {
+                                            "Explore & Block Banks on Internet"
+                                        } else {
+                                            "Explore \"${internetExplorerQuery.trim()}\" & Block"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        internetExplorerQuery = "chime"
+                                        onExploreBanksOnInternet("chime", false)
+                                    },
+                                    enabled = !uiState.isExploringInternet,
+                                    border = BorderStroke(1.dp, SovereignGold),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .testTag("explore_chime_internet_button")
+                                ) {
+                                    Text(
+                                        text = "Explore Chime",
+                                        color = SovereignGold,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onExploreBanksOnInternet("", true) },
+                                    enabled = !uiState.isExploringInternet,
+                                    border = BorderStroke(1.dp, EmeraldShield),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .testTag("sync_more_fdic_wikidata_button")
+                                ) {
+                                    Text(
+                                        text = "Sync More Banks",
+                                        color = EmeraldShield,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+
+                            uiState.internetExplorationStatus?.let { statusText ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SovereignGold,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    OutlinedTextField(
+                        value = forbiddenSitesSearch,
+                        onValueChange = { forbiddenSitesSearch = it },
+                        placeholder = { Text("Filter forbidden sites (chime, bank, domain, country)...") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Filter forbidden bank sites"
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("search_forbidden_sites_input")
+                    )
+                }
+
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(siteFilters) { filter ->
+                            FilterChip(
+                                selected = selectedSiteFilter == filter,
+                                onClick = { selectedSiteFilter = filter },
+                                label = { Text(filter) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CrimsonLock.copy(alpha = 0.2f),
+                                    selectedLabelColor = CrimsonLock
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (filteredForbiddenSites.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "No matching forbidden sites",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Clear filters or tap 'Explore & Block Banks on Internet' above.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(filteredForbiddenSites, key = { it.rule }) { site ->
+                        ForbiddenSiteRow(site = site)
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(16.dp)) }
+            } else {
             // Play Store Third-Party Browser Guard Card (Zero Built-in Browser)
             item {
                 Surface(
@@ -625,6 +977,7 @@ fun BlockedAppsScreen(
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
+            }
         }
     }
 
@@ -671,6 +1024,90 @@ fun BlockedAppsScreen(
                 onRequestAdminAction(PendingAdminAction.AddCustomBlockedLink(url))
             }
         )
+    }
+}
+
+@Composable
+private fun ForbiddenSiteRow(site: ForbiddenSiteEntity) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, CrimsonLock.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("forbidden_site_card_${site.rule}")
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CrimsonLock.copy(alpha = 0.16f),
+                modifier = Modifier.size(42.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Block,
+                    contentDescription = null,
+                    tint = CrimsonLock,
+                    modifier = Modifier.padding(9.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = site.institutionName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = CrimsonLock.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = "LISTEN BLOCKED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrimsonLock,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = site.rule,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SovereignGold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${site.category} • ${site.region} • ${site.source}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (site.blockedCount > 0) {
+                        Text(
+                            text = "• ${site.blockedCount}x",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EmeraldShield
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -4,13 +4,17 @@ import android.content.Context
 import com.example.blocker.HabitCategory
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.DeviceAppScanner
+import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
+import com.example.data.db.ForbiddenSiteEntity
 import com.example.data.db.SavingsDepositEntity
 import com.example.data.db.SecurityEventEntity
 import com.example.data.db.VaultDao
 import com.example.data.db.VaultDatabase
+import com.example.data.network.InternetBankExplorer
+import com.example.data.network.InternetExplorationResult
 import com.example.security.SecurityPrefs
 import com.example.security.VaultSecurityConfig
 import kotlinx.coroutines.Dispatchers
@@ -30,9 +34,92 @@ class VaultRepository(
     val totalSavedCents: Flow<Long> = dao.observeTotalSavedCents()
     val securityEvents: Flow<List<SecurityEventEntity>> = dao.observeSecurityEvents()
     val totalBlockedAttempts: Flow<Int> = dao.observeTotalBlockedAttempts()
+    val forbiddenSites: Flow<List<ForbiddenSiteEntity>> = dao.observeForbiddenSites()
+    val forbiddenSiteCount: Flow<Int> = dao.observeForbiddenSiteCount()
+    val forbiddenSiteRules: Flow<List<String>> = dao.observeForbiddenSiteRules()
 
     suspend fun ensureSeeded() {
         dao.insertBlockedAppsIfMissing(BankingAppCatalog.toSeedEntities())
+        dao.insertForbiddenSitesIfMissing(GlobalBankDirectory.toSeedForbiddenSites())
+    }
+
+    suspend fun getAllForbiddenSiteRules(): Set<String> = withContext(Dispatchers.IO) {
+        dao.getAllForbiddenSiteRules().toSet()
+    }
+
+    suspend fun incrementForbiddenSiteBlockedCount(urlOrRule: String) = withContext(Dispatchers.IO) {
+        val canonical = com.example.blocker.WebBlockFilter.extractCanonicalPortalRule(urlOrRule)
+            ?: com.example.blocker.WebBlockFilter.extractHostFromUrl(urlOrRule).removePrefix("www.")
+        if (canonical.isNotBlank()) {
+            dao.incrementForbiddenSiteBlockedCount(canonical)
+            val hostOnly = canonical.substringBefore('/')
+            if (hostOnly != canonical && hostOnly.isNotBlank()) {
+                dao.incrementForbiddenSiteBlockedCount(hostOnly)
+            }
+        }
+    }
+
+    suspend fun syncBanksFromInternetIfNeeded(): InternetExplorationResult? = withContext(Dispatchers.IO) {
+        val existingFdic = dao.countForbiddenSitesBySource(GlobalBankDirectory.SRC_FDIC_API)
+        if (existingFdic > 0) return@withContext null
+        exploreAndBlockBanksOnInternet(query = "", fdicOffset = 0, wikidataOffset = 0)
+    }
+
+    suspend fun exploreAndBlockBanksOnInternet(
+        query: String,
+        fdicOffset: Int = 0,
+        wikidataOffset: Int = 0
+    ): InternetExplorationResult = withContext(Dispatchers.IO) {
+        val result = InternetBankExplorer.exploreInternetForBanks(
+            query = query,
+            fdicOffset = fdicOffset,
+            wikidataOffset = wikidataOffset
+        )
+        if (result.discoveredSites.isNotEmpty()) {
+            dao.insertForbiddenSitesIfMissing(result.discoveredSites)
+            result.discoveredSites.forEach { site ->
+                securityPrefs.addCustomBlockedUrl(site.rule)
+            }
+            if (query.isNotBlank()) {
+                securityPrefs.recordLearnedBankingHabit(
+                    rawUrlOrPortal = result.discoveredSites.firstOrNull()?.rule,
+                    rawQueryOrTitle = query
+                )
+            }
+            logSecurityEvent(
+                eventType = EVENT_INTERNET_BANK_SYNC,
+                title = if (query.isBlank()) {
+                    "Internet Bank Sync: ${result.discoveredSites.size} Bank Sites Blocked"
+                } else {
+                    "Internet Explorer (\"$query\"): ${result.discoveredSites.size} Bank Portal(s) Locked"
+                },
+                detail = "FDIC: ${result.fdicFetchedCount} (of ${result.fdicTotalAvailable} US banks), Global Wikidata: ${result.wikidataFetchedCount}, Live Probed: ${result.liveProbedCount}. Zero DNS/VPN/Simulation."
+            )
+        }
+        result
+    }
+
+    suspend fun exploreAndBlockSingleUrlOnInternet(
+        url: String,
+        sourceOverride: String = GlobalBankDirectory.SRC_LINK_GUARD_LEARNED
+    ): ForbiddenSiteEntity? = withContext(Dispatchers.IO) {
+        val discovered = InternetBankExplorer.probeUnknownUrlIfBankingPortal(
+            rawUrl = url,
+            sourceOverride = sourceOverride
+        ) ?: return@withContext null
+
+        dao.upsertForbiddenSite(discovered)
+        securityPrefs.recordLearnedBankingHabit(
+            rawUrlOrPortal = url,
+            rawQueryOrTitle = discovered.institutionName
+        )
+        logSecurityEvent(
+            eventType = EVENT_PORTAL_LEARNED,
+            title = "Live Internet Probe Blocked Portal: ${discovered.rule}",
+            detail = "Detected live banking portal \"${discovered.institutionName}\" at $url and added it to Forbidden Bank Sites.",
+            packageName = discovered.rule
+        )
+        discovered
     }
 
     suspend fun setAppBlocked(packageName: String, displayName: String, blocked: Boolean) {
@@ -118,7 +205,8 @@ class VaultRepository(
     suspend fun learnAndBlockBankingPortal(
         url: String,
         habitTermHint: String? = null,
-        habitCategory: HabitCategory = HabitCategory.WEB_PORTAL_LOGIN
+        habitCategory: HabitCategory = HabitCategory.WEB_PORTAL_LOGIN,
+        sourceOverride: String = GlobalBankDirectory.SRC_LINK_GUARD_LEARNED
     ): String? = withContext(Dispatchers.IO) {
         val (learnedPortal, learnedHabit) = securityPrefs.recordLearnedBankingHabit(
             rawUrlOrPortal = url,
@@ -131,6 +219,23 @@ class VaultRepository(
         } else {
             habitCategory
         }
+        dao.insertForbiddenSitesIfMissing(
+            listOf(
+                ForbiddenSiteEntity(
+                    rule = canonical,
+                    institutionName = habitTermHint?.takeIf { it.isNotBlank() }?.take(64) ?: canonical,
+                    category = if (resolvedCategory == HabitCategory.PREPAID_LOGIN) {
+                        GlobalBankDirectory.CAT_PREPAID_LOGIN
+                    } else {
+                        GlobalBankDirectory.CAT_US_BANK
+                    },
+                    source = sourceOverride,
+                    region = "LEARNED",
+                    blockedCount = 1,
+                    discoveredAt = System.currentTimeMillis()
+                )
+            )
+        )
         val title = "Auto-Learned Bank Login Portal: $canonical"
         val detail = "VaultLock learned this ${resolvedCategory.name.lowercase().replace('_', ' ')} habit ($pattern) at $canonical ($url). Future attempts are blocked automatically across third-party browsers and portal APKs."
         logSecurityEvent(
@@ -154,6 +259,25 @@ class VaultRepository(
         )
         val pattern = (learnedHabit ?: targetLabel.lowercase()).take(120)
         val portal = (learnedPortal ?: com.example.blocker.WebBlockFilter.extractHostFromUrl(urlOrPortal).ifBlank { pattern }).take(256)
+        if (!isSearchQuery && portal.contains('.')) {
+            dao.insertForbiddenSitesIfMissing(
+                listOf(
+                    ForbiddenSiteEntity(
+                        rule = portal,
+                        institutionName = targetLabel.take(64).ifBlank { portal },
+                        category = if (habitCategory == HabitCategory.PREPAID_LOGIN) {
+                            GlobalBankDirectory.CAT_PREPAID_LOGIN
+                        } else {
+                            GlobalBankDirectory.CAT_US_BANK
+                        },
+                        source = GlobalBankDirectory.SRC_LINK_GUARD_LEARNED,
+                        region = "LEARNED",
+                        blockedCount = 1,
+                        discoveredAt = System.currentTimeMillis()
+                    )
+                )
+            )
+        }
         val title = if (isSearchQuery) {
             "Blocked & Learned Bank Habit: $targetLabel"
         } else {
@@ -404,6 +528,7 @@ class VaultRepository(
         const val EVENT_ONE_TIME_PIN_USED = "ONE_TIME_PIN_USED"
         const val EVENT_SYSTEM_UPDATE_ALLOWED = "SYSTEM_UPDATE_ALLOWED"
         const val EVENT_PORTAL_LEARNED = "PORTAL_LEARNED"
+        const val EVENT_INTERNET_BANK_SYNC = "INTERNET_BANK_SYNC"
         const val EVENT_GOOGLE_RESEARCH_BLOCKED = "GOOGLE_RESEARCH_BLOCKED"
 
         @Volatile

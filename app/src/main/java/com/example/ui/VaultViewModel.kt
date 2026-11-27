@@ -12,6 +12,7 @@ import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
+import com.example.data.db.ForbiddenSiteEntity
 import com.example.data.db.SavingsDepositEntity
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
@@ -190,6 +191,10 @@ data class VaultUiState(
     val totalSavedCents: Long = 0L,
     val totalBlockedAttempts: Int = 0,
     val securityEvents: List<SecurityEventEntity> = emptyList(),
+    val forbiddenSites: List<ForbiddenSiteEntity> = emptyList(),
+    val isExploringInternet: Boolean = false,
+    val internetExplorationStatus: String? = null,
+    val fdicRegistryTotalAvailable: Int = 0,
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -204,6 +209,12 @@ class VaultViewModel(
     private val _installedBrowsers = MutableStateFlow<List<InstalledBrowserApp>>(emptyList())
     private val _isDefaultLinkGuardActive = MutableStateFlow(SystemPermissionsHelper.isDefaultLinkGuard(appContext))
     private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
+
+    private val _isExploringInternet = MutableStateFlow(false)
+    private val _internetExplorationStatus = MutableStateFlow<String?>(null)
+    private val _fdicRegistryTotalAvailable = MutableStateFlow(0)
+    private var fdicNextPageOffset = 0
+    private var wikidataNextPageOffset = 0
 
     private val _pendingAction = MutableStateFlow<PendingAdminAction?>(null)
     val pendingAction: StateFlow<PendingAdminAction?> = _pendingAction.asStateFlow()
@@ -226,6 +237,20 @@ class VaultViewModel(
         _nowMillis
     ) { browsers, linkGuardActive, now ->
         BrowserSnapshot(browsers, linkGuardActive, now)
+    }
+
+    private val internetExplorerSnapshotFlow = combine(
+        repository.forbiddenSites,
+        _isExploringInternet,
+        _internetExplorationStatus,
+        _fdicRegistryTotalAvailable
+    ) { sites, exploring, status, fdicTotal ->
+        InternetExplorerSnapshot(
+            forbiddenSites = sites,
+            isExploringInternet = exploring,
+            internetExplorationStatus = status,
+            fdicRegistryTotalAvailable = fdicTotal
+        )
     }
 
     private val deviceSnapshotFlow = combine(
@@ -265,8 +290,9 @@ class VaultViewModel(
 
     val uiState: StateFlow<VaultUiState> = combine(
         vaultDataFlow,
-        deviceSnapshotFlow
-    ) { data, dev ->
+        deviceSnapshotFlow,
+        internetExplorerSnapshotFlow
+    ) { data, dev, explorer ->
         VaultUiState(
             config = data.config,
             systemStatus = dev.systemStatus,
@@ -279,6 +305,10 @@ class VaultViewModel(
             totalSavedCents = data.totalSavedCents,
             totalBlockedAttempts = data.totalBlockedAttempts,
             securityEvents = data.securityEvents,
+            forbiddenSites = explorer.forbiddenSites,
+            isExploringInternet = explorer.isExploringInternet,
+            internetExplorationStatus = explorer.internetExplorationStatus,
+            fdicRegistryTotalAvailable = explorer.fdicRegistryTotalAvailable,
             nowMillis = dev.nowMillis
         )
     }.stateIn(
@@ -301,6 +331,18 @@ class VaultViewModel(
             refreshDeviceState()
             if (repository.securityPrefs.getConfig().isProtectionActive || cfg.hasActiveTwoYearLock) {
                 BlockerMonitorService.start(appContext)
+            }
+            launch {
+                val initialSync = repository.syncBanksFromInternetIfNeeded()
+                if (initialSync != null && initialSync.discoveredSites.isNotEmpty()) {
+                    if (initialSync.fdicTotalAvailable > 0) {
+                        _fdicRegistryTotalAvailable.value = initialSync.fdicTotalAvailable
+                    }
+                    fdicNextPageOffset = 500
+                    wikidataNextPageOffset = 250
+                    _internetExplorationStatus.value =
+                        "Live internet sync added ${initialSync.discoveredSites.size} verified banks (FDIC & Wikidata)."
+                }
             }
         }
         viewModelScope.launch {
@@ -396,6 +438,47 @@ class VaultViewModel(
         }
     }
 
+    fun exploreBanksOnInternet(query: String, loadNextRegistryPage: Boolean = false) {
+        if (_isExploringInternet.value) return
+        viewModelScope.launch {
+            _isExploringInternet.value = true
+            val cleanQuery = query.trim()
+            _internetExplorationStatus.value = if (cleanQuery.isBlank()) {
+                "Exploring FDIC US banks & Wikidata global banking portals on the internet..."
+            } else {
+                "Exploring \"$cleanQuery\" portals on the internet (FDIC, Wikidata & HTTPS probe)..."
+            }
+
+            val fdicOffset = if (cleanQuery.isBlank() && loadNextRegistryPage) fdicNextPageOffset else 0
+            val wikiOffset = if (cleanQuery.isBlank() && loadNextRegistryPage) wikidataNextPageOffset else 0
+
+            val result = repository.exploreAndBlockBanksOnInternet(
+                query = cleanQuery,
+                fdicOffset = fdicOffset,
+                wikidataOffset = wikiOffset
+            )
+
+            if (result.fdicTotalAvailable > 0) {
+                _fdicRegistryTotalAvailable.value = result.fdicTotalAvailable
+            }
+            if (cleanQuery.isBlank() && loadNextRegistryPage && result.discoveredSites.isNotEmpty()) {
+                fdicNextPageOffset += 500
+                wikidataNextPageOffset += 250
+            }
+
+            val summaryMsg = if (result.discoveredSites.isNotEmpty()) {
+                "Explored internet: ${result.discoveredSites.size} bank portal(s) locked in Forbidden Sites (FDIC: ${result.fdicFetchedCount}, Global: ${result.wikidataFetchedCount}, Probed: ${result.liveProbedCount})."
+            } else if (!result.errorMessage.isNullOrBlank()) {
+                "Internet check unavailable (${result.errorMessage}). Pre-indexed & pattern guard remain active."
+            } else {
+                "No additional bank portals found for \"$cleanQuery\"."
+            }
+            _internetExplorationStatus.value = summaryMsg
+            _statusBanner.value = summaryMsg
+            _isExploringInternet.value = false
+        }
+    }
+
     fun checkInputAndLaunchThirdPartyBrowser(rawInput: String) {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) {
@@ -416,43 +499,57 @@ class VaultViewModel(
             "https://www.google.com/search?q=$encoded"
         }
 
-        val cfg = repository.securityPrefs.getConfig()
-        val allBlockedRules = cfg.customBlockedUrls + cfg.learnedBankPortals
-        val host = WebBlockFilter.extractHostFromUrl(targetUrl)
+        viewModelScope.launch {
+            val cfg = repository.securityPrefs.getConfig()
+            val forbiddenRules = repository.getAllForbiddenSiteRules()
+            val allBlockedRules = cfg.customBlockedUrls + cfg.learnedBankPortals + forbiddenRules
+            val host = WebBlockFilter.extractHostFromUrl(targetUrl)
 
-        val isBlocked = WebBlockFilter.isBlockedSearchInput(
-            rawInput = trimmed,
-            blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
-            blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
-            customBlockedUrls = allBlockedRules,
-            learnedHabitTerms = cfg.learnedHabitTerms
-        ) || WebBlockFilter.isBlockedUrl(
-            url = targetUrl,
-            blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
-            blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
-            customBlockedUrls = allBlockedRules,
-            learnedHabitTerms = cfg.learnedHabitTerms
-        )
+            var isBlocked = WebBlockFilter.isBlockedSearchInput(
+                rawInput = trimmed,
+                blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
+                blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
+                customBlockedUrls = allBlockedRules,
+                learnedHabitTerms = cfg.learnedHabitTerms
+            ) || WebBlockFilter.isBlockedUrl(
+                url = targetUrl,
+                blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
+                blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
+                customBlockedUrls = allBlockedRules,
+                learnedHabitTerms = cfg.learnedHabitTerms
+            )
 
-        if (isBlocked) {
-            val isSearch = !looksLikeUrl || WebBlockFilter.isBlockedSearchQuery(targetUrl, cfg.learnedHabitTerms)
-            val isChime = trimmed.contains("chime", ignoreCase = true) || host.contains("chime")
-            val isBankPortal = !isSearch && (
-                WebBlockFilter.isBankingLoginUrl(targetUrl) ||
-                    WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
-                    WebBlockFilter.matchesLearnedHabitTerms(host, cfg.learnedHabitTerms)
-                )
+            var probedInstitution: String? = null
+            if (!isBlocked && cfg.isOnlineBankingWebBlockerEnabled && looksLikeUrl &&
+                host.isNotBlank() && !WebBlockFilter.isSafeCommonHost(host)
+            ) {
+                val probed = repository.exploreAndBlockSingleUrlOnInternet(targetUrl)
+                if (probed != null) {
+                    isBlocked = true
+                    probedInstitution = probed.institutionName
+                }
+            }
 
-            viewModelScope.launch {
+            if (isBlocked) {
+                val isSearch = !looksLikeUrl || WebBlockFilter.isBlockedSearchQuery(targetUrl, cfg.learnedHabitTerms)
+                val isChime = trimmed.contains("chime", ignoreCase = true) || host.contains("chime")
+                val isBankPortal = !isSearch && (
+                    probedInstitution != null ||
+                        WebBlockFilter.isBankingLoginUrl(targetUrl) ||
+                        WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
+                        WebBlockFilter.matchesLearnedHabitTerms(host, cfg.learnedHabitTerms)
+                    )
+
+                repository.incrementForbiddenSiteBlockedCount(targetUrl)
                 if (isBankPortal) {
                     val learned = repository.learnAndBlockBankingPortal(
                         url = targetUrl,
-                        habitTermHint = trimmed,
+                        habitTermHint = probedInstitution ?: trimmed,
                         habitCategory = if (isChime) HabitCategory.PREPAID_LOGIN else HabitCategory.WEB_PORTAL_LOGIN
                     )
                     if (learned == null) {
                         repository.recordBankingHabitAttempt(
-                            targetLabel = trimmed,
+                            targetLabel = probedInstitution ?: trimmed,
                             urlOrPortal = targetUrl,
                             habitCategory = if (isChime) HabitCategory.PREPAID_LOGIN else HabitCategory.WEB_PORTAL_LOGIN,
                             isSearchQuery = false
@@ -466,30 +563,33 @@ class VaultViewModel(
                         isSearchQuery = isSearch
                     )
                 }
+
+                _statusBanner.value = "Blocked & learned banking habit: \"${probedInstitution ?: trimmed}\" — blocked in listen!"
+                val shieldIntent = Intent(appContext, BlockedOverlayActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                    putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, host.ifBlank { trimmed })
+                    putExtra(
+                        BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME,
+                        "Blocked Banking Portal (${probedInstitution ?: trimmed})"
+                    )
+                    putExtra(BlockedOverlayActivity.EXTRA_IS_WEB_SHIELD, true)
+                }
+                appContext.startActivity(shieldIntent)
+                return@launch
             }
 
-            _statusBanner.value = "Blocked & learned banking habit: \"$trimmed\" — future attempts auto-blocked."
-            val shieldIntent = Intent(appContext, BlockedOverlayActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-                putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, host.ifBlank { trimmed })
-                putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME, "Blocked Banking Habit ($trimmed)")
-                putExtra(BlockedOverlayActivity.EXTRA_IS_WEB_SHIELD, true)
+            val launched = SystemPermissionsHelper.launchThirdPartyBrowser(
+                context = appContext,
+                targetUrl = targetUrl,
+                preferredPackage = cfg.preferredBrowserPackage
+            )
+            if (!launched) {
+                _statusBanner.value = "No Play Store third-party browser APK found to open $targetUrl."
             }
-            appContext.startActivity(shieldIntent)
-            return
-        }
-
-        val launched = SystemPermissionsHelper.launchThirdPartyBrowser(
-            context = appContext,
-            targetUrl = targetUrl,
-            preferredPackage = cfg.preferredBrowserPackage
-        )
-        if (!launched) {
-            _statusBanner.value = "No Play Store third-party browser APK found to open $targetUrl."
         }
     }
 
@@ -849,6 +949,13 @@ class VaultViewModel(
     fun clearStatusBanner() {
         _statusBanner.value = null
     }
+
+    private data class InternetExplorerSnapshot(
+        val forbiddenSites: List<ForbiddenSiteEntity>,
+        val isExploringInternet: Boolean,
+        val internetExplorationStatus: String?,
+        val fdicRegistryTotalAvailable: Int
+    )
 
     private data class BrowserSnapshot(
         val browsers: List<InstalledBrowserApp>,

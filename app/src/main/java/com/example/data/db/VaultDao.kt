@@ -59,4 +59,29 @@ interface VaultDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSecurityEvent(event: SecurityEventEntity)
+
+    // Forbidden Bank Websites & Learned Portals Listing
+    @Query("SELECT * FROM forbidden_sites ORDER BY discoveredAt DESC, institutionName ASC")
+    fun observeForbiddenSites(): Flow<List<ForbiddenSiteEntity>>
+
+    @Query("SELECT COUNT(*) FROM forbidden_sites")
+    fun observeForbiddenSiteCount(): Flow<Int>
+
+    @Query("SELECT rule FROM forbidden_sites")
+    fun observeForbiddenSiteRules(): Flow<List<String>>
+
+    @Query("SELECT rule FROM forbidden_sites")
+    suspend fun getAllForbiddenSiteRules(): List<String>
+
+    @Query("SELECT COUNT(*) FROM forbidden_sites WHERE source = :source")
+    suspend fun countForbiddenSitesBySource(source: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertForbiddenSitesIfMissing(sites: List<ForbiddenSiteEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertForbiddenSite(site: ForbiddenSiteEntity)
+
+    @Query("UPDATE forbidden_sites SET blockedCount = blockedCount + 1 WHERE rule = :rule")
+    suspend fun incrementForbiddenSiteBlockedCount(rule: String)
 }

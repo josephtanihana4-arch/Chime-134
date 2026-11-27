@@ -32,3 +32,14 @@ data class SecurityEventEntity(
     val packageName: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "forbidden_sites")
+data class ForbiddenSiteEntity(
+    @PrimaryKey val rule: String,
+    val institutionName: String,
+    val category: String,
+    val source: String,
+    val region: String = "GLOBAL",
+    val blockedCount: Int = 0,
+    val discoveredAt: Long = System.currentTimeMillis()
+)

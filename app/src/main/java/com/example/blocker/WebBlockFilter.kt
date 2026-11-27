@@ -1,5 +1,6 @@
 package com.example.blocker
 
+import com.example.data.catalog.GlobalBankDirectory
 import java.net.URI
 
 enum class HabitCategory {
@@ -248,7 +249,26 @@ object WebBlockFilter {
         "www.yahoo.com"
     )
 
-    val onlineBankingAndPrepaidDomains: Set<String> = prepaidBankDomains + bankingInstitutionDomains
+    val onlineBankingAndPrepaidDomains: Set<String> =
+        prepaidBankDomains + bankingInstitutionDomains + GlobalBankDirectory.allSeedDomainHosts
+
+    fun isSafeCommonHost(host: String): Boolean {
+        val clean = normalizeHost(host)
+        if (clean.isEmpty()) return false
+        return researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") } ||
+            clean.endsWith(".edu") ||
+            clean.endsWith(".gov") ||
+            clean.endsWith(".ac.uk")
+    }
+
+    fun extractFirstUrlFromText(text: String?): String? {
+        val raw = text?.trim().orEmpty()
+        if (raw.isBlank()) return null
+        val urlMatch = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE).find(raw)
+        if (urlMatch != null) return urlMatch.value
+        val hostLikeMatch = Regex("""\b([a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s<>"']*)?""", RegexOption.IGNORE_CASE).find(raw)
+        return hostLikeMatch?.value?.let { "https://$it" }
+    }
 
     fun normalizeHost(hostOrDomain: String): String {
         return hostOrDomain.trim().trimEnd('.').lowercase()

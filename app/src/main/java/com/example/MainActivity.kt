@@ -501,6 +501,9 @@ fun VaultLockApp(
                                     viewModel.checkInputAndLaunchThirdPartyBrowser(input)
                                 },
                                 onOpenExternalBrowser = { viewModel.openExternalBrowserHome() },
+                                onExploreBanksOnInternet = { query, loadNextPage ->
+                                    viewModel.exploreBanksOnInternet(query, loadNextPage)
+                                },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }

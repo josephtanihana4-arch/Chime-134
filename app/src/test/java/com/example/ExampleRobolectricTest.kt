@@ -5,8 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
+import com.example.data.catalog.GlobalBankDirectory
+import com.example.data.db.ForbiddenSiteEntity
 import com.example.data.db.SavingsDepositEntity
 import com.example.data.db.VaultDatabase
+import com.example.data.network.InternetBankExplorer
 import com.example.data.repository.VaultRepository
 import com.example.security.PinHasher
 import com.example.security.SecurityPrefs
@@ -843,6 +846,80 @@ class ExampleRobolectricTest {
                 )
             )
             assertEquals(null, repo.handleNewlyInstalledPackage("com.example.weather", "Local Weather"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `forbidden bank site listing seeds Chime and global banks, normalizes internet hosts, and enforces listen rules`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. GlobalBankDirectory includes Chime portals, Stride Bank, The Bancorp Bank, and international banks
+        val seedRules = GlobalBankDirectory.seedSites.map { it.rule }.toSet()
+        assertTrue(seedRules.contains("app.chime.com/login"))
+        assertTrue(seedRules.contains("chime.com"))
+        assertTrue(seedRules.contains("stridebank.com"))
+        assertTrue(seedRules.contains("thebancorp.com"))
+        assertTrue(seedRules.contains("chase.com"))
+        assertTrue(seedRules.contains("hsbc.com"))
+        assertTrue(GlobalBankDirectory.allSeedDomainHosts.contains("chime.com"))
+
+        // 2. InternetBankExplorer host normalization strips www/scheme and filters non-bank domains
+        assertEquals("chime.com", InternetBankExplorer.normalizeDiscoveredHost("https://www.chime.com/login"))
+        assertEquals("firstnational.bank", InternetBankExplorer.normalizeDiscoveredHost("http://firstnational.bank"))
+        assertEquals(null, InternetBankExplorer.normalizeDiscoveredHost("https://www.google.com/search?q=bank"))
+        assertEquals(null, InternetBankExplorer.normalizeDiscoveredHost("https://www.fdic.gov"))
+
+        // 3. WebBlockFilter URL extraction from clipboard/intent messages & safe common host guard
+        assertEquals(
+            "https://app.chime.com/login?ref=sms",
+            WebBlockFilter.extractFirstUrlFromText("Tap here to sign in: https://app.chime.com/login?ref=sms now")
+        )
+        assertTrue(WebBlockFilter.isSafeCommonHost("en.wikipedia.org"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("portal.newregionalbank.com"))
+
+        // 4. Room forbidden_sites table seeds cleanly, stores internet-discovered banks, and increments listen block counts
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val prefs = SecurityPrefs(context)
+            prefs.setDualPins("739150", "846209")
+            prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            repo.ensureSeeded()
+
+            val seededRules = repo.getAllForbiddenSiteRules()
+            assertTrue(seededRules.contains("app.chime.com/login"))
+            assertTrue(seededRules.contains("stridebank.com"))
+            assertTrue(db.vaultDao().observeForbiddenSiteCount().first() >= 100)
+
+            // Simulate persisting a bank discovered from FDIC/Wikidata internet exploration
+            val discoveredSite = ForbiddenSiteEntity(
+                rule = "secure.oceanicregionalbank.com",
+                institutionName = "Oceanic Regional Bank",
+                category = GlobalBankDirectory.CAT_US_BANK,
+                source = GlobalBankDirectory.SRC_FDIC_API,
+                region = "US-CA"
+            )
+            db.vaultDao().upsertForbiddenSite(discoveredSite)
+
+            val rulesAfterDiscovery = repo.getAllForbiddenSiteRules()
+            assertTrue(rulesAfterDiscovery.contains("secure.oceanicregionalbank.com"))
+            assertTrue(
+                WebBlockFilter.isBlockedUrl(
+                    url = "https://secure.oceanicregionalbank.com/auth/signin",
+                    blockOnlineAndPrepaidBanks = true,
+                    customBlockedUrls = rulesAfterDiscovery
+                )
+            )
+
+            repo.incrementForbiddenSiteBlockedCount("https://secure.oceanicregionalbank.com/auth/signin")
+            val updatedRow = db.vaultDao().observeForbiddenSites().first()
+                .firstOrNull { it.rule == "secure.oceanicregionalbank.com" }
+            assertEquals(1, updatedRow?.blockedCount)
         } finally {
             db.close()
         }

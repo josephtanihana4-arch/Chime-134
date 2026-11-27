@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -19,6 +20,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.DeviceAppScanner
+import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.repository.VaultRepository
 import com.example.security.PermissionSetupTarget
 import com.example.security.SystemPermissionsHelper
@@ -48,6 +50,9 @@ class BlockerMonitorService : Service() {
     @Volatile
     private var cachedBrowserPackages: Set<String> = emptySet()
 
+    @Volatile
+    private var cachedForbiddenSiteRules: Set<String> = emptySet()
+
     private val lastClassByPackage = mutableMapOf<String, String>()
     private var lastHandledEventTimestamp: Long = 0L
     private var currentForegroundPkg: String? = null
@@ -57,6 +62,7 @@ class BlockerMonitorService : Service() {
     private var lastLoggedUpdateMillis: Long = 0L
     private var lastBlockedLaunchPkg: String? = null
     private var lastClipboardText: String = ""
+    private var clipboardListener: ClipboardManager.OnPrimaryClipChangedListener? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -64,6 +70,30 @@ class BlockerMonitorService : Service() {
         overlayShieldWindow = OverlayShieldWindow(this)
         ensureNotificationChannel()
         registerDynamicInstallReceiver()
+        registerClipboardListener()
+    }
+
+    private fun registerClipboardListener() {
+        if (clipboardListener != null) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
+            val clipText = try {
+                cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            if (clipText.isNotBlank() && clipText != lastClipboardText) {
+                lastClipboardText = clipText
+                serviceScope.launch {
+                    inspectClipboardAndBlockIfBankPortal(clipText)
+                }
+            }
+        }
+        try {
+            cm.addPrimaryClipChangedListener(listener)
+            clipboardListener = listener
+        } catch (_: Exception) {
+        }
     }
 
     private fun registerDynamicInstallReceiver() {
@@ -144,13 +174,23 @@ class BlockerMonitorService : Service() {
         if (monitorJob?.isActive == true) return
         monitorJob = serviceScope.launch {
             launch {
+                repository.ensureSeeded()
+                repository.syncBanksFromInternetIfNeeded()
+            }
+            launch {
                 repository.blockedApps.collect { list ->
                     cachedKnownPackages = list.map { it.packageName }.toSet()
                     cachedBlockedPackages = list.filter { it.isBlocked }.map { it.packageName }.toSet()
                 }
             }
+            launch {
+                repository.forbiddenSiteRules.collect { rules ->
+                    cachedForbiddenSiteRules = rules.toSet()
+                }
+            }
 
             cachedBlockedPackages = repository.getActiveBlockedPackages()
+            cachedForbiddenSiteRules = repository.getAllForbiddenSiteRules()
             var lastReadyState = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
             var scanTickCount = 0
 
@@ -204,28 +244,83 @@ class BlockerMonitorService : Service() {
                     )
                 }
 
-                // Automatic clipboard auto-learning: detects copied banking login links / portals without manual pasting
+                // Automatic clipboard auto-learning fallback poll: detects copied banking login links / portals without manual pasting
                 try {
-                    val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     val clipText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
                     if (clipText.isNotBlank() && clipText != lastClipboardText) {
                         lastClipboardText = clipText
-                        if (WebBlockFilter.isBankingLoginUrl(clipText) || WebBlockFilter.isForbiddenBankQueryText(clipText)) {
-                            val canonical = repository.learnAndBlockBankingPortal(clipText, habitTermHint = clipText)
-                            if (canonical != null) {
-                                repository.logSecurityEvent(
-                                    eventType = VaultRepository.EVENT_PORTAL_LEARNED,
-                                    title = "Auto-Learned & Blocked Clipboard Portal: $canonical",
-                                    detail = "VaultLock automatically detected and permanently blocked a banking login link copied to clipboard with zero manual pasting required.",
-                                    packageName = canonical
-                                )
-                            }
-                        }
+                        inspectClipboardAndBlockIfBankPortal(clipText)
                     }
                 } catch (_: Exception) {
                 }
 
                 delay(POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private suspend fun inspectClipboardAndBlockIfBankPortal(clipText: String) {
+        val config = repository.securityPrefs.getConfig()
+        val isShieldArmed = config.isProtectionActive || config.hasActiveTwoYearLock
+        if (!isShieldArmed || !config.isOnlineBankingWebBlockerEnabled) return
+
+        val extractedUrl = WebBlockFilter.extractFirstUrlFromText(clipText)
+        val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals + cachedForbiddenSiteRules
+        val isKnownOrHeuristicBlocked = (extractedUrl != null && WebBlockFilter.isBlockedUrl(
+            url = extractedUrl,
+            blockAiStudio = config.isAiStudioWebBlockerEnabled,
+            blockOnlineAndPrepaidBanks = true,
+            customBlockedUrls = allBlockedRules,
+            learnedHabitTerms = config.learnedHabitTerms
+        )) ||
+            WebBlockFilter.isBankingLoginUrl(clipText) ||
+            WebBlockFilter.isForbiddenBankQueryText(clipText) ||
+            WebBlockFilter.matchesLearnedHabitTerms(clipText, config.learnedHabitTerms)
+
+        if (isKnownOrHeuristicBlocked) {
+            val targetInput = extractedUrl ?: clipText
+            val canonical = repository.learnAndBlockBankingPortal(
+                url = targetInput,
+                habitTermHint = clipText,
+                sourceOverride = GlobalBankDirectory.SRC_CLIPBOARD_AUTO_LEARNED
+            )
+            if (canonical != null) {
+                repository.incrementForbiddenSiteBlockedCount(canonical)
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_PORTAL_LEARNED,
+                    title = "Auto-Learned & Blocked in Listen: $canonical",
+                    detail = "VaultLock listener automatically detected and blocked a banking login link with zero manual pasting required.",
+                    packageName = canonical
+                )
+                launchBlockShield(
+                    blockedPackage = canonical,
+                    blockedAppName = "Blocked Bank Portal ($canonical)",
+                    isTamperShield = false,
+                    isInstallGuard = false,
+                    isWebShield = true
+                )
+            }
+            return
+        }
+
+        // If an unfamiliar non-safe URL was copied, probe it live on the internet
+        if (extractedUrl != null) {
+            val host = WebBlockFilter.extractHostFromUrl(extractedUrl)
+            if (host.isNotBlank() && !WebBlockFilter.isSafeCommonHost(host)) {
+                val probed = repository.exploreAndBlockSingleUrlOnInternet(
+                    url = extractedUrl,
+                    sourceOverride = GlobalBankDirectory.SRC_CLIPBOARD_AUTO_LEARNED
+                )
+                if (probed != null) {
+                    launchBlockShield(
+                        blockedPackage = probed.rule,
+                        blockedAppName = "Blocked Bank Portal (${probed.institutionName})",
+                        isTamperShield = false,
+                        isInstallGuard = false,
+                        isWebShield = true
+                    )
+                }
             }
         }
     }
@@ -657,6 +752,14 @@ class BlockerMonitorService : Service() {
         isRunning = false
         if (::overlayShieldWindow.isInitialized) {
             overlayShieldWindow.dismiss()
+        }
+        clipboardListener?.let { listener ->
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.removePrimaryClipChangedListener(listener)
+            } catch (_: Exception) {
+            }
+            clipboardListener = null
         }
         installReceiver?.let {
             try {

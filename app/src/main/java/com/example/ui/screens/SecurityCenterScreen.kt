@@ -1,11 +1,13 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Security
@@ -42,9 +45,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
 import com.example.ui.PendingAdminAction
@@ -446,6 +453,61 @@ fun SecurityCenterScreen(
             }
         }
 
+        // Visual App Guide Card (Bundled APK Guide Pictures)
+        item {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visual_app_guide_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MenuBook,
+                            contentDescription = null,
+                            tint = SovereignGold
+                        )
+                        Column {
+                            Text(
+                                text = "Visual App & README Guide",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Step-by-step illustrated architecture built directly into VaultLock.apk.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    GuidePictureStep(
+                        drawableRes = R.drawable.img_guide_setup_shield,
+                        title = "1. Setup & 2-Year Sealed Shield",
+                        caption = "Arm separate Master & In-App PINs, Usage Access, Overlay Shield, and Device Admin to seal banking protection."
+                    )
+                    GuidePictureStep(
+                        drawableRes = R.drawable.img_guide_internet_explorer,
+                        title = "2. Internet Bank Explorer & Third-Party Browsers",
+                        caption = "Explores FDIC, Wikidata & live HTTPS portals (including Chime) into Forbidden Sites without DNS/VPN, routing safe traffic to any Play Store browser."
+                    )
+                    GuidePictureStep(
+                        drawableRes = R.drawable.img_guide_habit_learning,
+                        title = "3. Zero-Paste Clipboard & 1-Time Habit Lock",
+                        caption = "Detects copied or opened bank login portals once, blocks repeats across links & APKs, and syncs habits via Firebase."
+                    )
+                }
+            }
+        }
+
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -599,5 +661,34 @@ private fun SecurityAuditRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GuidePictureStep(
+    drawableRes: Int,
+    title: String,
+    caption: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(14.dp))
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = SovereignGold
+        )
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
