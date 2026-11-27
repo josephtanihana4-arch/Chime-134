@@ -56,6 +56,7 @@ class BlockerMonitorService : Service() {
     private var lastLoggedLaunchMillis: Long = 0L
     private var lastLoggedUpdateMillis: Long = 0L
     private var lastBlockedLaunchPkg: String? = null
+    private var lastClipboardText: String = ""
 
     override fun onCreate() {
         super.onCreate()
@@ -201,6 +202,27 @@ class BlockerMonitorService : Service() {
                         isTamperGuardEnabled = config.isTamperGuardEnabled,
                         learnedHabitTerms = config.learnedHabitTerms
                     )
+                }
+
+                // Automatic clipboard auto-learning: detects copied banking login links / portals without manual pasting
+                try {
+                    val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    val clipText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                    if (clipText.isNotBlank() && clipText != lastClipboardText) {
+                        lastClipboardText = clipText
+                        if (WebBlockFilter.isBankingLoginUrl(clipText) || WebBlockFilter.isForbiddenBankQueryText(clipText)) {
+                            val canonical = repository.learnAndBlockBankingPortal(clipText, habitTermHint = clipText)
+                            if (canonical != null) {
+                                repository.logSecurityEvent(
+                                    eventType = VaultRepository.EVENT_PORTAL_LEARNED,
+                                    title = "Auto-Learned & Blocked Clipboard Portal: $canonical",
+                                    detail = "VaultLock automatically detected and permanently blocked a banking login link copied to clipboard with zero manual pasting required.",
+                                    packageName = canonical
+                                )
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
                 }
 
                 delay(POLL_INTERVAL_MS)

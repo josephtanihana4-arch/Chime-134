@@ -29,13 +29,9 @@ VaultLock includes **no built-in browser**, accepting **any Play Store / third-p
 - **Universal Dynamic Browser Discovery:** `DeviceAppScanner.getInstalledThirdPartyBrowsers` uses Android `PackageManager.queryIntentActivities` (`ACTION_VIEW` for `http`/`https` with `CATEGORY_BROWSABLE`) to discover **any** installed Play Store or third-party browser APK on the device (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, Kiwi, Via, Tor, Cromite, etc.) with no hardcoded cap or locked browsers.
 - **Link Guard (`ROLE_BROWSER` + `LinkGuardActivity`)**: Screens external HTTP/HTTPS links and Safe Launcher inputs locally before forwarding safe traffic to the user's preferred Play Store browser or the Android browser chooser.
 
-### 2. One-Time Banking Habit Learning & Cross-Channel Blocking (Portals + Portal APKs)
-- **Learns Once, Blocks Every Time (100% On-Device):** The very first time a person visits or enters a banking login portal, prepaid portal (such as **Chime**, **Netspend**, **Green Dot**, **GO2bank**, **Bluebird**), banking search query, or portal APK, VaultLock persists the canonical portal rule (e.g., `app.chime.com/login` or `portal.mybank.org/auth`) and personal habit keyword locally in `SecurityPrefs` and Room (`VaultRepository`).
-- **Cross-Channel Enforcement:** Every subsequent repeat of that learned banking habit is blocked automatically across:
-  - External browser links intercepted via **`LinkGuardActivity`**
-  - Safe URL/query screening in **`BlockedAppsScreen`** before launching any Play Store browser
-  - Foreground & newly installed **Portal APKs** (`BlockerMonitorService.kt`, `PackageInstallReceiver.kt`, `BankingAppCatalog.kt`)
-- **Third-Party Browsers & Non-Bank Apps Stay Open:** All discovered Play Store third-party browsers, social media, games, Bluetooth tools, music players, Android OS updates, YouTube, Wikipedia, GitHub, and academic/`.edu`/`.gov` sites remain freely accessible.
+### 2. Automatic Zero-Manual-Pasting Clipboard & Portal Auto-Learning
+- **Zero Manual Pasting Required:** `BlockerMonitorService` continuously and automatically inspects the system clipboard (`ClipboardManager`) in the background. Whenever any banking login link, prepaid portal (such as **Chime**, **Netspend**, etc.), or bank reference is copied from any app (SMS, WhatsApp, email, or browser), VaultLock automatically detects it, extracts its canonical portal rule, and permanently learns and blocks it instantly without requiring the person to manually paste anything.
+- **Cross-Channel Enforcement:** Every subsequent repeat of that learned banking habit is blocked automatically across external browser link interception (`LinkGuardActivity`), third-party browser URL checks, and foreground/newly installed portal APKs, with secure sync to Cloud Firestore when signed in via Google.
 
 ### 3. Administrative Settings, Popup Window & Uninstaller Shield
 - **Overlay & Device Admin Protection:** `BlockerMonitorService`, `OverlayShieldWindow`, and `BlockerDeviceAdminReceiver` project a real `WindowManager` shield over tamper-sensitive Android Settings, Device Admin deactivation, App Info, Force Stop, and popup/uninstaller dialogs while preserving Android Software Updates and Bluetooth pairing settings.
