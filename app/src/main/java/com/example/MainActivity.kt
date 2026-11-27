@@ -486,7 +486,14 @@ fun VaultLockApp(
                                 onGrantUsageAccess = openUsageAccess,
                                 onGrantOverlayAccess = openOverlayPermission,
                                 onActivateDeviceAdmin = activateDeviceAdmin,
-                                onRequestNotificationPermission = requestNotificationPermission
+                                onRequestNotificationPermission = requestNotificationPermission,
+                                onRequestDefaultLinkGuard = requestDefaultLinkGuard,
+                                onLogMonthlySavings = { amountCents, note, month ->
+                                    viewModel.logMonthlySavingsDeposit(amountCents, note, month)
+                                },
+                                onDeleteSavingsDeposit = { id ->
+                                    viewModel.deleteSavingsDeposit(id)
+                                }
                             )
                         }
                         composable(ROUTE_BLOCKLIST) {

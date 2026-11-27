@@ -26,6 +26,7 @@ object GlobalBankDirectory {
     const val SRC_INTERNET_EXPLORER = "INTERNET_EXPLORER"
     const val SRC_LINK_GUARD_LEARNED = "LINK_GUARD_LEARNED"
     const val SRC_CLIPBOARD_AUTO_LEARNED = "CLIPBOARD_AUTO_LEARNED"
+    const val SRC_GITHUB_REGISTRY = "GITHUB_REGISTRY"
 
     const val CAT_PREPAID_LOGIN = "Prepaid & Chime"
     const val CAT_US_BANK = "US Bank"

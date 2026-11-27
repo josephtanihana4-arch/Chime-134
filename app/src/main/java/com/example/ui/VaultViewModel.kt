@@ -447,6 +447,28 @@ class VaultViewModel(
         }
     }
 
+    fun logMonthlySavingsDeposit(amountCents: Long, note: String, monthNumber: Int) {
+        if (amountCents <= 0L) {
+            _statusBanner.value = "Enter a valid positive savings amount."
+            return
+        }
+        viewModelScope.launch {
+            repository.addSavingsDeposit(
+                amountCents = amountCents,
+                note = note,
+                monthNumber = monthNumber
+            )
+            _statusBanner.value = "Logged $${VaultRepository.formatCents(amountCents)} for Month ${monthNumber.coerceIn(1, 24)}."
+        }
+    }
+
+    fun deleteSavingsDeposit(id: Long) {
+        viewModelScope.launch {
+            repository.deleteSavingsDeposit(id)
+            _statusBanner.value = "Removed savings entry."
+        }
+    }
+
     fun exploreBanksOnInternet(query: String, loadNextRegistryPage: Boolean = false) {
         if (_isExploringInternet.value) return
         viewModelScope.launch {

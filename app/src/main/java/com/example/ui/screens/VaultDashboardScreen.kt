@@ -20,26 +20,40 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCardOff
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +65,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.catalog.BankingAppCatalog
@@ -72,10 +88,14 @@ fun VaultDashboardScreen(
     onGrantOverlayAccess: () -> Unit,
     onActivateDeviceAdmin: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onRequestDefaultLinkGuard: () -> Unit = {},
+    onLogMonthlySavings: (amountCents: Long, note: String, monthNumber: Int) -> Unit = { _, _, _ -> },
+    onDeleteSavingsDeposit: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
     val sys = uiState.systemStatus
+    var showLogDepositDialog by remember { mutableStateOf(false) }
     val totalWindowMs = (config.lockEndMillis - config.lockStartMillis).coerceAtLeast(1L)
     val elapsedMs = (uiState.nowMillis - config.lockStartMillis).coerceIn(0L, totalWindowMs)
     val remainingMs = (config.lockEndMillis - uiState.nowMillis).coerceAtLeast(0L)
@@ -283,6 +303,7 @@ fun VaultDashboardScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val totalLayers = sys.readinessCount + if (uiState.isDefaultLinkGuardActive) 1 else 0
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -290,11 +311,11 @@ fun VaultDashboardScreen(
                     ) {
                         Column {
                             Text(
-                                text = "Device Enforcement Guard",
+                                text = "Device & Browser Enforcement Guard",
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "${sys.readinessCount}/4 OS security layers active",
+                                text = "$totalLayers/5 OS & browser layers active",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -302,9 +323,19 @@ fun VaultDashboardScreen(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = if (sys.readinessCount == 4) EmeraldShield else SovereignGold
+                            tint = if (totalLayers == 5) EmeraldShield else SovereignGold
                         )
                     }
+
+                    SystemPermissionRow(
+                        icon = Icons.Default.OpenInBrowser,
+                        title = "Browser Link Guard Access (All Browsers)",
+                        subtitle = "Screens links before Chrome, Firefox, Edge, Brave & Samsung Internet open them (zero simulation).",
+                        isGranted = uiState.isDefaultLinkGuardActive,
+                        actionLabel = "Grant",
+                        testTag = "perm_browser_link_guard_button",
+                        onAction = onRequestDefaultLinkGuard
+                    )
 
                     SystemPermissionRow(
                         icon = Icons.Default.QueryStats,
@@ -471,6 +502,160 @@ fun VaultDashboardScreen(
             }
         }
 
+        // 2-Year Month-Start Savings & Unlock Month Card
+        item {
+            val unlockMonthFormatter = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
+            val startDateText = if (config.lockStartMillis > 0L) {
+                dateFormatter.format(Date(config.lockStartMillis))
+            } else {
+                "Starting Today"
+            }
+            val unlockMonthText = if (config.lockEndMillis > 0L) {
+                unlockMonthFormatter.format(Date(config.lockEndMillis))
+            } else {
+                "Month 24"
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("monthly_savings_unlock_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Savings,
+                                contentDescription = null,
+                                tint = SovereignGold
+                            )
+                            Column {
+                                Text(
+                                    text = "2-Year Savings & Unlock Month",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Month $currentMonthIndex of 24 • Unlocks in $unlockMonthText",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = EmeraldShield
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = SovereignGold.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "$${VaultRepository.formatCents(uiState.totalSavedCents)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SovereignGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CoveragePill(
+                            icon = Icons.Default.CalendarMonth,
+                            label = "Saving Start Date",
+                            value = startDateText,
+                            accent = EmeraldShield,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CoveragePill(
+                            icon = Icons.Default.Lock,
+                            label = "Unlock Month (M24)",
+                            value = unlockMonthText,
+                            accent = SovereignGold,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Button(
+                        onClick = { showLogDepositDialog = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SovereignGold,
+                            contentColor = ObsidianVoid
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("log_monthly_saving_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = "Log Month $currentMonthIndex Saving Deposit",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    if (uiState.deposits.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            uiState.deposits.take(4).forEach { deposit ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Month ${deposit.monthNumber} • $${VaultRepository.formatCents(deposit.amountCents)}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = EmeraldShield
+                                            )
+                                            Text(
+                                                text = deposit.note,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteSavingsDeposit(deposit.id) },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = "Delete deposit",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -530,6 +715,70 @@ fun VaultDashboardScreen(
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
     }
+
+    if (showLogDepositDialog) {
+        LogMonthlySavingsDialog(
+            currentMonthIndex = currentMonthIndex,
+            onDismiss = { showLogDepositDialog = false },
+            onConfirm = { amountCents, note ->
+                showLogDepositDialog = false
+                onLogMonthlySavings(amountCents, note, currentMonthIndex)
+            }
+        )
+    }
+}
+
+@Composable
+private fun LogMonthlySavingsDialog(
+    currentMonthIndex: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (amountCents: Long, note: String) -> Unit
+) {
+    var amountText by remember { mutableStateOf("") }
+    var noteText by remember { mutableStateOf("") }
+    val parsedCents = ((amountText.toDoubleOrNull() ?: 0.0) * 100.0).toLong()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log Month $currentMonthIndex Saving") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Track your monthly savings while banks stay locked until Month 24 unlock.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Amount (USD, e.g. 250.00)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it },
+                    label = { Text("Note (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(parsedCents, noteText) },
+                enabled = parsedCents > 0L
+            ) {
+                Text("Save Deposit")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

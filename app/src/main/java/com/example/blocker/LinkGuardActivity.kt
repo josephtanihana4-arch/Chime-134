@@ -28,7 +28,10 @@ class LinkGuardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val targetUrl = intent?.dataString?.trim().orEmpty()
+        val rawSharedText = intent?.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val targetUrl = intent?.dataString?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: WebBlockFilter.extractFirstUrlFromText(rawSharedText).orEmpty()
         if (targetUrl.isBlank()) {
             finish()
             return

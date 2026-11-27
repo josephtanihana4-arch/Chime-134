@@ -2,9 +2,9 @@
 
 **[⬇️ Direct Download: VaultLock.apk (v4.0 — 27.2 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
 
-**VaultLock** is a standalone Android financial self-lock, banking portal shield, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. It integrates **Firebase Authentication (Google Sign-In via Credential Manager)** and **Cloud Firestore** to securely sync learned banking login portals and habits (such as Chime and banking portals) across devices. 
+**VaultLock** is a standalone Android financial self-lock, banking portal shield, 2-year savings tracker, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. It integrates **Firebase Authentication (Google Sign-In via Credential Manager)** and **Cloud Firestore** to securely sync learned banking login portals and habits (such as Chime and banking portals) across devices. 
 
-VaultLock includes **no built-in browser** and uses **no DNS interception or VPS/VPN**, accepting **any Play Store / third-party browser app** (`PackageManager.queryIntentActivities`) while exploring real banking institutions and login portals on the internet and running real-time OS-level protection and habit learning. All 29 Kotlin source files, Room entities, Firebase services, Link Guard interceptors, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
+VaultLock includes **no built-in browser** and uses **no DNS interception or VPS/VPN**, asking for **Android Browser Link Guard access (`ROLE_BROWSER`)** and accepting **any Play Store / third-party browser app** (`PackageManager.queryIntentActivities`) while exploring real banking institutions and login portals on the internet and running real-time OS-level protection and habit learning. All 29 Kotlin source files, Room entities, Firebase services, Link Guard interceptors, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
 
 ---
 
@@ -12,11 +12,11 @@ VaultLock includes **no built-in browser** and uses **no DNS interception or VPS
 
 | Package | Version | Application ID | Size | Direct Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **VaultLock.apk** | `4.0` (code `4`) | `com.aistudio.vaultlock.mkrxqp` | `28.8 MiB` (`28,847,542` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
+| **VaultLock.apk** | `4.0` (code `4`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,471,258` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
 
 - **Unified APK Path in Repository:** `apk/VaultLock.apk`
 - **Direct Repo Raw Link:** [`./apk/VaultLock.apk?raw=true`](./apk/VaultLock.apk?raw=true)
-- **SHA-256 Checksum:** `115debe895a7f4736339ea08448eddeaf5a763261a3a28ae160203e4b0300e3e`
+- **SHA-256 Checksum:** `3fbf7bc9bbeedd047e4af96f2e6328be5630f2f8f3f1653dd6316c92f5a60d52`
 - **GitHub Raw / Release URL Pattern (after pushing to GitHub):**
   - Raw File: `https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk`
   - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.0.0/VaultLock.apk`
@@ -30,17 +30,17 @@ These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`
 ### Step 1: 4-Layer OS Shield & Dual-PIN 2-Year Lock Setup
 ![VaultLock 4-Step Setup & 2-Year Shield Guide](./app/src/main/res/drawable/img_guide_setup_shield.jpg)
 1. **Dual 6-Digit PINs:** Set a **Vault Master PIN** and a different **Separate In-App PIN**. Unlocking locked banks or making the shield inactive is blocked for the full 2-year unit.
-2. **Usage Access & Display Over Other Apps:** Enables `BlockerMonitorService` and `OverlayShieldWindow` to block restricted banking apps, tamper-sensitive Android Settings, and uninstaller dialogs while keeping Software Updates & Bluetooth open.
-3. **Device Admin Shield:** Prevents casual uninstallation during the active 2-year commitment starting on your month-start savings date.
+2. **Usage Access, Display Over Other Apps & Browser Link Guard Access:** Enables `BlockerMonitorService`, `OverlayShieldWindow`, and `LinkGuardActivity` (`ROLE_BROWSER`) to block restricted banking apps, shared/clicked bank portals, tamper-sensitive Android Settings, and uninstaller dialogs while keeping Software Updates & Bluetooth open.
+3. **Device Admin Shield:** Prevents casual uninstallation during the active 2-year commitment starting on your month-start saving date.
 
 ### Step 2: Live Internet Bank Explorer & Play Store Third-Party Browser Routing
 ![Live Internet Bank Explorer & Third-Party Browser Guide](./app/src/main/res/drawable/img_guide_internet_explorer.jpg)
 - **Live Internet Discovery (Zero DNS / Zero VPS):** Queries **FDIC BankFind**, **Wikidata Global Financial SPARQL**, **DuckDuckGo**, and live HTTPS HTML login-form probing to explore global banks, credit unions, **Chime**, and Chime partner banks (**Stride Bank**, **The Bancorp Bank**).
-- **Blocked in Listen & Safe Third-Party Browsers:** All discovered domains are stored in Room (`forbidden_sites`) and enforced across `LinkGuardActivity`, background clipboard listening, and any installed Play Store third-party browser APK (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, etc.).
+- **Blocked in Listen & Safe Third-Party Browsers:** All discovered domains are stored in Room (`forbidden_sites`) and enforced across `LinkGuardActivity` (`ACTION_VIEW` & `ACTION_SEND`), background clipboard listening, and any installed Play Store third-party browser APK (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, etc.).
 
 ### Step 3: Zero-Paste Clipboard Listener & 1-Time Banking Habit Learning
 ![Zero-Paste Clipboard Listener & 1-Time Habit Learning Guide](./app/src/main/res/drawable/img_guide_habit_learning.jpg)
-- **Automatic Clipboard & Link Learning:** Copying or opening an unfamiliar bank login link once causes `BlockerMonitorService` / `LinkGuardActivity` to inspect it, add the portal and habit keyword permanently to Room + SecurityPrefs, and block every future repeat across browsers and newly installed portal APKs—with optional **Firebase Google Sign-In + Firestore** sync.
+- **Automatic Clipboard & Link Learning:** Copying, sharing, or opening an unfamiliar bank login link once causes `BlockerMonitorService` / `LinkGuardActivity` to inspect it, add the portal and habit keyword permanently to Room + SecurityPrefs, and block every future repeat across browsers and newly installed portal APKs—with optional **Firebase Google Sign-In + Firestore** sync.
 
 ---
 
@@ -50,22 +50,26 @@ These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`
 - **Real Internet Bank Discovery (`InternetBankExplorer.kt`)**: Queries real public financial registries over HTTPS (`HttpURLConnection`)—including the **FDIC BankFind Suite API**, **Wikidata Global Financial Institutions SPARQL**, **DuckDuckGo Official Site API**, and live HTTPS HTML `<title>` / `<input type="password">` portal probing—to explore global banks, credit unions, **Chime**, and Chime partner banks (**Stride Bank**, **The Bancorp Bank**).
 - **Persistent Room `forbidden_sites` Listing (`ForbiddenSiteEntity`)**: Combines the pre-indexed `GlobalBankDirectory`, paginated internet-discovered institutions, auto-learned portals, and universal `.bank` / `.creditunion` & login-portal pattern matching, and enforces every rule in real time across `LinkGuardActivity`, `BlockerMonitorService` (background clipboard listener + foreground app monitor), and Play Store third-party browser forwarding (`BLOCKED IN LISTEN`).
 
-### 2. Phone App Uninstaller Manager (Real Android OS Uninstallation)
-- **Clean Uninstallation of Any Phone App (`SystemPermissionsHelper.kt`)**: Provides a dedicated uninstall button on installed applications under the **Banks** tab, launching the native Android OS package uninstaller (`Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))`) to allow cleaning up any app on the phone (banking or non-banking) with 100% real Android OS integration and zero simulation.
+### 2. Browser Access & Any Play Store Third-Party Browser Guard (Zero Built-In Browser)
+- **Dashboard & Banks Browser Link Guard Access (`ROLE_BROWSER`)**: Directly prompts the user via Android `RoleManager.ROLE_BROWSER` (`VaultDashboardScreen.kt` & `BlockedAppsScreen.kt`) to grant VaultLock Link Guard access for incoming HTTP/HTTPS links and browser `ACTION_SEND` shared URLs (`EXTRA_TEXT`), screening banking portals before forwarding safe traffic.
+- **Universal Dynamic Browser Discovery (`DeviceAppScanner.getInstalledThirdPartyBrowsers`)**: Uses Android `PackageManager.queryIntentActivities` (`ACTION_VIEW` for `http`/`https` with `CATEGORY_BROWSABLE`) to discover and keep **any** installed Play Store or third-party browser APK open and accessible (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, Kiwi, Via, Tor, Cromite, etc.) with zero simulation.
 
-### 3. Any Play Store Third-Party Browser APK Accepted (Zero Built-In Browser)
-- **Universal Dynamic Browser Discovery:** `DeviceAppScanner.getInstalledThirdPartyBrowsers` uses Android `PackageManager.queryIntentActivities` (`ACTION_VIEW` for `http`/`https` with `CATEGORY_BROWSABLE`) to discover **any** installed Play Store or third-party browser APK on the device (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, Kiwi, Via, Tor, Cromite, etc.) with no hardcoded cap or locked browsers.
-- **Link Guard (`ROLE_BROWSER` + `LinkGuardActivity`)**: Screens external HTTP/HTTPS links and Safe Launcher inputs against the Forbidden Sites listing and live HTTPS portal probe before forwarding safe traffic to the user's preferred Play Store browser or the Android browser chooser.
+### 3. 2-Year Month-Start Savings & Unlock Month Tracker
+- **Month-Start Saving Date to Month 24 Unlock (`VaultDashboardScreen.kt` & `VaultRepository.kt`)**: Displays the exact saving start date (`lockStartMillis`), live current month (`M1/24` through `M24/24`), 8-quarter progress grid (`Y1 Q1`–`Y2 Q4`), and target **Unlock Month (Month 24)**.
+- **Real Room Monthly Savings Ledger (`SavingsDepositEntity`)**: Allows logging and managing monthly USD savings deposits tagged by month (`1..24`) while banking apps and portals remain locked until the 2-year unlock month completes.
 
-### 4. Automatic Zero-Manual-Pasting Clipboard & Portal Auto-Learning
+### 4. Universal Phone App Uninstaller (Banking & Non-Banking Apps, 100% Real OS)
+- **Uninstall Any Installed App (`SystemPermissionsHelper.createUninstallAppIntent`)**: Both the **Banks** locklist rows and the **Apps & Uninstall** phone-wide picker (`InstalledAppsPickerDialog` in `BlockedAppsScreen.kt`) provide a direct trash/uninstall action launching the native Android OS package uninstaller (`Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))`) for any banking or non-banking app on the device with zero simulation.
+
+### 5. Automatic Zero-Manual-Pasting Clipboard & Portal Auto-Learning
 - **Zero Manual Pasting Required:** `BlockerMonitorService` listens to system clipboard changes (`OnPrimaryClipChangedListener` + polling fallback) in the background. Whenever any banking login link, prepaid portal (such as **Chime**, **Netspend**, etc.), or bank reference is copied from any app (SMS, WhatsApp, email, or browser), VaultLock checks it against `forbidden_sites` and live internet signals, permanently learns it into Room & SecurityPrefs, and blocks it immediately without requiring manual pasting.
-- **Cross-Channel Enforcement:** Every subsequent repeat of that learned banking habit is blocked automatically across external browser link interception (`LinkGuardActivity`), third-party browser URL checks, and foreground/newly installed portal APKs, with secure sync to Cloud Firestore when signed in via Google.
+- **Cross-Channel Enforcement:** Every subsequent repeat of that learned banking habit is blocked automatically across external browser link interception (`LinkGuardActivity`), browser-shared `ACTION_SEND` links, third-party browser URL checks, and foreground/newly installed portal APKs, with secure sync to Cloud Firestore when signed in via Google.
 
-### 5. Administrative Settings, Popup Window & Uninstaller Shield
+### 6. Administrative Settings, Popup Window & Uninstaller Shield
 - **Overlay & Device Admin Protection:** `BlockerMonitorService`, `OverlayShieldWindow`, and `BlockerDeviceAdminReceiver` project a real `WindowManager` shield over tamper-sensitive Android Settings, Device Admin deactivation, App Info, Force Stop, and popup/uninstaller dialogs while preserving Android Software Updates and Bluetooth pairing settings.
 - **Sealed 2-Year Self-Lock & Dual Separate PINs:** Enforces distinct PBKDF2-salted **Vault Master PIN** and **Separate In-App PIN**, blocking app unlocks, shield deactivation, and uninstallation for the full 24-month cycle (`autoRelockEveryTwoYears`).
 
-### 6. Cool Games & Focus Hub
+### 7. Cool Games & Focus Hub
 - Redirects intercepted attempts to an offline reflex focus trainer and memory grid (`GamesAndGeminiHubScreen.kt`) with a quick button to launch any Play Store browser.
 
 ---

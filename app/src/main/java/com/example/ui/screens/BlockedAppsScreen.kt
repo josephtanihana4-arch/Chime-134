@@ -754,7 +754,7 @@ fun BlockedAppsScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Installed Apps", style = MaterialTheme.typography.labelLarge)
+                                Text("Apps & Uninstall", style = MaterialTheme.typography.labelLarge)
                             }
 
                             OutlinedButton(
@@ -1000,6 +1000,10 @@ fun BlockedAppsScreen(
                         category = BankingAppCatalog.CAT_CUSTOM
                     )
                 )
+            },
+            onUninstallApp = { pkg ->
+                showDevicePickerDialog = false
+                onUninstallApp(pkg)
             }
         )
     }
@@ -1251,27 +1255,32 @@ private fun InstalledAppsPickerDialog(
     installedApps: List<InstalledDeviceApp>,
     alreadyListedPackages: Set<String>,
     onDismiss: () -> Unit,
-    onSelectApp: (InstalledDeviceApp) -> Unit
+    onSelectApp: (InstalledDeviceApp) -> Unit,
+    onUninstallApp: (String) -> Unit
 ) {
     var filterText by remember { mutableStateOf("") }
-    val available = remember(installedApps, alreadyListedPackages, filterText) {
+    val available = remember(installedApps, filterText) {
         installedApps.filter { app ->
-            !alreadyListedPackages.contains(app.packageName) &&
-                (filterText.isBlank() ||
-                    app.displayName.contains(filterText, ignoreCase = true) ||
-                    app.packageName.contains(filterText, ignoreCase = true))
+            filterText.isBlank() ||
+                app.displayName.contains(filterText, ignoreCase = true) ||
+                app.packageName.contains(filterText, ignoreCase = true)
         }
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select Installed Device App") },
+        title = { Text("Phone Apps & Uninstaller") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Tap any unlocked app to lock it in VaultLock, or tap the red trash icon to uninstall any banking or non-banking app via Android OS.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedTextField(
                     value = filterText,
                     onValueChange = { filterText = it },
-                    placeholder = { Text("Filter installed apps...") },
+                    placeholder = { Text("Filter banking or non-banking apps...") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1284,7 +1293,7 @@ private fun InstalledAppsPickerDialog(
                     if (available.isEmpty()) {
                         item {
                             Text(
-                                text = "No additional launchable apps found matching your filter.",
+                                text = "No installed apps found matching your filter.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 12.dp)
@@ -1292,23 +1301,48 @@ private fun InstalledAppsPickerDialog(
                         }
                     } else {
                         items(available, key = { it.packageName }) { app ->
+                            val isAlreadyInList = alreadyListedPackages.contains(app.packageName)
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSelectApp(app) }
+                                    .clickable(enabled = !isAlreadyInList) { onSelectApp(app) }
                             ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = app.displayName,
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = app.packageName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = app.displayName,
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = if (isAlreadyInList) {
+                                                "${app.packageName} • In VaultLock"
+                                            } else {
+                                                app.packageName
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onUninstallApp(app.packageName) },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("dialog_uninstall_app_${app.packageName}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "Uninstall ${app.displayName}",
+                                            tint = CrimsonLock
+                                        )
+                                    }
                                 }
                             }
                         }

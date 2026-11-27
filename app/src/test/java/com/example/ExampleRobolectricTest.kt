@@ -920,8 +920,26 @@ class ExampleRobolectricTest {
             val updatedRow = db.vaultDao().observeForbiddenSites().first()
                 .firstOrNull { it.rule == "secure.oceanicregionalbank.com" }
             assertEquals(1, updatedRow?.blockedCount)
+
+            // 5. Monthly savings deposit logging for 2-year month-start -> Month 24 unlock schedule
+            repo.addSavingsDeposit(amountCents = 35_000L, note = "Month 1 saving", monthNumber = 1)
+            repo.addSavingsDeposit(amountCents = 40_000L, note = "Month 24 unlock month", monthNumber = 24)
+            assertEquals(75_000L, repo.totalSavedCents.first())
         } finally {
             db.close()
         }
+
+        // 6. Real Android OS uninstall intent works for both banking and non-banking apps
+        val uninstallBankIntent = SystemPermissionsHelper.createUninstallAppIntent("com.onedebit.chime")
+        assertEquals(android.content.Intent.ACTION_DELETE, uninstallBankIntent.action)
+        assertEquals("package:com.onedebit.chime", uninstallBankIntent.dataString)
+
+        val uninstallNonBankIntent = SystemPermissionsHelper.createUninstallAppIntent("com.example.gameapp")
+        assertEquals(android.content.Intent.ACTION_DELETE, uninstallNonBankIntent.action)
+        assertEquals("package:com.example.gameapp", uninstallNonBankIntent.dataString)
+
+        // 7. Browser Link Guard access intent resolves cleanly
+        val browserRoleIntent = SystemPermissionsHelper.createDefaultBrowserRoleIntent(context)
+        assertTrue(browserRoleIntent.action != null)
     }
 }
