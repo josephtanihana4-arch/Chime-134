@@ -49,29 +49,48 @@ class LinkGuardActivity : ComponentActivity() {
                 repository.getAllForbiddenSiteRules()
             }
             val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals + forbiddenSiteRules
+            val effectiveRules = if (config.isAiStudioWebBlockerEnabled) {
+                allBlockedRules
+            } else {
+                allBlockedRules.filterNot { rule ->
+                    val rHost = WebBlockFilter.extractHostFromUrl(rule)
+                    rHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(rHost)
+                }.toSet()
+            }
             val learnedHabits = config.learnedHabitTerms
             val allBankingHosts = withContext(Dispatchers.Default) {
-                BankingHostsBlockerEngine.buildAllBankingHostEntries(allBlockedRules).toSet()
+                BankingHostsBlockerEngine.buildAllBankingHostEntries(
+                    extraRules = effectiveRules,
+                    includeAiDomains = config.isAiStudioWebBlockerEnabled
+                ).toSet()
             }
 
-            var isBankingLogin = WebBlockFilter.isBankingLoginUrl(targetUrl) ||
-                WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
-                WebBlockFilter.matchesCustomBlockedRule(targetUrl, allBlockedRules) ||
-                WebBlockFilter.matchesLearnedHabitTerms(host, learnedHabits) ||
-                BankingHostsBlockerEngine.matchesHostsEntries(targetUrl, allBankingHosts)
+            val isAiStudioOrBuilderLink = config.isAiStudioWebBlockerEnabled && (
+                WebBlockFilter.isAiStudioOrAiBuilderUrl(targetUrl) ||
+                    WebBlockFilter.isAiStudioOrGoogleResearchHost(host)
+                )
+
+            var isBankingLogin = config.isOnlineBankingWebBlockerEnabled &&
+                !isAiStudioOrBuilderLink && (
+                    WebBlockFilter.isBankingLoginUrl(targetUrl) ||
+                        WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
+                        WebBlockFilter.matchesCustomBlockedRule(targetUrl, effectiveRules) ||
+                        WebBlockFilter.matchesLearnedHabitTerms(host, learnedHabits) ||
+                        BankingHostsBlockerEngine.matchesHostsEntries(targetUrl, allBankingHosts)
+                    )
 
             var isBlocked = isShieldArmed && BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
-                (isBankingLogin || WebBlockFilter.isBlockedUrl(
+                (isAiStudioOrBuilderLink || isBankingLogin || WebBlockFilter.isBlockedUrl(
                     url = targetUrl,
                     blockAiStudio = config.isAiStudioWebBlockerEnabled,
                     blockOnlineAndPrepaidBanks = config.isOnlineBankingWebBlockerEnabled,
-                    customBlockedUrls = allBlockedRules,
+                    customBlockedUrls = effectiveRules,
                     learnedHabitTerms = learnedHabits
                 ))
 
             var probedName: String? = null
 
-            // Real-time internet bank portal exploration for unfamiliar domains (zero VPN/DNS/VPS)
+            // Real-time internet bank portal exploration for unfamiliar domains
             if (!isBlocked && isShieldArmed && config.isOnlineBankingWebBlockerEnabled &&
                 host.isNotBlank() && !WebBlockFilter.isSafeCommonHost(host)
             ) {
@@ -92,7 +111,7 @@ class LinkGuardActivity : ComponentActivity() {
                     (WebBlockFilter.isGoogleResearchEngineeringUrl(targetUrl) ||
                         WebBlockFilter.isGoogleResearchEngineeringHost(host))
                 val isAiStudioLink = config.isAiStudioWebBlockerEnabled &&
-                    (WebBlockFilter.isAiStudioHost(host) || isGoogleResearchLink)
+                    (isAiStudioOrBuilderLink || WebBlockFilter.isAiStudioHost(host) || isGoogleResearchLink)
 
                 withContext(Dispatchers.IO) {
                     repository.incrementForbiddenSiteBlockedCount(targetUrl)
@@ -110,24 +129,24 @@ class LinkGuardActivity : ComponentActivity() {
                             repository.logSecurityEvent(
                                 eventType = VaultRepository.EVENT_WEB_BLOCKED,
                                 title = if (isChimeLink) "Blocked Chime Login Link" else "Blocked Banking Login Portal",
-                                detail = "Link Guard blocked $host ($targetUrl) using live Forbidden Bank Sites listing.",
+                                detail = "Link Guard blocked $host ($targetUrl) using live Forbidden Sites listing.",
                                 packageName = host
                             )
                         }
                     } else {
                         repository.logSecurityEvent(
-                            eventType = if (isGoogleResearchLink) {
+                            eventType = if (isAiStudioLink) {
                                 VaultRepository.EVENT_GOOGLE_RESEARCH_BLOCKED
                             } else {
                                 VaultRepository.EVENT_WEB_BLOCKED
                             },
                             title = when {
-                                isGoogleResearchLink -> "Blocked Google Research Engineering Link"
+                                isGoogleResearchLink -> "Blocked Google AI Studio / Research Link"
+                                isAiStudioLink -> "Blocked AI Builder Website / Play Store Link"
                                 isChimeLink -> "Blocked Chime Login Link"
-                                isAiStudioLink -> "Blocked AI Studio Web Link"
                                 else -> "Blocked Forbidden Bank Web Link"
                             },
-                            detail = "Link Guard blocked $host ($targetUrl) without VPN or DNS.",
+                            detail = "Link Guard blocked $host ($targetUrl) across DNS VPN & Play Store browsers.",
                             packageName = host
                         )
                     }
@@ -143,9 +162,9 @@ class LinkGuardActivity : ComponentActivity() {
                     putExtra(
                         BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME,
                         when {
-                            isGoogleResearchLink -> "Google Research Engineering (${host.ifBlank { "research.google" }})"
+                            isGoogleResearchLink -> "Google AI Studio (${host.ifBlank { "aistudio.google.com" }})"
+                            isAiStudioLink -> "AI Builder Blocked (${host.ifBlank { "Web / Play Store" }})"
                             isChimeLink -> "Chime Web Login (${host.ifBlank { "app.chime.com/login" }})"
-                            isAiStudioLink -> "AI Studio (${host.ifBlank { "Web" }})"
                             probedName != null -> "Forbidden Bank Portal ($probedName)"
                             else -> "Forbidden Bank Portal (${host.ifBlank { "Web" }})"
                         }

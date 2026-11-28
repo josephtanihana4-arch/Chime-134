@@ -83,16 +83,17 @@ class ExampleRobolectricTest {
         assertTrue(config.isUnlockForbiddenInTwoYearUnit)
         assertEquals(0, config.remainingPinUsesInCycle)
 
-        // Making APK inactive or granting banking unlock overrides stays locked during 2-year unit,
-        // while install blocking defaults off and tamper/install toggles can be disabled anytime
+        // Making APK inactive, disabling tamper/self-uninstall guard, or granting banking unlock overrides
+        // stay locked during the 2-year unit, while install blocking defaults off
         assertFalse(prefs.setProtectionActive(false))
-        assertTrue(prefs.setTamperGuardEnabled(false))
+        assertFalse(prefs.setTamperGuardEnabled(false))
         assertTrue(prefs.setInstallBlockerEnabled(false))
         assertFalse(prefs.setOnlineBankingWebBlockerEnabled(false))
         assertFalse(prefs.setAutoRelockEveryTwoYears(false))
         assertFalse(prefs.grantSettingsGraceWindow())
         assertFalse(prefs.grantTempAppOverride("com.onedebit.chime"))
         assertTrue(prefs.getConfig().isProtectionActive)
+        assertTrue(prefs.getConfig().isTamperGuardEnabled)
         assertFalse(prefs.getConfig().isInstallBlockerEnabled)
 
         // Uninstaller & APK disable detection catches uninstaller screens while allowing installs
@@ -191,7 +192,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `app installs and VaultLock uninstall are always allowed with real Android OS intents and zero simulation`() = runTest {
+    fun `app installs are allowed while VaultLock self-uninstall is blocked per 2 years`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.android.vending"))
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.google.android.packageinstaller"))
@@ -202,11 +203,14 @@ class ExampleRobolectricTest {
             .build()
         try {
             val prefs = SecurityPrefs(context)
-            prefs.setAdminPin("739150")
+            prefs.setDualPins("739150", "846209")
             prefs.startTwoYearCommitment(1_200_000L)
             assertFalse(prefs.getConfig().isInstallBlockerEnabled)
-            assertFalse(prefs.getConfig().isAiStudioWebBlockerEnabled)
+            assertTrue(prefs.getConfig().isAiStudioWebBlockerEnabled)
+            assertFalse(prefs.setAiStudioWebBlockerEnabled(false))
             assertTrue(prefs.getConfig().isOnlineBankingWebBlockerEnabled)
+            assertTrue(prefs.getConfig().autoRelockEveryTwoYears)
+            assertTrue(prefs.getConfig().isTamperGuardEnabled)
 
             val repo = VaultRepository(context, db.vaultDao(), prefs)
             repo.ensureSeeded()
@@ -223,15 +227,15 @@ class ExampleRobolectricTest {
             val events = db.vaultDao().observeSecurityEvents().first()
             assertFalse(events.any { it.eventType == VaultRepository.EVENT_INSTALL_BLOCKED })
 
-            // Real Android OS uninstall intent works for VaultLock itself without any block message
-            val uninstallSelfIntent = SystemPermissionsHelper.createUninstallAppIntent(context.packageName)
-            assertEquals(android.content.Intent.ACTION_DELETE, uninstallSelfIntent.action)
-            assertEquals("package:${context.packageName}", uninstallSelfIntent.dataString)
+            // Other-app uninstall grace rejects VaultLock's own package and allows other phone apps
+            assertFalse(prefs.grantOtherAppUninstallGraceWindow(context.packageName, context.packageName))
+            assertTrue(prefs.grantOtherAppUninstallGraceWindow("com.onedebit.chime", context.packageName))
 
+            // Device Admin blocks uninstalling VaultLock itself and states per-2-year lock
             val adminReceiver = com.example.security.BlockerDeviceAdminReceiver()
             val disableMsg = adminReceiver.onDisableRequested(context, android.content.Intent()).toString()
-            assertTrue(disableMsg.contains("allows you to uninstall VaultLock", ignoreCase = true))
-            assertFalse(disableMsg.contains("cannot be uninstalled", ignoreCase = true))
+            assertTrue(disableMsg.contains("cannot be uninstalled", ignoreCase = true))
+            assertTrue(disableMsg.contains("auto-locks", ignoreCase = true))
         } finally {
             db.close()
         }
@@ -291,9 +295,12 @@ class ExampleRobolectricTest {
         assertFalse(WebBlockFilter.isBlockedUrl("https://en.wikipedia.org"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://github.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://scholar.google.com"))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com"))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com"))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = false))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = false))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = false))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = true))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = true))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = true))
         assertFalse(WebBlockFilter.isBlockedUrl("https://www.yahoo.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://search.yahoo.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://federalreserve.gov"))
@@ -1251,5 +1258,80 @@ class ExampleRobolectricTest {
         assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.vending", "Google Play Store"))
         assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.sec.android.app.samsungapps", "Galaxy Store"))
         assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.packageinstaller", "Package Installer"))
+    }
+
+    @Test
+    fun `google ai studio website and other ai building apps and websites are blocked without simulation`() {
+        val aiStudioWebsites = listOf(
+            "https://aistudio.google.com/prompts/new_chat",
+            "https://makersuite.google.com/app/home",
+            "https://gemini.google.com/app",
+            "https://idx.google.com/",
+            "https://firebase.studio/",
+            "https://v0.dev",
+            "https://bolt.new",
+            "https://replit.com",
+            "https://cursor.com",
+            "https://lovable.dev",
+            "https://windsurf.ai",
+            "https://flutterflow.io",
+            "https://bubble.io",
+            "https://huggingface.co",
+            "https://chatgpt.com",
+            "https://claude.ai",
+            "https://perplexity.ai",
+            "https://deepseek.com",
+            "https://openrouter.ai",
+            "https://play.google.com/store/apps/details?id=com.openai.chatgpt",
+            "https://play.google.com/store/apps/details?id=com.replit.app"
+        )
+
+        for (url in aiStudioWebsites) {
+            assertTrue(
+                "Expected $url to be blocked by AI Studio / AI building website filter",
+                WebBlockFilter.isBlockedUrl(
+                    url = url,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = false
+                )
+            )
+        }
+
+        // Verify DNS VPN and 127.0.0.1 hosts blocker enforce Google AI Studio & AI builders even alongside google.com
+        val hostEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(includeAiDomains = true).toSet()
+        assertTrue(hostEntries.contains("aistudio.google.com"))
+        assertTrue(hostEntries.contains("v0.dev"))
+        assertTrue(hostEntries.contains("bolt.new"))
+        assertTrue(hostEntries.contains("replit.com"))
+        assertTrue(hostEntries.contains("lovable.dev"))
+        assertTrue(hostEntries.contains("chatgpt.com"))
+        assertTrue(hostEntries.contains("claude.ai"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("aistudio.google.com"))
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "aistudio.google.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "v0.dev",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+
+        // Play Store AI building & coding apps detected regardless of category
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.apps.bard", "Gemini"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.openai.chatgpt", "ChatGPT AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.anthropic.claude", "Claude AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.replit.app", "Replit AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("co.lovable.app", "Lovable"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.cursor.ai", "Cursor AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.stackblitz.bolt", "Bolt.new"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.huggingface.app", "Hugging Face AI"))
     }
 }

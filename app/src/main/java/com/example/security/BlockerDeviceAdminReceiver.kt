@@ -3,6 +3,7 @@ package com.example.security
 import android.app.admin.DeviceAdminReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.blocker.BlockedOverlayActivity
 import com.example.blocker.BlockerMonitorService
 import com.example.data.repository.VaultRepository
 import kotlinx.coroutines.CoroutineScope
@@ -23,8 +24,8 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 repo.securityPrefs.revokeSettingsGraceWindow()
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_LOCK_STARTED,
-                    title = "Device Admin Enabled",
-                    detail = "Device Administrator enabled. App installation and uninstallation on your phone remain allowed."
+                    title = "Device Admin Self-Uninstall Lock Enabled",
+                    detail = "Device Administrator enabled. Uninstalling VaultLock is blocked and it auto-locks per 2 years."
                 )
                 val cfg = repo.securityPrefs.getConfig()
                 if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock) {
@@ -42,15 +43,40 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             try {
                 val repo = VaultRepository.getInstance(context)
                 repo.logSecurityEvent(
-                    eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
-                    title = "Device Admin Deactivation Requested",
-                    detail = "User requested to deactivate Device Admin so VaultLock can be uninstalled freely."
+                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
+                    title = "Blocked VaultLock Uninstall / Admin Deactivation",
+                    detail = "Blocked attempt to deactivate Device Admin or uninstall VaultLock during the 2-year lock term."
                 )
             } finally {
                 pendingResult.finish()
             }
         }
-        return "Deactivating Device Admin allows you to uninstall VaultLock from your phone."
+
+        val prefs = SecurityPrefs(context)
+        val config = prefs.getConfig()
+        if (config.isTamperGuardEnabled && (config.isProtectionActive || config.hasActiveTwoYearLock)) {
+            BlockerMonitorService.showImmediateTamperShield(
+                context = context,
+                title = "VaultLock Uninstall Blocked",
+                blockedPackage = "com.android.settings"
+            )
+            val shieldIntent = Intent(context, BlockedOverlayActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, "com.android.settings")
+                putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME, "VaultLock Self-Uninstall Blocked")
+                putExtra(BlockedOverlayActivity.EXTRA_IS_TAMPER_SHIELD, true)
+            }
+            try {
+                context.startActivity(shieldIntent)
+            } catch (_: Exception) {
+            }
+        }
+
+        return "VaultLock cannot be uninstalled or made inactive during your locked 2-year term (auto-locks every 2 years)."
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
@@ -60,9 +86,9 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             try {
                 val repo = VaultRepository.getInstance(context)
                 repo.logSecurityEvent(
-                    eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
+                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
                     title = "Device Admin Deactivated",
-                    detail = "Device Administrator deactivated; VaultLock can be uninstalled freely via Android OS."
+                    detail = "Device Administrator was disabled; VaultLock 2-year self-lock remains armed and requires Device Admin re-activation."
                 )
             } finally {
                 pendingResult.finish()

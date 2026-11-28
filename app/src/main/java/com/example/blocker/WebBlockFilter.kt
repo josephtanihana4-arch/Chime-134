@@ -30,7 +30,98 @@ object WebBlockFilter {
         "ai.google.dev",
         "developers.generativeai.google",
         "aistudio.dev",
-        "aiplatform.google"
+        "aiplatform.google",
+        "gemini.google.com",
+        "bard.google.com",
+        "idx.google.com",
+        "idx.dev",
+        "firebase.studio",
+        "studio.firebase.google.com",
+        "stitch.withgoogle.com",
+        "opal.google",
+        "jules.google.com",
+        "v0.dev",
+        "v0.app",
+        "bolt.new",
+        "bolt.diy",
+        "replit.com",
+        "repl.it",
+        "cursor.com",
+        "cursor.sh",
+        "lovable.dev",
+        "lovable.ai",
+        "gptengineer.app",
+        "windsurf.ai",
+        "codeium.com",
+        "tabnine.com",
+        "cody.dev",
+        "sourcegraph.com",
+        "devin.ai",
+        "emergent.sh",
+        "emergent.ai",
+        "bubble.io",
+        "flutterflow.io",
+        "thunkable.com",
+        "adalo.com",
+        "glideapps.com",
+        "softr.io",
+        "base44.com",
+        "create.xyz",
+        "databutton.com",
+        "tempo.new",
+        "tempolabs.ai",
+        "same.new",
+        "same.dev",
+        "trickle.so",
+        "softgen.ai",
+        "pythagora.ai",
+        "marblism.com",
+        "buildglare.com",
+        "webflow.com",
+        "framer.com",
+        "wix.com",
+        "durable.co",
+        "10web.io",
+        "huggingface.co",
+        "hf.co",
+        "chatgpt.com",
+        "openai.com",
+        "platform.openai.com",
+        "claude.ai",
+        "anthropic.com",
+        "console.anthropic.com",
+        "perplexity.ai",
+        "poe.com",
+        "deepseek.com",
+        "chat.deepseek.com",
+        "groq.com",
+        "console.groq.com",
+        "openrouter.ai",
+        "mistral.ai",
+        "console.mistral.ai",
+        "cohere.com",
+        "civitai.com",
+        "midjourney.com",
+        "elevenlabs.io",
+        "grok.com",
+        "x.ai",
+        "copilot.microsoft.com",
+        "meta.ai",
+        "character.ai",
+        "suno.com",
+        "runwayml.com",
+        "replicate.com",
+        "together.ai",
+        "fireworks.ai",
+        "fal.ai",
+        "blackbox.ai",
+        "phind.com",
+        "you.com",
+        "krea.ai",
+        "ideogram.ai",
+        "leonardo.ai",
+        "stability.ai",
+        "dreamstudio.ai"
     )
 
     val googleResearchEngineeringDomains: Set<String> = setOf(
@@ -57,7 +148,16 @@ object WebBlockFilter {
         "ai.studio",
         "aistudio.google",
         "aistudio.dev",
-        "aiplatform.google"
+        "aiplatform.google",
+        "gemini.google.com",
+        "bard.google.com",
+        "idx.google.com",
+        "idx.dev",
+        "firebase.studio",
+        "studio.firebase.google.com",
+        "stitch.withgoogle.com",
+        "opal.google",
+        "jules.google.com"
     )
 
     private val googleResearchAndEngineeringPaths: List<String> = listOf(
@@ -67,6 +167,9 @@ object WebBlockFilter {
         "cloud.google.com/ai-platform",
         "console.cloud.google.com/ai-platform",
         "cloud.google.com/generative-ai-studio",
+        "firebase.google.com/products/studio",
+        "github.com/features/copilot",
+        "github.com/copilot",
         "google.com/research",
         "google.com/labs"
     )
@@ -236,11 +339,6 @@ object WebBlockFilter {
         "substack.com",
         "quora.com",
         "w3schools.com",
-        "openai.com",
-        "chatgpt.com",
-        "claude.ai",
-        "anthropic.com",
-        "perplexity.ai",
         "reuters.com",
         "apnews.com",
         "bbc.com",
@@ -280,6 +378,7 @@ object WebBlockFilter {
     fun isSafeCommonHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
+        if (isAiStudioOrGoogleResearchHost(clean)) return false
         return researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") } ||
             clean.endsWith(".edu") ||
             clean.endsWith(".gov") ||
@@ -367,12 +466,102 @@ object WebBlockFilter {
         return results
     }
 
+    private val aiBuilderHostKeywords: List<String> = listOf(
+        "aistudio",
+        "ai-studio",
+        "aibuilder",
+        "ai-builder",
+        "appbuilder",
+        "app-builder",
+        "websitebuilder",
+        "website-builder",
+        "webbuilder",
+        "web-builder",
+        "vibecode",
+        "vibe-code",
+        "gptengineer",
+        "makersuite",
+        "nocode",
+        "no-code",
+        "agentbuilder",
+        "ai-codegen",
+        "aicodegen",
+        "buildwithai",
+        "aiwebsite"
+    )
+
+    private val aiPlayStorePackageIds: List<String> = listOf(
+        "com.google.android.apps.bard",
+        "com.openai.chatgpt",
+        "com.anthropic.claude",
+        "ai.perplexity.app.android",
+        "com.replit.app",
+        "com.quora.poe",
+        "com.microsoft.copilot",
+        "com.deepseek.chat",
+        "ai.x.grok",
+        "com.huggingface.chat",
+        "co.lovable.app",
+        "com.cursor.ai",
+        "com.stackblitz.bolt",
+        "com.character.ai",
+        "com.blackbox.ai"
+    )
+
+    private val strictForbiddenAiSearchTerms: List<String> = listOf(
+        "google ai studio",
+        "aistudio.google",
+        "aistudio",
+        "ai studio",
+        "makersuite",
+        "firebase studio",
+        "project idx",
+        "bolt.new",
+        "v0.dev",
+        "lovable.dev",
+        "replit",
+        "cursor ai",
+        "windsurf ai",
+        "flutterflow",
+        "bubble.io",
+        "thunkable",
+        "chatgpt",
+        "claude ai",
+        "openai",
+        "anthropic",
+        "perplexity ai",
+        "deepseek",
+        "grok ai",
+        "huggingface",
+        "ai app builder",
+        "ai website builder",
+        "ai web builder",
+        "ai code generator",
+        "ai coding app",
+        "vibe coding"
+    )
+
+    fun isForbiddenAiBuilderQueryText(rawText: String?): Boolean {
+        val decoded = rawText?.trim()?.lowercase()?.replace('+', ' ').orEmpty()
+        if (decoded.isBlank()) return false
+        return strictForbiddenAiSearchTerms.any { decoded.contains(it) }
+    }
+
     fun isAiStudioHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        return (aiStudioDomains + googleResearchEngineeringDomains).any { target ->
-            clean == target || clean.endsWith(".$target")
+        if ((aiStudioDomains + googleResearchEngineeringDomains).any { target ->
+                clean == target || clean.endsWith(".$target")
+            }
+        ) {
+            return true
         }
+        if (researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") } ||
+            clean.endsWith(".edu") || clean.endsWith(".gov") || clean.endsWith(".ac.uk")
+        ) {
+            return false
+        }
+        return aiBuilderHostKeywords.any { kw -> clean.contains(kw) }
     }
 
     fun isGoogleResearchEngineeringHost(host: String): Boolean {
@@ -393,6 +582,23 @@ object WebBlockFilter {
         return googleResearchAndEngineeringPaths.any { path ->
             normalized == path || normalized.startsWith("$path/") || normalized.contains(path)
         }
+    }
+
+    fun isAiStudioOrAiBuilderUrl(url: String?): Boolean {
+        val raw = url?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val effective = unwrapIntentUrl(raw).lowercase()
+        val host = extractHostFromUrl(effective)
+        if (isAiStudioHost(host) || isGoogleResearchEngineeringUrl(effective)) return true
+        if (host == "play.google.com") {
+            if (aiPlayStorePackageIds.any { effective.contains(it) }) return true
+            if (effective.contains("/store/search") && isForbiddenAiBuilderQueryText(effective)) return true
+        }
+        val query = extractSearchQueryFromUrl(effective)
+        if (query != null && isForbiddenAiBuilderQueryText(query)) {
+            return true
+        }
+        return false
     }
 
     fun isAiStudioOrGoogleResearchHost(host: String): Boolean {
@@ -901,6 +1107,9 @@ object WebBlockFilter {
     ): Boolean {
         val trimmed = rawInput?.trim().orEmpty()
         if (trimmed.isBlank()) return false
+        if (blockAiStudio && isForbiddenAiBuilderQueryText(trimmed)) {
+            return true
+        }
         if (blockOnlineAndPrepaidBanks && (isForbiddenBankQueryText(trimmed) || matchesLearnedHabitTerms(trimmed, learnedHabitTerms))) {
             return true
         }
@@ -978,7 +1187,7 @@ object WebBlockFilter {
         if (blockOnlineAndPrepaidBanks && (isBankingLoginUrl(effective) || isBlockedSearchQuery(effective, learnedHabitTerms))) {
             return true
         }
-        if (blockAiStudio && isGoogleResearchEngineeringUrl(effective)) return true
+        if (blockAiStudio && isAiStudioOrAiBuilderUrl(effective)) return true
         if (isBlockedHost(
                 host = host,
                 blockAiStudio = blockAiStudio,

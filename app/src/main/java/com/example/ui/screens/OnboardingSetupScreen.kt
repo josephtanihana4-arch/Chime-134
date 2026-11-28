@@ -183,7 +183,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "VaultLock blocks any banking institution, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), and Yahoo Mail for 2 full years (24 months). Installing and uninstalling apps on your phone remains allowed.",
+                                text = "VaultLock blocks banking institutions, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), Yahoo Mail, Google AI Studio, and Play Store AI building apps & websites, prevents uninstalling itself, and auto-locks every 2 years (24 months). Installing apps on your phone remains allowed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -204,11 +204,11 @@ fun OnboardingSetupScreen(
                                     )
                                     Column(modifier = Modifier.padding(start = 6.dp)) {
                                         Text(
-                                            text = "Block All Bank Institutions & Prepaid Banks",
+                                            text = "Block Banks, Prepaid, Yahoo Mail & AI Builder Apps",
                                             style = MaterialTheme.typography.titleSmall
                                         )
                                         Text(
-                                            text = "Blocks Chime, Netspend, Green Dot, GO2bank, Bluebird, Serve, Chase, BofA, Credit Unions, Yahoo Mail & 45+ apps.",
+                                            text = "Blocks Chime, Netspend, Green Dot, GO2bank, Bluebird, Chase, BofA, Yahoo Mail & Play Store AI apps (ChatGPT, Claude, Replit, Cursor, Lovable, Bolt, Gemini).",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -242,12 +242,12 @@ fun OnboardingSetupScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = "Block Online Banking Websites",
+                                                text = "Block Banking, AI Studio & AI Builder Websites",
                                                 style = MaterialTheme.typography.titleSmall
                                             )
                                         }
                                         Text(
-                                            text = "Filters forbidden bank queries, online banking portals, .bank domains & prepaid bank sites via Zero-Slowdown DNS-Only VPN (/32) & Link Guard while keeping mobile data, Wi-Fi, videos, and research at full speed.",
+                                            text = "Filters online banking portals, Google AI Studio (aistudio.google.com) & AI builder websites (v0.dev, bolt.new, replit.com, lovable.dev, chatgpt.com, claude.ai) via Zero-Slowdown DNS-Only VPN (/32), 127.0.0.1 hosts & Link Guard.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -454,7 +454,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "Re-enter your Separate In-App PIN to seal your 2-year banking lock. Blocked banking apps stay locked during the 2-year unit, while installing and uninstalling apps on your phone remains allowed.",
+                                text = "Re-enter your Separate In-App PIN to seal your 2-year banking lock. Blocked banking apps and uninstalling VaultLock itself stay locked per 2 years, while installing apps on your phone remains allowed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -538,7 +538,7 @@ fun OnboardingSetupScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Uses real Android Usage Access, WindowManager Overlay Shield, Link Guard, Play Store Third-Party Browser Support, and optional Device Admin — zero simulation.",
+                        text = "Uses real Android Usage Access, WindowManager Overlay Shield, Link Guard, Play Store Third-Party Browser Support, and Device Admin self-uninstall lock — zero simulation.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -100,11 +100,15 @@ sealed interface PendingAdminAction {
     }
 
     data class SetTamperGuard(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
         override val promptTitle: String =
-            if (enabled) "Enable Admin Shield" else "Disable Admin Shield"
+            if (enabled) "Enable Self-Uninstall & Tamper Guard" else "Disable Self-Uninstall Guard"
         override val promptSubtitle: String =
-            "Enter your Separate In-App PIN to update Admin Shield (Settings & app uninstallation always remain allowed)."
+            if (enabled) {
+                "Enter your Separate In-App PIN to lock VaultLock against uninstalling itself or force-stopping."
+            } else {
+                "Disabling Self-Uninstall & Tamper Guard is blocked during the 2-year lock unit (auto-locks per 2 years)."
+            }
     }
 
     data class SetInstallBlocker(val enabled: Boolean) : PendingAdminAction {
@@ -118,12 +122,12 @@ sealed interface PendingAdminAction {
     data class SetAiStudioWebBlocker(val enabled: Boolean) : PendingAdminAction {
         override val isSealedDuringTwoYearUnit: Boolean = !enabled
         override val promptTitle: String =
-            if (enabled) "Block AI Studio in External Browsers" else "Allow AI Studio in External Browsers"
+            if (enabled) "Block AI Studio & AI Builders" else "Allow AI Studio & AI Builders"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter your Separate In-App PIN to block aistudio.google.com & Google Research via Link Guard (no VPN/DNS)."
+                "Enter your Separate In-App PIN to block Google AI Studio (aistudio.google.com), Play Store AI building apps & AI building websites across DNS-Only VPN, 127.0.0.1 hosts, Link Guard & external browsers."
             } else {
-                "Disabling AI Studio Web Blocker is sealed until the 2-year unit completes."
+                "Disabling the AI Studio & AI Builder Blocker is sealed until the 2-year lock unit completes."
             }
     }
 
@@ -171,10 +175,10 @@ sealed interface PendingAdminAction {
     }
 
     data object DeactivateDeviceAdmin : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
-        override val promptTitle: String = "Deactivate Device Admin"
+        override val isSealedDuringTwoYearUnit: Boolean = true
+        override val promptTitle: String = "Uninstall / Remove VaultLock"
         override val promptSubtitle: String =
-            "Enter your Separate In-App PIN to deactivate Device Admin so you can uninstall VaultLock from your phone."
+            "Uninstalling VaultLock or deactivating Device Admin is blocked during the 2-year lock unit (auto-locks per 2 years)."
     }
 
     data object StartNextTwoYearPinCycle : PendingAdminAction {
@@ -510,20 +514,29 @@ class VaultViewModel(
     }
 
     fun uninstallPhoneApp(packageName: String) {
-        try {
-            if (packageName == appContext.packageName && SystemPermissionsHelper.isDeviceAdminActive(appContext)) {
-                SystemPermissionsHelper.deactivateDeviceAdmin(appContext)
-                _systemStatus.value = SystemPermissionsHelper.getStatus(appContext)
+        if (packageName == appContext.packageName) {
+            _statusBanner.value =
+                "VaultLock cannot be uninstalled during your locked 2-year term (auto-locks per 2 years)."
+            viewModelScope.launch {
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
+                    title = "Blocked Self-Uninstall Attempt",
+                    detail = "Blocked attempt to uninstall VaultLock itself during the active 2-year lock term.",
+                    packageName = packageName
+                )
             }
+            return
+        }
+        try {
+            repository.securityPrefs.grantOtherAppUninstallGraceWindow(
+                targetPackage = packageName,
+                selfPackage = appContext.packageName
+            )
             val intent = SystemPermissionsHelper.createUninstallAppIntent(packageName)
             appContext.startActivity(intent)
         } catch (e: Exception) {
             _statusBanner.value = "Unable to uninstall $packageName: ${e.localizedMessage}"
         }
-    }
-
-    fun uninstallVaultLock() {
-        uninstallPhoneApp(appContext.packageName)
     }
 
     fun logMonthlySavingsDeposit(amountCents: Long, note: String, monthNumber: Int) {
@@ -582,10 +595,22 @@ class VaultViewModel(
 
     private suspend fun syncAllBankingHostsInternal(showBanner: Boolean) {
         val cfg = repository.securityPrefs.getConfig()
-        val rules = repository.getAllForbiddenSiteRules() +
+        val rawRules = repository.getAllForbiddenSiteRules() +
             cfg.customBlockedUrls +
             cfg.learnedBankPortals
-        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(appContext, rules)
+        val rules = if (cfg.isAiStudioWebBlockerEnabled) {
+            rawRules
+        } else {
+            rawRules.filterNot { rule ->
+                val rHost = WebBlockFilter.extractHostFromUrl(rule)
+                rHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(rHost)
+            }.toSet()
+        }
+        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+            context = appContext,
+            extraRules = rules,
+            includeAiDomains = cfg.isAiStudioWebBlockerEnabled
+        )
         repository.securityPrefs.recordHostsSyncStats(
             domainCount = syncStatus.uniqueDomainCount,
             entryCount = syncStatus.hostEntryCount,
@@ -599,7 +624,7 @@ class VaultViewModel(
         }
         if (showBanner) {
             _statusBanner.value =
-                "24/7 All-Banking Hosts synced: ${syncStatus.uniqueDomainCount} banks (${syncStatus.hostEntryCount} 127.0.0.1 entries)."
+                "24/7 Hosts synced: ${syncStatus.uniqueDomainCount} blocked domains (${syncStatus.hostEntryCount} 127.0.0.1 entries)."
         }
     }
 
@@ -667,10 +692,24 @@ class VaultViewModel(
         viewModelScope.launch {
             val cfg = repository.securityPrefs.getConfig()
             val forbiddenRules = repository.getAllForbiddenSiteRules()
-            val allBlockedRules = cfg.customBlockedUrls + cfg.learnedBankPortals + forbiddenRules
+            val rawBlockedRules = cfg.customBlockedUrls + cfg.learnedBankPortals + forbiddenRules
+            val allBlockedRules = if (cfg.isAiStudioWebBlockerEnabled) {
+                rawBlockedRules
+            } else {
+                rawBlockedRules.filterNot { rule ->
+                    val rHost = WebBlockFilter.extractHostFromUrl(rule)
+                    rHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(rHost)
+                }.toSet()
+            }
             val host = WebBlockFilter.extractHostFromUrl(targetUrl)
 
-            var isBlocked = WebBlockFilter.isBlockedSearchInput(
+            val isAiBlocked = cfg.isAiStudioWebBlockerEnabled && (
+                WebBlockFilter.isForbiddenAiBuilderQueryText(trimmed) ||
+                    WebBlockFilter.isAiStudioOrAiBuilderUrl(targetUrl) ||
+                    WebBlockFilter.isAiStudioOrGoogleResearchHost(host)
+                )
+
+            var isBlocked = isAiBlocked || WebBlockFilter.isBlockedSearchInput(
                 rawInput = trimmed,
                 blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
                 blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
@@ -696,6 +735,32 @@ class VaultViewModel(
             }
 
             if (isBlocked) {
+                if (isAiBlocked) {
+                    repository.incrementForbiddenSiteBlockedCount(targetUrl)
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_GOOGLE_RESEARCH_BLOCKED,
+                        title = "Blocked AI Studio / AI Builder: ${host.ifBlank { trimmed }}",
+                        detail = "Blocked Google AI Studio or AI building app/website before Play Store browser launch ($targetUrl).",
+                        packageName = host.ifBlank { trimmed }
+                    )
+                    _statusBanner.value = "Blocked AI Studio & AI Builder: \"$trimmed\"."
+                    val shieldIntent = Intent(appContext, BlockedOverlayActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, host.ifBlank { trimmed })
+                        putExtra(
+                            BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME,
+                            "Blocked AI Studio & AI Builder (${host.ifBlank { trimmed }})"
+                        )
+                        putExtra(BlockedOverlayActivity.EXTRA_IS_WEB_SHIELD, true)
+                    }
+                    appContext.startActivity(shieldIntent)
+                    return@launch
+                }
+
                 val isSearch = !looksLikeUrl || WebBlockFilter.isBlockedSearchQuery(targetUrl, cfg.learnedHabitTerms)
                 val isChime = trimmed.contains("chime", ignoreCase = true) || host.contains("chime")
                 val isBankPortal = !isSearch && (
@@ -781,8 +846,8 @@ class VaultViewModel(
             }
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_LOCK_STARTED,
-                title = "2-Year Bank & Prepaid Lock Armed",
-                detail = "Dual separate PINs armed for 2-year banking lock; installing and uninstalling apps remain allowed."
+                title = "2-Year Bank & Self-Uninstall Lock Armed",
+                detail = "Dual separate PINs armed for 2-year banking lock; VaultLock cannot uninstall itself and auto-locks per 2 years while app installs remain allowed."
             )
             BlockerMonitorService.start(appContext)
             refreshDeviceState()
@@ -821,7 +886,7 @@ class VaultViewModel(
 
         if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
             _statusBanner.value =
-                "Not allowed in 2-year lock unit (until $dateStr): unlocking blocked banking apps is locked."
+                "Blocked in 2-year lock unit (until $dateStr): unlocking banking apps and uninstalling VaultLock are blocked (auto-locks per 2 years)."
             return
         }
 
@@ -871,7 +936,7 @@ class VaultViewModel(
             val config = repository.securityPrefs.getConfig()
             if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
                 _statusBanner.value =
-                    "Blocked: unlocking blocked banking apps is locked during the 2-year lock unit."
+                    "Blocked: unlocking banking apps and uninstalling VaultLock are locked during the 2-year lock unit (auto-locks per 2 years)."
                 return@launch
             }
 
@@ -928,16 +993,20 @@ class VaultViewModel(
                 }
 
                 is PendingAdminAction.SetTamperGuard -> {
-                    repository.securityPrefs.setTamperGuardEnabled(action.enabled)
+                    if (!repository.securityPrefs.setTamperGuardEnabled(action.enabled)) {
+                        _statusBanner.value =
+                            "Self-uninstall & Tamper Guard cannot be disabled during the 2-year lock."
+                        return@launch
+                    }
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "Admin Shield Enabled" else "Admin Shield Disabled",
-                        detail = "Admin shield updated (Android Settings & app uninstallation remain allowed)."
+                        title = if (action.enabled) "Self-Uninstall & Tamper Guard Enabled" else "Self-Uninstall Guard Paused Post-Term",
+                        detail = "Self-uninstall & Settings tamper protection updated (auto-locks per 2 years)."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "Admin Shield enabled."
+                        "Self-uninstall & Tamper Guard enabled."
                     } else {
-                        "Admin Shield disabled."
+                        "Self-uninstall Guard paused post-term."
                     }
                 }
 
@@ -956,16 +1025,20 @@ class VaultViewModel(
                 }
 
                 is PendingAdminAction.SetAiStudioWebBlocker -> {
-                    repository.securityPrefs.setAiStudioWebBlockerEnabled(action.enabled)
+                    if (!repository.securityPrefs.setAiStudioWebBlockerEnabled(action.enabled)) {
+                        _statusBanner.value = "AI Studio & AI Builder Blocker cannot be disabled during the 2-year term."
+                        return@launch
+                    }
+                    syncAllBankingHostsInternal(showBanner = false)
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "AI Studio Web Blocker Enabled" else "AI Studio Web Blocker Disabled",
-                        detail = "HTTP/HTTPS URL & Link Guard for aistudio.google.com updated across external browsers (no VPN/DNS)."
+                        title = if (action.enabled) "AI Studio & AI Builder Blocker Enabled" else "AI Studio & AI Builder Blocker Disabled Post-Term",
+                        detail = "Blocking for Google AI Studio, Play Store AI building apps, and AI building websites updated across DNS-Only VPN, hosts & Link Guard."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "AI Studio Web Blocker active across Link Guard & external browsers."
+                        "Google AI Studio, AI building apps & AI websites locked across VPN DNS, hosts & browsers."
                     } else {
-                        "AI Studio Web Blocker disabled."
+                        "AI Studio & AI Builder Blocker disabled post-term."
                     }
                 }
 
@@ -1038,14 +1111,19 @@ class VaultViewModel(
                 }
 
                 PendingAdminAction.DeactivateDeviceAdmin -> {
+                    if (config.hasActiveTwoYearLock || config.isUnlockForbiddenInTwoYearUnit) {
+                        _statusBanner.value =
+                            "VaultLock cannot be uninstalled or have Device Admin deactivated during the 2-year lock."
+                        return@launch
+                    }
                     SystemPermissionsHelper.deactivateDeviceAdmin(appContext)
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = "Device Admin Deactivated",
-                        detail = "Device Administrator deactivated; VaultLock can be uninstalled anytime via Android OS."
+                        title = "Device Admin Deactivated Post-Term",
+                        detail = "Device Administrator deactivated after 2-year lock term completion."
                     )
                     refreshDeviceState()
-                    _statusBanner.value = "Device Admin deactivated. You can now uninstall VaultLock anytime."
+                    _statusBanner.value = "Device Admin deactivated post-term."
                 }
 
                 PendingAdminAction.StartNextTwoYearPinCycle -> {

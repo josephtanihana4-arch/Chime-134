@@ -19,7 +19,7 @@ data class VaultSecurityConfig(
     val isProtectionActive: Boolean = false,
     val isTamperGuardEnabled: Boolean = true,
     val isInstallBlockerEnabled: Boolean = false,
-    val isAiStudioWebBlockerEnabled: Boolean = false,
+    val isAiStudioWebBlockerEnabled: Boolean = true,
     val isOnlineBankingWebBlockerEnabled: Boolean = true,
     val autoRelockEveryTwoYears: Boolean = true,
     val lockCycleNumber: Int = 1,
@@ -60,8 +60,9 @@ data class VaultSecurityConfig(
         get() = lockEndMillis > 0L && System.currentTimeMillis() >= lockEndMillis
 
     /**
-     * During an active 2-year lock unit, unlocking blocked banking apps is locked,
-     * while installing and uninstalling apps on the phone remain allowed.
+     * During an active 2-year lock unit, unlocking blocked banking apps and uninstalling or
+     * deactivating VaultLock itself are blocked, while installing apps remains allowed.
+     * Automatically re-locks every 2 years when [autoRelockEveryTwoYears] is enabled.
      */
     val isUnlockForbiddenInTwoYearUnit: Boolean
         get() = isPinConfigured && !isTwoYearTermComplete
@@ -283,7 +284,7 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
             .putBoolean(KEY_INSTALL_BLOCKER, false)
-            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
+            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putBoolean(KEY_AUTO_RELOCK_2Y, true)
             .putInt(KEY_LOCK_CYCLE_NUMBER, 1)
@@ -318,7 +319,7 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
             .putBoolean(KEY_INSTALL_BLOCKER, false)
-            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
+            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
             .apply()
@@ -350,7 +351,7 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
             .putBoolean(KEY_INSTALL_BLOCKER, false)
-            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
+            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putInt(KEY_FAILED_ATTEMPTS, 0)
             .putLong(KEY_LOCKOUT_UNTIL, 0L)
@@ -382,6 +383,9 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setTamperGuardEnabled(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit().putBoolean(KEY_TAMPER_GUARD, enabled).apply()
         emitUpdate()
         return true
@@ -521,6 +525,28 @@ class SecurityPrefs(context: Context) {
 
     fun isInBluetoothGraceWindow(): Boolean {
         return prefs.getLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L) > System.currentTimeMillis()
+    }
+
+    /**
+     * Short-lived grace window ONLY for uninstalling OTHER apps (never VaultLock itself)
+     * when launched explicitly from VaultLock's Phone Apps & Uninstaller dialog.
+     */
+    fun grantOtherAppUninstallGraceWindow(
+        targetPackage: String,
+        selfPackage: String,
+        durationMillis: Long = 20_000L
+    ): Boolean {
+        if (targetPackage.isBlank() || targetPackage == selfPackage) {
+            return false
+        }
+        prefs.edit()
+            .putLong(KEY_OTHER_APP_UNINSTALL_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
+            .apply()
+        return true
+    }
+
+    fun isInOtherAppUninstallGraceWindow(): Boolean {
+        return prefs.getLong(KEY_OTHER_APP_UNINSTALL_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
 
     /**
@@ -758,6 +784,7 @@ class SecurityPrefs(context: Context) {
         private const val KEY_SETTINGS_GRACE_TARGET = "settings_grace_target"
         private const val KEY_SOFTWARE_UPDATE_GRACE_UNTIL = "software_update_grace_until_millis"
         private const val KEY_BLUETOOTH_GRACE_UNTIL = "bluetooth_grace_until_millis"
+        private const val KEY_OTHER_APP_UNINSTALL_GRACE_UNTIL = "other_app_uninstall_grace_until_millis"
         private const val KEY_TEMP_OVERRIDE_PKG = "temp_override_pkg"
         private const val KEY_TEMP_OVERRIDE_UNTIL = "temp_override_until"
         private const val KEY_ONE_TIME_PIN_USED_AT = "one_time_pin_used_at_millis"

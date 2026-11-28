@@ -353,7 +353,6 @@ object DnsPacketCodec {
         val cleanDomain = domain.trim().lowercase().trimEnd('.')
         if (cleanDomain.isBlank() || !cleanDomain.contains('.')) return false
         if (isRcsOrCarrierMessagingDomain(cleanDomain)) return false
-        if (WebBlockFilter.isSafeCommonHost(cleanDomain)) return false
         if (cleanDomain.endsWith(".edu") || cleanDomain.endsWith(".gov") || cleanDomain.endsWith(".ac.uk")) {
             return false
         }
@@ -366,6 +365,12 @@ object DnsPacketCodec {
         ) {
             return true
         }
+
+        if (!blockAiStudio && WebBlockFilter.isAiStudioOrGoogleResearchHost(cleanDomain)) {
+            return false
+        }
+
+        if (WebBlockFilter.isSafeCommonHost(cleanDomain)) return false
 
         if (!blockOnlineAndPrepaidBanks) return false
 

@@ -389,8 +389,8 @@ fun VaultDashboardScreen(
 
                     SystemPermissionRow(
                         icon = Icons.Default.AdminPanelSettings,
-                        title = "Device Admin Guard",
-                        subtitle = "Optional OS protection (deactivate anytime to uninstall VaultLock).",
+                        title = "Device Admin (Self-Uninstall Lock)",
+                        subtitle = "Blocks uninstalling VaultLock during the 2-year term (auto-locks per 2 years).",
                         isGranted = sys.deviceAdminActive,
                         actionLabel = "Activate",
                         testTag = "perm_device_admin_button",
@@ -758,11 +758,11 @@ fun VaultDashboardScreen(
                             )
                             Column {
                                 Text(
-                                    text = "2-Year Savings & Unlock Month",
+                                    text = "2-Year Capital Accumulation Vault",
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Month $currentMonthIndex of 24 • Unlocks in $unlockMonthText",
+                                    text = "Month $currentMonthIndex of 24 • Capital Unlocks in $unlockMonthText",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = EmeraldShield
                                 )
@@ -787,7 +787,7 @@ fun VaultDashboardScreen(
                     ) {
                         CoveragePill(
                             icon = Icons.Default.CalendarMonth,
-                            label = "Saving Start Date",
+                            label = "Capital Start Date",
                             value = startDateText,
                             accent = EmeraldShield,
                             modifier = Modifier.weight(1f)
@@ -799,6 +799,34 @@ fun VaultDashboardScreen(
                             accent = SovereignGold,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+
+                    // Capital One & Financial Institutions Guard Indicator
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EmeraldShield.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("capital_protection_status_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = EmeraldShield,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Capital One, Texas Capital Bank, Chime & Yahoo Mail: 100% Locked in 2-Year Vault",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldShield
+                            )
+                        }
                     }
 
                     Button(
@@ -820,7 +848,7 @@ fun VaultDashboardScreen(
                         )
                         Spacer(modifier = Modifier.size(6.dp))
                         Text(
-                            text = "Log Month $currentMonthIndex Saving Deposit",
+                            text = "Log Month $currentMonthIndex Capital Deposit",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -953,18 +981,18 @@ private fun LogMonthlySavingsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log Month $currentMonthIndex Saving") },
+        title = { Text("Log Month $currentMonthIndex Capital Deposit") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Track your monthly savings while banks stay locked until Month 24 unlock.",
+                    text = "Track your monthly capital accumulation while banks & Capital One stay locked until Month 24 unlock.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("Amount (USD, e.g. 250.00)") },
+                    label = { Text("Capital Amount (USD, e.g. 250.00)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -972,7 +1000,7 @@ private fun LogMonthlySavingsDialog(
                 OutlinedTextField(
                     value = noteText,
                     onValueChange = { noteText = it },
-                    label = { Text("Note (optional)") },
+                    label = { Text("Capital Note (e.g. Month $currentMonthIndex savings)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -983,7 +1011,7 @@ private fun LogMonthlySavingsDialog(
                 onClick = { onConfirm(parsedCents, noteText) },
                 enabled = parsedCents > 0L
             ) {
-                Text("Save Deposit")
+                Text("Save Capital Deposit")
             }
         },
         dismissButton = {

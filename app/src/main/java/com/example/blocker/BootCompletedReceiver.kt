@@ -17,6 +17,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
         if (isRestartAction) {
             val prefs = SecurityPrefs(context)
+            prefs.checkAndRolloverTwoYearCycleIfNeeded()
             val config = prefs.getConfig()
             if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
                 prefs.setProtectionActive(true)

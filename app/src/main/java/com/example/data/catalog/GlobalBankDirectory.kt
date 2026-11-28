@@ -35,6 +35,7 @@ object GlobalBankDirectory {
     const val CAT_FINTECH_NEOBANK = "Neobank & P2P"
     const val CAT_BROKERAGE_CRYPTO = "Brokerage & Crypto"
     const val CAT_EMAIL_RECOVERY = "Email & Recovery"
+    const val CAT_AI_BUILDER = "AI Studio & Builders"
 
     val seedSites: List<SeedForbiddenBankSite> = listOf(
         // Chime & Partner Banks + Login Portals
@@ -336,10 +337,55 @@ object GlobalBankDirectory {
 
         // Recovery & Email Login Portals
         SeedForbiddenBankSite("mail.yahoo.com", "Yahoo Mail", CAT_EMAIL_RECOVERY, "GLOBAL"),
-        SeedForbiddenBankSite("login.yahoo.com", "Yahoo Login", CAT_EMAIL_RECOVERY, "GLOBAL")
+        SeedForbiddenBankSite("login.yahoo.com", "Yahoo Login", CAT_EMAIL_RECOVERY, "GLOBAL"),
+
+        // Google AI Studio, Research Builders & Play Store / Web AI Builders
+        SeedForbiddenBankSite("aistudio.google.com", "Google AI Studio", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("makersuite.google.com", "Google MakerSuite / AI Studio", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("ai.studio", "Google AI Studio Shortlink", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("ai.google.dev", "Google AI for Developers", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("idx.google.com", "Google Project IDX / Firebase Studio", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("firebase.studio", "Firebase Studio", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("gemini.google.com", "Google Gemini Web", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("colab.research.google.com", "Google Colab", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("research.google", "Google Research", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("deepmind.google", "Google DeepMind", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("labs.google", "Google Labs", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("notebooklm.google.com", "Google NotebookLM", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("v0.dev", "Vercel v0 AI Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("bolt.new", "Bolt.new AI App Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("replit.com", "Replit AI Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("cursor.com", "Cursor AI Editor", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("lovable.dev", "Lovable AI App Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("windsurf.ai", "Windsurf AI IDE", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("flutterflow.io", "FlutterFlow App Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("bubble.io", "Bubble No-Code Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("thunkable.com", "Thunkable App Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("adalo.com", "Adalo App Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("glideapps.com", "Glide App Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("base44.com", "Base44 AI Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("create.xyz", "Create.xyz AI Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("devin.ai", "Devin AI Engineer", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("emergent.sh", "Emergent AI Builder", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("chatgpt.com", "ChatGPT", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("openai.com", "OpenAI Platform", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("claude.ai", "Claude AI", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("anthropic.com", "Anthropic Console", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("perplexity.ai", "Perplexity AI", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("deepseek.com", "DeepSeek AI", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("grok.com", "Grok AI", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("huggingface.co", "Hugging Face", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("poe.com", "Poe AI", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("copilot.microsoft.com", "Microsoft Copilot", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("character.ai", "Character.AI", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("midjourney.com", "Midjourney", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("elevenlabs.io", "ElevenLabs AI", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("civitai.com", "Civitai", CAT_AI_BUILDER, "GLOBAL"),
+        SeedForbiddenBankSite("openrouter.ai", "OpenRouter AI", CAT_AI_BUILDER, "GLOBAL")
     )
 
     val allSeedDomainHosts: Set<String> = seedSites
+        .filter { it.category != CAT_AI_BUILDER }
         .map { it.rule.substringBefore('/').lowercase() }
         .filter { it.contains('.') }
         .toSet()

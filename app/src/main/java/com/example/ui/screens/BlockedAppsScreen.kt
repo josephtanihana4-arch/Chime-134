@@ -109,6 +109,7 @@ fun BlockedAppsScreen(
     val filters = listOf(
         "All",
         "Installed",
+        BankingAppCatalog.CAT_AI_BUILDER,
         BankingAppCatalog.CAT_PREPAID,
         BankingAppCatalog.CAT_NEOBANK,
         BankingAppCatalog.CAT_BANK,
@@ -134,6 +135,7 @@ fun BlockedAppsScreen(
 
     val siteFilters = listOf(
         "All",
+        "AI Studio & Builders",
         "Prepaid & Chime",
         "FDIC Internet",
         "Global Internet",
@@ -149,6 +151,7 @@ fun BlockedAppsScreen(
 
             val matchesFilter = when (selectedSiteFilter) {
                 "All" -> true
+                "AI Studio & Builders" -> site.category == GlobalBankDirectory.CAT_AI_BUILDER
                 "Prepaid & Chime" -> site.category == GlobalBankDirectory.CAT_PREPAID_LOGIN ||
                     site.rule.contains("chime", ignoreCase = true) ||
                     site.institutionName.contains("chime", ignoreCase = true)
@@ -197,9 +200,9 @@ fun BlockedAppsScreen(
                         )
                         Text(
                             text = if (isEnforcementReady) {
-                                "Usage Access & Overlay Shield are active. Any banking institution, online banking app, prepaid bank (Netspend, Green Dot, GO2bank, Bluebird, Chime), or Yahoo Mail is blocked in real time—while ALL Play Store third-party browsers, social, games, and non-bank installs stay open."
+                                "Usage Access, Overlay Shield, DNS-Only VPN & Link Guard are active. Google AI Studio, Play Store AI building apps & websites, banking institutions, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), and Yahoo Mail are blocked in real time—while ALL Play Store third-party browsers and non-restricted installs stay open."
                             } else {
-                                "VaultLock requires Android Usage Access and Display Over Other Apps to intercept banking institutions, online banking, prepaid banks & Yahoo Mail while leaving all Play Store third-party browsers and non-bank apps open."
+                                "VaultLock requires Android Usage Access and Display Over Other Apps to intercept Google AI Studio, Play Store AI building apps & websites, banking institutions, prepaid banks & Yahoo Mail while leaving all Play Store third-party browsers open."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -323,14 +326,14 @@ fun BlockedAppsScreen(
                                     )
                                     Column {
                                         Text(
-                                            text = "24/7 All-Banking Hosts Blocker (127.0.0.1)",
+                                            text = "24/7 Banks & AI Studio Hosts Blocker (127.0.0.1)",
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
                                             text = if (entryCount > 0) {
-                                                "$domainCount banking domains • $entryCount 127.0.0.1 entries • 00:00–23:59"
+                                                "$domainCount blocked domains • $entryCount 127.0.0.1 entries • 00:00–23:59"
                                             } else {
-                                                "Tap Sync 24/7 to write 127.0.0.1 entries for all banks"
+                                                "Tap Sync 24/7 to write 127.0.0.1 entries for banks, AI Studio & AI builders"
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = SovereignGold
@@ -351,7 +354,7 @@ fun BlockedAppsScreen(
                             }
 
                             Text(
-                                text = "Resolves every banking website & www. subdomain to 127.0.0.1 over VaultLock's Zero-Slowdown DNS-Only VPN (10.111.222.2/32) and local hosts blocklist—so mobile data and Wi-Fi run at 100% native speed across Chrome, Firefox, Edge, Brave & all apps.",
+                                text = "Resolves every banking website, Google AI Studio (aistudio.google.com), and AI builder website (v0.dev, bolt.new, replit.com, lovable.dev, cursor.com, chatgpt.com, claude.ai, etc.) & www. subdomain to 127.0.0.1 over VaultLock's Zero-Slowdown DNS-Only VPN (10.111.222.2/32) and local hosts blocklist—so mobile data and Wi-Fi run at 100% native speed across Chrome, Firefox, Edge, Brave & all apps.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

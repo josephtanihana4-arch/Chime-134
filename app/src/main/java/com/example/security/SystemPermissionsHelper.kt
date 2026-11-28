@@ -137,7 +137,7 @@ object SystemPermissionsHelper {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdminComponent(context))
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Enables VaultLock Device Admin protection while keeping app installation and uninstallation allowed anytime via Android OS."
+                "Activates uninstall protection so VaultLock cannot be uninstalled or deactivated during your 2-year lock (auto-locks per 2 years)."
             )
         }
     }

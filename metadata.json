@@ -1,6 +1,6 @@
 {
   "name": "VaultLock",
-  "description": "2-year savings lock and Chime/banking & Yahoo Mail app blocker with one-time-per-2-years PIN protection and anti-tamper safeguards.",
+  "description": "2-year capital accumulation vault, bank and AI Studio blocker with self-uninstall protection and dual Android APK and iOS IPA native codebases.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

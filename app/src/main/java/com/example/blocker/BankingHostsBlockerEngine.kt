@@ -46,21 +46,34 @@ object BankingHostsBlockerEngine {
     }
 
     /**
-     * Collects all canonical banking domains and generates both `<domain>` and `www.<domain>`
-     * host entries (matching the hosts-file website blocker structure).
+     * Collects all canonical banking and AI Studio/builder domains and generates both `<domain>`
+     * and `www.<domain>` host entries (matching the hosts-file website blocker structure).
      */
-    fun buildAllBankingHostEntries(extraRules: Collection<String> = emptyList()): List<String> {
+    fun buildAllBankingHostEntries(
+        extraRules: Collection<String> = emptyList(),
+        includeAiDomains: Boolean = true
+    ): List<String> {
         val rawRules = LinkedHashSet<String>()
         rawRules.addAll(WebBlockFilter.onlineBankingAndPrepaidDomains)
         rawRules.addAll(WebBlockFilter.explicitBlockedLoginPrefixes)
-        GlobalBankDirectory.seedSites.forEach { rawRules.add(it.rule) }
+        if (includeAiDomains) {
+            rawRules.addAll(WebBlockFilter.aiStudioDomains)
+            rawRules.addAll(WebBlockFilter.googleResearchEngineeringDomains)
+        }
+        GlobalBankDirectory.seedSites.forEach { seed ->
+            if (includeAiDomains || seed.category != GlobalBankDirectory.CAT_AI_BUILDER) {
+                rawRules.add(seed.rule)
+            }
+        }
         rawRules.addAll(extraRules)
 
         val entries = TreeSet<String>()
         for (rule in rawRules) {
             val host = WebBlockFilter.extractHostFromUrl(rule)
             if (host.isBlank() || !host.contains('.')) continue
-            if (WebBlockFilter.isSafeCommonHost(host)) continue
+            val isAiDomain = includeAiDomains && WebBlockFilter.isAiStudioOrGoogleResearchHost(host)
+            if (!isAiDomain && WebBlockFilter.isSafeCommonHost(host)) continue
+            if (!includeAiDomains && WebBlockFilter.isAiStudioOrGoogleResearchHost(host)) continue
             if (host.endsWith(".edu") || host.endsWith(".gov") || host.endsWith(".ac.uk")) continue
 
             entries.add(host)
@@ -82,9 +95,9 @@ object BankingHostsBlockerEngine {
         val uniqueApexCount = hostEntries.map { it.removePrefix("www.") }.toSet().size
         return buildString(capacity = hostEntries.size * 34 + 512) {
             appendLine("# =====================================================================")
-            appendLine("# VaultLock 24/7 All-Banking Hosts Blocklist")
+            appendLine("# VaultLock 24/7 Banking, AI Studio & AI Builder Hosts Blocklist")
             appendLine("# Schedule: $SCHEDULE_MODE_24_7")
-            appendLine("# Unique Banking Domains: $uniqueApexCount")
+            appendLine("# Unique Blocked Domains: $uniqueApexCount")
             appendLine("# Active 127.0.0.1 Entries: ${hostEntries.size}")
             appendLine("# Synced At: $formattedTime")
             appendLine("# =====================================================================")
@@ -98,9 +111,10 @@ object BankingHostsBlockerEngine {
 
     suspend fun syncHostsBlocklistFile(
         context: Context,
-        extraRules: Collection<String> = emptyList()
+        extraRules: Collection<String> = emptyList(),
+        includeAiDomains: Boolean = true
     ): BankingHostsSyncStatus = withContext(Dispatchers.IO) {
-        val entries = buildAllBankingHostEntries(extraRules)
+        val entries = buildAllBankingHostEntries(extraRules, includeAiDomains = includeAiDomains)
         val now = System.currentTimeMillis()
         val content = generateHostsFileContent(entries, now)
         val targetFile = File(context.filesDir, HOSTS_FILENAME)

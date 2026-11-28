@@ -27,7 +27,7 @@ import java.util.Locale
 
 /**
  * Projects a real Android WindowManager TYPE_APPLICATION_OVERLAY shield window over
- * blocked banking or Yahoo Mail apps (never over uninstallers, installers, or Settings).
+ * blocked banking/Yahoo Mail apps and VaultLock uninstall/tamper attempts.
  */
 class OverlayShieldWindow(context: Context) {
 
@@ -51,10 +51,6 @@ class OverlayShieldWindow(context: Context) {
         isTamperShield: Boolean,
         lockEndMillis: Long
     ) {
-        if (isTamperShield) {
-            dismiss()
-            return
-        }
         if (!Settings.canDrawOverlays(appContext) || windowManager == null) return
 
         mainHandler.post {
@@ -68,6 +64,7 @@ class OverlayShieldWindow(context: Context) {
                 bindContent(
                     blockedAppName = blockedAppName,
                     blockedPackage = blockedPackage,
+                    isTamperShield = isTamperShield,
                     lockEndMillis = lockEndMillis
                 )
             } catch (_: Exception) {
@@ -302,6 +299,7 @@ class OverlayShieldWindow(context: Context) {
     private fun bindContent(
         blockedAppName: String,
         blockedPackage: String,
+        isTamperShield: Boolean,
         lockEndMillis: Long
     ) {
         val now = System.currentTimeMillis()
@@ -314,11 +312,19 @@ class OverlayShieldWindow(context: Context) {
             "2-Year Lock Active"
         }
 
-        badgeText?.text = "VAULTLOCK 2-YEAR SHIELD ACTIVE"
+        badgeText?.text = if (isTamperShield) {
+            "VAULTLOCK SELF-UNINSTALL GUARD"
+        } else {
+            "VAULTLOCK 2-YEAR SHIELD ACTIVE"
+        }
         titleText?.text = blockedAppName
-        detailText?.text = "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
+        detailText?.text = if (isTamperShield) {
+            "VaultLock cannot be uninstalled, force-stopped, or deactivated during your active 2-year lock term (auto-locks per 2 years)."
+        } else {
+            "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
+        }
         countdownText?.text = if (remainingMs > 0L) {
-            "${daysLeft}d ${hoursLeft}h remaining • Sealed until $dateStr"
+            "${daysLeft}d ${hoursLeft}h remaining • Auto-locks per 2 years ($dateStr)"
         } else {
             "2-Year Lock Term Complete"
         }

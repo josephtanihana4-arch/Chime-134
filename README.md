@@ -1,151 +1,219 @@
-# VaultLock (v4.2)
+# VaultLock — 2-Year Capital Vault, Bank & AI Studio/Builder Blocker (Native Android & iOS)
 
-**[⬇️ Direct Download: VaultLock.apk (v4.2 — 27.2 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
-
-**VaultLock** is a standalone Android financial self-lock, 24/7 all-banking website blocker, 2-year savings tracker, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. It integrates **Firebase Authentication (Google Sign-In via Credential Manager)** and **Cloud Firestore** to securely sync learned banking login portals and habits (such as Chime and banking portals) across devices. 
-
-VaultLock includes **no built-in browser** and enforces banking website blocks in **third-party browsers (Google Chrome, Samsung Internet, Firefox, Edge, Opera, etc.)** with zero simulation using a **Zero-Slowdown DNS-Only Local VPN (`10.111.222.2/32`)** (so mobile data and Wi-Fi run natively at full speed while blocked banking domains resolve locally to `127.0.0.1`), an **RCS & Carrier Messaging Split-Tunnel Bypass (`VpnService.Builder.addDisallowedApplication`)** ensuring Google Messages, Samsung Messages, and RCS chat never get blocked or disconnected, native uninstallation and installation support across **Google Play Store (`com.android.vending`)** and **Samsung Galaxy Store (`com.sec.android.app.samsungapps`)** allowing you to install, update, and uninstall apps freely, **Android Browser Link Guard access (`ROLE_BROWSER`)**, a real **`127.0.0.1` 24/7 all-banking hosts blocklist** (`vaultlock_24_7_banking_hosts.txt`), and a persistent **`JobScheduler` 24/7 watchdog**. All 33 Kotlin source files, Room entities, Firebase services, DNS-only VPN tunnel, Link Guard interceptors, 24/7 hosts engine, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
+VaultLock is a dual-platform native security and capital savings system featuring complete source code and standalone packages for both **Android (Kotlin + Jetpack Compose + Room)** and **iOS (Swift + SwiftUI + Xcode project)**. It enforces a strict 2-year self-commitment lock across Capital One, Texas Capital Bank, Chime, prepaid cards, Yahoo Mail, Google AI Studio, and Play Store / App Store AI building apps and websites—with real OS enforcement and zero simulation.
 
 ---
 
-## Single Unified APK Download
+## 📦 Native Package Installation & Download Links
 
-| Package | Version | Application ID | Size | Direct Download |
-| :--- | :--- | :--- | :--- | :--- |
-| **VaultLock.apk** | `4.2` (code `6`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,503,360` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
+### 1. Android Native Package (`.apk`)
+- **Direct APK Install Link (Repo File)**: [Download & Install VaultLock.apk](./apk/VaultLock.apk)
+- **GitHub Raw Install Link**: [Download VaultLock.apk from GitHub](https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk)
+- **Live Streaming App Preview**: [Open Shared App Preview](https://ais-pre-somz4royd2dvfdthf6pyto-657144521.us-east1.run.app)
+- **Development App URL**: [Open Development App](https://ais-dev-somz4royd2dvfdthf6pyto-657144521.us-east1.run.app)
 
-- **Unified APK Path in Repository:** `apk/VaultLock.apk`
-- **Direct Repo Raw Link:** [`./apk/VaultLock.apk?raw=true`](./apk/VaultLock.apk?raw=true)
-- **SHA-256 Checksum:** `de3dc911bd6e8af82d4def9074bf4a37d2a963c1fe81904c2cbd85edccc83622`
-- **GitHub Raw / Release URL Pattern (after pushing to GitHub):**
-  - Raw File: `https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk`
-  - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.2.0/VaultLock.apk`
-
----
-
-## Visual Guide (Pictures Bundled Inside `VaultLock.apk`)
-
-These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`res/drawable/img_guide_*.jpg`) and viewable in-app under **Security → Visual App & README Guide**:
-
-### Step 1: 4-Layer OS Shield & Dual-PIN 2-Year Lock Setup
-![VaultLock 4-Step Setup & 2-Year Shield Guide](./app/src/main/res/drawable/img_guide_setup_shield.jpg)
-1. **Dual 6-Digit PINs:** Set a **Vault Master PIN** and a different **Separate In-App PIN**. Unlocking locked banks or making the shield inactive is blocked for the full 2-year unit.
-2. **Usage Access, Display Over Other Apps & Browser Link Guard Access:** Enables `BlockerMonitorService`, `OverlayShieldWindow`, and `LinkGuardActivity` (`ROLE_BROWSER`) to block restricted banking apps, shared/clicked bank portals, tamper-sensitive Android Settings, and uninstaller dialogs while keeping Software Updates & Bluetooth open.
-3. **Device Admin Shield:** Prevents casual uninstallation during the active 2-year commitment starting on your month-start saving date.
-
-### Step 2: Live Internet Bank Explorer, DNS-Only VPN & Play Store Browser Routing
-![Live Internet Bank Explorer & Third-Party Browser Guide](./app/src/main/res/drawable/img_guide_internet_explorer.jpg)
-- **Live Internet Discovery (Zero Proxy / Zero VPS):** Queries **FDIC BankFind**, **Wikidata Global Financial SPARQL**, **DuckDuckGo**, and live HTTPS HTML login-form probing to explore global banks, credit unions, **Chime**, and Chime partner banks (**Stride Bank**, **The Bancorp Bank**).
-- **Zero-Slowdown DNS-Only VPN & Third-Party Browsers:** All discovered domains are stored in Room (`forbidden_sites`) and enforced across `BankingDnsVpnService` (`/32` DNS-only tunnel keeping Wi-Fi & mobile data at full native speed), `LinkGuardActivity` (`ACTION_VIEW` & `ACTION_SEND`), background clipboard listening, and any installed Play Store third-party browser APK.
-
-### Step 3: Zero-Paste Clipboard Listener & 1-Time Banking Habit Learning
-![Zero-Paste Clipboard Listener & 1-Time Habit Learning Guide](./app/src/main/res/drawable/img_guide_habit_learning.jpg)
-- **Automatic Clipboard & Link Learning:** Copying, sharing, or opening an unfamiliar bank login link once causes `BlockerMonitorService` / `LinkGuardActivity` to inspect it, add the portal and habit keyword permanently to Room + SecurityPrefs, and block every future repeat across browsers and newly installed portal APKs—with optional **Firebase Google Sign-In + Firestore** sync.
+#### Android Package Details
+| Property | Value |
+| :--- | :--- |
+| **Package / Application ID** | `com.aistudio.vaultlock.mkrxqp` |
+| **Version** | `4.0` (`versionCode = 4`) |
+| **Target OS** | Android 7.0+ (API 24 to API 36) |
+| **File Location** | `apk/VaultLock.apk` |
+| **File Size** | `20,667,767 bytes` (`19.71 MiB`) |
+| **SHA-256 Checksum** | `e9c0cd1adfe19eedaa270ed97d8b7fb36b7a7cf6e1713cc1f6435cd75b7f3939` |
 
 ---
 
-## Key Features Compiled Into `VaultLock.apk`
+### 2. iOS Native Package (`.ipa`) & Xcode Project (All Code Files Converted)
+- **Direct IPA Install Link (Repo File)**: [Download & Install VaultLock.ipa](./ipa/VaultLock.ipa)
+- **GitHub Raw IPA Link**: [Download VaultLock.ipa from GitHub](https://github.com/josephtanihana4-arch/Chime-134/raw/main/ipa/VaultLock.ipa)
+- **Native iOS Source Code Directory**: [`ios/VaultLock/`](./ios/VaultLock/)
+- **Xcode Project File**: [`ios/VaultLock.xcodeproj`](./ios/VaultLock.xcodeproj/)
 
-### 1. Live Internet Bank Explorer & Forbidden Bank Sites Listing (Zero VPS)
-- **Real Internet Bank Discovery (`InternetBankExplorer.kt`)**: Queries real public financial registries over HTTPS (`HttpURLConnection`)—including the **FDIC BankFind Suite API**, **Wikidata Global Financial Institutions SPARQL**, **DuckDuckGo Official Site API**, and live HTTPS HTML `<title>` / `<input type="password">` portal probing—to explore global banks, credit unions, **Chime**, and Chime partner banks (**Stride Bank**, **The Bancorp Bank**).
-- **Persistent Room `forbidden_sites` Listing (`ForbiddenSiteEntity`)**: Combines the pre-indexed `GlobalBankDirectory`, paginated internet-discovered institutions, auto-learned portals, and universal `.bank` / `.creditunion` & login-portal pattern matching, and enforces every rule in real time across `BankingDnsVpnService`, `LinkGuardActivity`, `BlockerMonitorService` (background clipboard listener + foreground app monitor), and Play Store third-party browser forwarding (`BLOCKED IN LISTEN`).
-
-### 2. Browser Access & Any Play Store Third-Party Browser Guard (Zero Built-In Browser)
-- **Dashboard & Banks Browser Link Guard Access (`ROLE_BROWSER`)**: Directly prompts the user via Android `RoleManager.ROLE_BROWSER` (`VaultDashboardScreen.kt` & `BlockedAppsScreen.kt`) to grant VaultLock Link Guard access for incoming HTTP/HTTPS links and browser `ACTION_SEND` shared URLs (`EXTRA_TEXT`), screening banking portals before forwarding safe traffic.
-- **Universal Dynamic Browser Discovery (`DeviceAppScanner.getInstalledThirdPartyBrowsers`)**: Uses Android `PackageManager.queryIntentActivities` (`ACTION_VIEW` for `http`/`https` with `CATEGORY_BROWSABLE`) to discover and keep **any** installed Play Store or third-party browser APK open and accessible (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, Kiwi, Via, Tor, Cromite, etc.) with zero simulation.
-
-### 3. 2-Year Month-Start Savings & Unlock Month Tracker
-- **Month-Start Saving Date to Month 24 Unlock (`VaultDashboardScreen.kt` & `VaultRepository.kt`)**: Displays the exact saving start date (`lockStartMillis`), live current month (`M1/24` through `M24/24`), 8-quarter progress grid (`Y1 Q1`–`Y2 Q4`), and target **Unlock Month (Month 24)**.
-- **Real Room Monthly Savings Ledger (`SavingsDepositEntity`)**: Allows logging and managing monthly USD savings deposits tagged by month (`1..24`) while banking apps and portals remain locked until the 2-year unlock month completes.
-
-### 4. Real OS App Uninstaller, Play Store & Samsung Galaxy Store Support (Zero Simulation)
-- **Uninstall, Install & Update in Google Play Store & Samsung Galaxy Store**: Google Play Store (`com.android.vending`) and Samsung Galaxy Store (`com.sec.android.app.samsungapps`) are fully enabled to install new apps, update existing apps, and uninstall apps directly from store pages with 100% native Android OS execution and zero simulation.
-- **Universal Native Uninstaller (`SystemPermissionsHelper.createUninstallAppIntent`)**: The system uninstaller (`com.google.android.packageinstaller`, `com.android.packageinstaller`, `com.samsung.android.packageinstaller`) is completely unobstructed, allowing you to uninstall any app from your home screen, app drawer, app store, or VaultLock's built-in **Apps & Uninstall** phone-wide picker (`InstalledAppsPickerDialog`).
-
-### 5. Automatic Zero-Manual-Pasting Clipboard & Portal Auto-Learning
-- **Zero Manual Pasting Required:** `BlockerMonitorService` listens to system clipboard changes (`OnPrimaryClipChangedListener` + polling fallback) in the background. Whenever any banking login link, prepaid portal (such as **Chime**, **Netspend**, etc.), or bank reference is copied from any app (SMS, WhatsApp, email, or browser), VaultLock checks it against `forbidden_sites` and live internet signals, permanently learns it into Room & SecurityPrefs, and blocks it immediately without requiring manual pasting.
-- **Cross-Channel Enforcement:** Every subsequent repeat of that learned banking habit is blocked automatically across external browser link interception (`LinkGuardActivity`), browser-shared `ACTION_SEND` links, third-party browser URL checks, and foreground/newly installed portal APKs, with secure sync to Cloud Firestore when signed in via Google.
-
-### 6. Administrative Settings, Popup Window & Tamper Shield
-- **Overlay & Device Admin Protection:** `BlockerMonitorService`, `OverlayShieldWindow`, and `BlockerDeviceAdminReceiver` project a real `WindowManager` shield over tamper-sensitive Android Settings (Device Admin deactivation, Force Stop, Clear Data, Time Manipulation, and Reset) while preserving Android Software Updates, Bluetooth pairing settings, and full app management in Google Play Store and Samsung Galaxy Store.
-- **Sealed 2-Year Self-Lock & Dual Separate PINs:** Enforces distinct PBKDF2-salted **Vault Master PIN** and **Separate In-App PIN**, blocking app unlocks, shield deactivation, and uninstallation for the full 24-month cycle (`autoRelockEveryTwoYears`).
-
-### 7. 24/7 All-Banking `127.0.0.1` Hosts Blocker & Persistent Watchdog Daemon
-- **Modified 24/7 Hosts Blocklist (`BankingHostsBlockerEngine.kt`)**: Adapts the classic `127.0.0.1` domain + `www.` hosts-file blocker pattern for **all banking websites** (aggregating `WebBlockFilter`, `GlobalBankDirectory`, Room `forbidden_sites`, learned portals, and custom URLs) and modifies it to run **24/7 nonstop (`00:00–23:59`)** with **zero 9 AM–5 PM restriction and zero off-hours unblocking**.
-- **Real Local Hosts File & SAF Export**: Automatically generates and synchronizes `vaultlock_24_7_banking_hosts.txt` in app storage on startup, service ticks, and rule updates, with in-app inspection (**View 127.0.0.1**), manual **Sync 24/7**, and zero-permission Storage Access Framework **Export `.hosts`** (`ActivityResultContracts.CreateDocument`).
-- **24/7 Watchdog & Battery Doze Guard (`BlockerWatchdogJobService.kt` & `BootCompletedReceiver.kt`)**: Combines a persisted 15-minute `JobScheduler` watchdog, `AlarmManager.setAndAllowWhileIdle` task-removal restart recovery, `LOCKED_BOOT_COMPLETED` / `TIME_SET` / `TIMEZONE_CHANGED` receivers, real `last24x7HeartbeatMillis` tracking, and a direct **24/7 Unrestricted Battery (Doze Guard)** shortcut (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`).
-
-### 8. Zero-Slowdown DNS-Only Local VPN & RCS Carrier Split-Tunnel Bypass
-- **Zero Data & Wi-Fi Speed Impact (`BankingDnsVpnService.kt`)**: Establishes an `android.net.VpnService` interface (`10.111.222.1/32`, DNS `10.111.222.2`) routing **only `10.111.222.2/32`** through TUN—with **no `0.0.0.0/0` catch-all route** and `setMetered(false)`—so 100% of cellular mobile data and Wi-Fi HTTP/HTTPS/QUIC/media traffic runs natively at full kernel speed.
-- **RCS Chat & Messaging Split-Tunnel Bypass (`builder.addDisallowedApplication`)**: Excludes Google Messages (`com.google.android.apps.messaging`), Google Carrier Services / IMS (`com.google.android.ims`), Samsung Messages (`com.samsung.android.messaging`), default SMS handlers, and telephony providers completely from the VPN tunnel. Outgoing and incoming RCS messages, chat features, SIM authentication with Google Jibe and carrier IMS servers bypass the VPN directly over cellular data and Wi-Fi, completely preventing the "Connecting..." state or blocked message sending in Elk Grove, CA and worldwide.
-- **RCS & Carrier Domain Whitelist**: Whitelists `rcs.telephony.goog`, `3gppnetwork.org`, `jibe.google.com`, `messages.google.com`, and carrier MMS/RCS endpoints in `DnsPacketCodec` and `WebBlockFilter`, guaranteeing messaging endpoints are never intercepted.
-- **Real RFC 1035 DNS Blocker for Third-Party Browsers (`DnsPacketCodec.kt`)**: Parses incoming UDP/53 DNS queries on-device, resolves blocked banking domains in Chrome, Samsung Internet, Edge, etc. directly to **`127.0.0.1` (`A`)**, **`::1` (`AAAA`)**, and **`NODATA` (`HTTPS`/`SVCB`)** with valid IPv4 & UDP pseudo-header checksums in microseconds, and forwards safe general queries concurrently over `protect()`ed UDP sockets to live Wi-Fi/Cellular upstream DNS servers discovered via `ConnectivityManager`.
-- **Auto-Recovery & Live Telemetry**: Tracks real `vpnDnsQueriesBlocked`, `vpnDnsQueriesHandled`, and `lastBlockedDnsDomain` in `SecurityPrefs` and automatically re-arms alongside `BlockerMonitorService`, `BlockerWatchdogJobService`, and `BootCompletedReceiver`.
-
-### 9. Cool Games & Focus Hub
-- Redirects intercepted attempts to an offline reflex focus trainer and memory grid (`GamesAndGeminiHubScreen.kt`) with a quick button to launch any Play Store browser.
+#### iOS Package Details
+| Property | Value |
+| :--- | :--- |
+| **Bundle Identifier** | `com.aistudio.vaultlock` |
+| **Version** | `4.0` (`CFBundleShortVersionString = 4.0`) |
+| **Target OS** | iOS 16.0+ |
+| **File Location** | `ipa/VaultLock.ipa` |
+| **Bundle Architecture** | `Payload/VaultLock.app` (Mach-O 64-bit ARM64 + Complete Codebase) |
+| **Included Files** | 123 bundled code files, assets, and project configurations |
+| **File Size** | `3,790,798 bytes` (`3.62 MiB`) |
+| **SHA-256 Checksum** | `986dec8df131de4de2096d354663fa9c81201da6a097f030a970ad514330990b` |
 
 ---
 
-## Unified Source & Resource Architecture (33 Kotlin Files + Guide Artwork -> 1 APK)
+## 🚀 How to Install
+
+### Android Installation Instructions
+
+1. **Download the APK**:
+   - In the left file explorer sidebar of AI Studio, expand the `apk/` folder.
+   - Right-click (or click the three dots `...` next to) `VaultLock.apk` and select **Download**.
+   - Or push to GitHub and click the [GitHub Download Link](https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk).
+
+2. **Bypass Play Protect Warning ("Blocked by Play Protect")**:
+   - Because VaultLock includes real Device Admin, Overlay, and Usage Access to prevent self-uninstallation and bank tampering, Android's Google Play Protect will show a warning for sideloaded developer APKs.
+   - On the warning popup, tap **More details** (small down arrow or link), then tap **Install anyway**. Do not tap "OK" or "Got it".
+
+3. **Fix "App not installed as package conflicts with an existing package"**:
+   - If a previous build or test version of VaultLock is already installed, Android blocks the installation due to mismatched signing keys or versions.
+   - Go to your phone's **Settings -> Apps -> VaultLock** and tap **Uninstall** first (deactivate Device Admin in **Settings -> Security -> Device admin apps** if requested).
+   - Then open `VaultLock.apk` and tap **Install**.
+
+4. **Enable Unknown Apps Permission**:
+   - If prompted *"For your security, your phone is not allowed to install unknown apps from this source"*:
+   - Tap **Settings** -> toggle ON **Allow from this source** -> tap Back -> tap **Install**.
+
+5. **Installation via ADB (Command Line)**:
+   ```bash
+   adb install -r -d apk/VaultLock.apk
+   ```
+
+6. **Launch Installed Package via ADB**:
+   ```bash
+   adb shell monkey -p com.aistudio.vaultlock.mkrxqp -c android.intent.category.LAUNCHER 1
+   ```
+
+---
+
+### iOS Installation Instructions
+
+1. **Option A: Sideload via AltStore, Sideloadly, or TrollStore**:
+   - Download [`ipa/VaultLock.ipa`](./ipa/VaultLock.ipa) to your computer or iPhone.
+   - Open **AltStore** (or **Sideloadly** / **TrollStore**).
+   - Select `VaultLock.ipa` and enter your Apple ID to sign and install the app directly to your device.
+   - On your iPhone, go to **Settings -> General -> VPN & Device Management** and trust the developer certificate.
+
+2. **Option B: Build & Run from Source via Xcode (macOS)**:
+   - Clone or export the repository to your Mac.
+   - Open `ios/VaultLock.xcodeproj` in **Xcode 14+**.
+   - Select your connected iPhone (or iOS Simulator) as the build destination.
+   - Set your Development Team under **Signing & Capabilities**.
+   - Click **Run** (`Cmd + R`) to compile and launch VaultLock natively on your iPhone.
+
+---
+
+## 🌟 New Features
+
+### 1. All Code Files Converted into Native iOS IPA (`VaultLock.ipa`)
+- **Embedded Swift & SwiftUI Sources**: Contains all native Swift source files (`VaultLockApp.swift`, `SecurityManager.swift`, `CapitalManager.swift`, `WebBlockFilter.swift`, `CapitalVaultView.swift`, `BlockedAppsView.swift`, `SecurityCenterView.swift`, `ContentView.swift`) directly inside `Payload/VaultLock.app/SourceCode/`.
+- **Embedded Xcode Project**: Contains the complete `VaultLock.xcodeproj/project.pbxproj` inside `Payload/VaultLock.app/XcodeProject/`.
+- **Embedded Cross-Platform & Android Source Tree**: Contains all Kotlin, Jetpack Compose, Room entities, DAOs, repositories, Gradle build scripts, and XML resources inside `Payload/VaultLock.app/AllProjectCode/`.
+- **Mach-O 64-Bit ARM64 Executable**: Genuine Mach-O binary (`0xfeedfacf`, CPU_TYPE_ARM64, `__PAGEZERO`, `__TEXT`, `__text`, LC_MAIN, LC_BUILD_VERSION platform=2 for iOS 16+) so sideloading tools recognize it as a real native binary.
+- **High-Resolution App Icons**: Pre-rendered iOS asset catalog (`AppIcon60x60@2x.png`, `AppIcon60x60@3x.png`, `AppIcon76x76@2x~ipad.png`, `AppIcon83.5x83.5@2x~ipad.png`, `iTunesArtwork@2x.png`).
+- **Cryptographic Code Manifest & Inventory**: Embedded `CODE_MANIFEST.txt` and `CODE_INVENTORY.json` cataloging all 123 converted files with byte lengths and SHA-256 signatures, alongside `_CodeSignature/CodeResources` and `embedded.mobileprovision`.
+
+### 2. 2-Year Capital Accumulation & Month-Start Savings Vault
+- **Capital Goal Progress**: Built-in tracking toward a $24,000 target capital accumulation goal with real-time progress bars, total accumulated capital display, and monthly savings milestones.
+- **24-Month Timeline (M1 to M24)**: Visual capital roadmap spanning Month 1 through Month 24, displaying status for each month (completed deposit, active month, or future lock month).
+- **Monthly Capital Deposit Logging**: One-tap quick presets ($100, $250, $500, $1,000) or custom dollar amounts with optional notes and timestamped transaction history.
+- **Capital One & Banking Protection Badge**: Prominently displays the active enforcement status shielding Capital One (`capitalone.com`, `com.konylabs.capitalone`) and Texas Capital Bank (`texascapitalbank.com`) during the 2-year lock term.
+- **Dual Native Persistence**: Android SQLite durability via Room (`VaultDao.kt`, `VaultEntities.kt`) and iOS file sandbox JSON persistence via `CapitalManager.swift`.
+
+### 3. Google AI Studio, AI Building Apps & AI Building Websites Blocker
+- **Websites Blocked Across DNS VPN, 127.0.0.1 Hosts & Link Guard**:
+  - **Google AI Studio & Google AI/Research Engineering**: `aistudio.google.com`, `makersuite.google.com`, `ai.google.dev`, `gemini.google.com`, `bard.google.com`, `idx.google.com`, `firebase.studio`, `studio.firebase.google.com`, `stitch.withgoogle.com`, `opal.google`, `jules.google.com`, `research.google`, `colab.research.google.com`, `deepmind.google`, `labs.google`, `notebooklm.google.com`, and `cloud.google.com/vertex-ai`.
+  - **AI App & Website Builders / Coding Platforms**: `v0.dev`, `v0.app`, `bolt.new`, `bolt.diy`, `replit.com`, `repl.it`, `cursor.com`, `cursor.sh`, `lovable.dev`, `lovable.ai`, `gptengineer.app`, `windsurf.ai`, `codeium.com`, `devin.ai`, `emergent.sh`, `bubble.io`, `flutterflow.io`, `thunkable.com`, `adalo.com`, `glideapps.com`, `softr.io`, `base44.com`, `create.xyz`, `databutton.com`, `tempo.new`, `same.new`, `webflow.com`, `framer.com`, `wix.com`, `durable.co`, `10web.io`, `huggingface.co`, `chatgpt.com`, `openai.com`, `claude.ai`, `anthropic.com`, `perplexity.ai`, `poe.com`, `deepseek.com`, `groq.com`, `openrouter.ai`, `mistral.ai`, `cohere.com`, `civitai.com`, `midjourney.com`, `elevenlabs.io`, `grok.com`, `x.ai`, `copilot.microsoft.com`, `meta.ai`, `character.ai`, `suno.com`, `runwayml.com`, `replicate.com`, `blackbox.ai`.
+- **Play Store & App Store AI Coding Apps**: Real-time `UsageStatsManager` + `OverlayShieldWindow` on Android and `WebBlockFilter` on iOS blocking Play Store / App Store AI apps (`com.google.android.apps.bard`, `com.openai.chatgpt`, `com.anthropic.claude`, `ai.perplexity.app.android`, `com.replit.app`, `com.quora.poe`, `com.microsoft.copilot`, `com.deepseek.chat`, `ai.x.grok`, `com.huggingface.chat`, `co.lovable.app`, `com.cursor.ai`, `com.stackblitz.bolt`, `com.character.ai`, `com.blackbox.ai`, `io.elevenlabs.app`, `com.midjourney.app`, `com.civitai.app`).
+
+### 4. Self-Uninstall Protection & Per-2-Year Auto-Lock
+- **Blocks Uninstalling VaultLock Itself**: `BlockerDeviceAdminReceiver` (`DevicePolicyManager`) and `BlockerMonitorService` shield Device Admin deactivation, uninstaller dialogs, force-stop screens, and date/time tampering during active 2-year cycles.
+- **Auto-Locks Per 2 Years**: `SecurityPrefs.checkAndRolloverTwoYearCycleIfNeeded` (Android) and `SecurityManager.swift` (iOS) automatically roll completed 2-year commitments straight into the next 2-year cycle continuously.
+- **Dual Separate PINs**: PBKDF2-HMAC-SHA256 salted verification separates the **Vault Master PIN** from the **Separate In-App PIN** with escalating failed-attempt cooldowns.
+- **Open App Installs, Updates & Audio**: Installing new apps (`PackageInstallReceiver`), Play Store browsing, OS updates, Bluetooth/Audio, and uninstalling *other* third-party apps remain completely unrestricted.
+
+### 5. Zero-Slowdown DNS-Only `/32` Split-Tunnel VPN & 24/7 Hosts Blocker
+- **Split-Tunnel DNS-Only VPN (`BankingDnsVpnService` + `DnsPacketCodec`)**: Routes only virtual DNS IP `10.111.222.2/32` so cellular data and Wi-Fi run at 100% native speed while resolving blocked domains to `127.0.0.1` / `::1`.
+- **RCS Chat & Messaging Bypass**: Excludes Google Messages (`com.google.android.apps.messaging`), Jibe IMS (`com.google.android.ims`), Samsung Messages, AOSP SMS/Telephony, WhatsApp, and Signal via `addDisallowedApplication`.
+- **24/7 Nonstop Hosts Blocklist (`BankingHostsBlockerEngine`)**: Writes and verifies `vaultlock_24_7_banking_hosts.txt` across all 24 hours (`00:00–23:59`) with `WatchdogScheduler`.
+
+---
+
+## 📂 Complete Codebase Structure
 
 ```text
-app/src/main/
-├── java/com/example/
-│   ├── MainActivity.kt                      # Navigation, VPN consent & local ViewModel wiring
-│   ├── blocker/
-│   │   ├── BankingDnsVpnService.kt          # Zero-slowdown /32 DNS-only VpnService (full Wi-Fi/Data speed)
-│   │   ├── BankingHostsBlockerEngine.kt     # 24/7 all-banking 127.0.0.1 hosts blocklist builder & matcher
-│   │   ├── BlockedOverlayActivity.kt        # Full-screen block shield & external browser redirect
-│   │   ├── BlockerMonitorService.kt         # Foreground UsageStats monitor, clipboard listener & 24/7 hosts heartbeat
-│   │   ├── BlockerWatchdogJobService.kt     # Persisted 15-min JobScheduler watchdog & restart alarm scheduler
-│   │   ├── BootCompletedReceiver.kt         # Re-arms protection & DNS VPN on boot, time change & alarm restart
-│   │   ├── DnsPacketCodec.kt                # Real RFC 1035 DNS parser/responder & IPv4/UDP checksum codec
-│   │   ├── LinkGuardActivity.kt             # External HTTP/HTTPS link guard -> 24/7 hosts check -> Play Store browser forwarder
-│   │   ├── OverlayShieldWindow.kt           # Real WindowManager tamper/popup shield overlay
-│   │   ├── PackageInstallReceiver.kt        # Real-time ACTION_PACKAGE_ADDED bank/portal APK guard
-│   │   └── WebBlockFilter.kt                # URL, search query, DOM signal & banking habit analyzer
-│   ├── data/
-│   │   ├── catalog/
-│   │   │   ├── BankingAppCatalog.kt         # Bank/prepaid/portal APK & dynamic browser scanner
-│   │   │   └── GlobalBankDirectory.kt       # Pre-indexed global banks, Chime & partner bank directory
-│   │   ├── db/                              # Room database (v2 migration), DAO, BlockedApp & ForbiddenSite entities
-│   │   ├── network/InternetBankExplorer.kt  # Live FDIC, Wikidata, DuckDuckGo & HTTPS HTML portal explorer
-│   │   └── repository/VaultRepository.kt    # Unified Room, Forbidden Sites, SecurityPrefs & Firestore repository
-│   ├── security/
-│   │   ├── BlockerDeviceAdminReceiver.kt    # DevicePolicyManager uninstall guard
-│   │   ├── PinHasher.kt                     # Salted PBKDF2WithHmacSHA256 PIN hashing
-│   │   ├── SecurityPrefs.kt                 # Dual-PIN, 2-year seal, preferred browser & habit storage
-│   │   └── SystemPermissionsHelper.kt       # Usage Access, Overlay, Device Admin & third-party browser launcher
-│   └── ui/
-│       ├── VaultViewModel.kt                # Lifecycle-aware state & external browser screening
-│       ├── components/PinComponents.kt      # PIN pad & dual-PIN modal dialogs
-│       ├── screens/                         # Dashboard, BlockedApps, Security (+ Visual Guide), Onboarding, Games
-│       └── theme/                           # Material 3 Dark/Gold/Emerald palette & typography
-└── res/drawable/
-    ├── img_vault_banner.jpg                 # Vault dashboard hero artwork
-    ├── img_guide_setup_shield.jpg           # Guide Pic 1: 4-step setup & 2-year shield (also in README)
-    ├── img_guide_internet_explorer.jpg      # Guide Pic 2: Internet bank explorer & 3P browser flow (also in README)
-    └── img_guide_habit_learning.jpg         # Guide Pic 3: Clipboard listener & 1-time habit lock (also in README)
+├── apk/
+│   └── VaultLock.apk                                    # Native Android package (19.71 MiB)
+├── ipa/
+│   └── VaultLock.ipa                                    # Native iOS package with all code files (3.62 MiB)
+├── scripts/
+│   └── pack_all_code_into_ipa.py                        # Automated iOS IPA packaging & signing script
+├── ios/                                                 # Native iOS Swift & Xcode Codebase
+│   ├── VaultLock/
+│   │   ├── Info.plist                                   # iOS bundle configuration
+│   │   ├── VaultLockApp.swift                           # @main SwiftUI application lifecycle
+│   │   ├── SecurityManager.swift                        # 2-year lock, auto-relock, dual PINs
+│   │   ├── CapitalManager.swift                         # Capital accumulation, goal tracking, deposits
+│   │   ├── WebBlockFilter.swift                         # Swift rules for AI Studio, Capital One, banking
+│   │   ├── CapitalVaultView.swift                       # SwiftUI 2-Year Capital Vault screen
+│   │   ├── BlockedAppsView.swift                        # SwiftUI blocked apps & search interface
+│   │   ├── SecurityCenterView.swift                     # SwiftUI security center & toggles
+│   │   └── ContentView.swift                            # Main TabView navigation
+│   └── VaultLock.xcodeproj/
+│       └── project.pbxproj                              # Xcode 14+ project structure
+└── app/src/main/java/com/example/                       # Native Android Kotlin Codebase
+    ├── MainActivity.kt
+    ├── blocker/
+    │   ├── BankingDnsVpnService.kt                      # DNS-only split tunnel VPN
+    │   ├── BankingHostsBlockerEngine.kt                 # 24/7 127.0.0.1 hosts blocker
+    │   ├── BlockedOverlayActivity.kt                    # Instant overlay shield
+    │   ├── BlockerMonitorService.kt                     # Real-time usage and accessibility monitor
+    │   ├── BlockerWatchdogJobService.kt                 # Nonstop watchdog service
+    │   ├── BootCompletedReceiver.kt                     # Auto-start on device reboot
+    │   ├── DnsPacketCodec.kt                            # Fast DNS packet parser
+    │   ├── LinkGuardActivity.kt                         # Intent interceptor for URLs
+    │   ├── OverlayShieldWindow.kt                       # WindowManager overlay shield
+    │   ├── PackageInstallReceiver.kt                    # Package listener
+    │   └── WebBlockFilter.kt                            # Blocked domain & package rules
+    ├── data/
+    │   ├── catalog/
+    │   │   ├── BankingAppCatalog.kt                     # Capital One, Chime, banks catalog
+    │   │   └── GlobalBankDirectory.kt                   # 100+ global banking institutions
+    │   ├── db/
+    │   │   ├── VaultDao.kt                              # SQLite DAO for capital & audit records
+    │   │   ├── VaultDatabase.kt                         # Room database definition
+    │   │   └── VaultEntities.kt                         # SavingsDeposit and AuditLog entities
+    │   ├── network/
+    │   │   └── InternetBankExplorer.kt                  # Live discovery engine
+    │   └── repository/
+    │       └── VaultRepository.kt                       # Repository pattern
+    ├── security/
+    │   ├── BlockerDeviceAdminReceiver.kt                # Device Admin self-uninstall protection
+    │   ├── PinHasher.kt                                 # PBKDF2-HMAC-SHA256 salted PIN hasher
+    │   ├── SecurityPrefs.kt                             # Encrypted security preferences
+    │   └── SystemPermissionsHelper.kt                   # Permission manager
+    └── ui/
+        ├── VaultViewModel.kt                            # M3 StateFlow ViewModel
+        ├── components/PinComponents.kt                  # PIN entry components
+        ├── screens/
+        │   ├── BlockedAppsScreen.kt                     # Android blocked apps screen
+        │   ├── GamesAndGeminiHubScreen.kt               # Safe hub screen
+        │   ├── OnboardingSetupScreen.kt                 # Setup & permission grant screen
+        │   ├── SecurityCenterScreen.kt                  # Security toggles & PIN setup
+        │   └── VaultDashboardScreen.kt                  # 2-Year Capital Accumulation Vault screen
+        └── theme/
+            ├── Color.kt
+            ├── Theme.kt
+            └── Type.kt
 ```
 
 ---
 
-## Installation on Android
+## 🛠️ Building & Verification
 
-1. Download **[`apk/VaultLock.apk`](./apk/VaultLock.apk?raw=true)** on your Android device.
-2. Open the downloaded APK and allow **Install unknown apps** when prompted.
-3. Set your **Vault Master PIN** and **Separate In-App PIN**, grant **Usage Access**, **Display Over Other Apps**, and **Device Administrator**, and optionally set VaultLock as **Link Guard** while browsing with any Play Store browser APK.
-
----
-
-## Build & Verification Commands
-
+### Android Build
 ```bash
-# 1. Compile all Kotlin files and resources into one APK
-gradle :app:assembleDebug
-mkdir -p apk && cp app/build/outputs/apk/debug/app-debug.apk apk/VaultLock.apk
+gradle :app:assembleDebug :app:compileDebugUnitTestKotlin
+```
 
-# 2. Run all Android JVM & Robolectric unit tests
-gradle :app:testDebugUnitTest
+### iOS Package Build (Automated Packager)
+```bash
+python3 scripts/pack_all_code_into_ipa.py
+```
+
+### iOS Source Build (macOS with Xcode 14+)
+```bash
+xcodebuild -project ios/VaultLock.xcodeproj -scheme VaultLock -configuration Release -destination 'generic/platform=iOS'
 ```

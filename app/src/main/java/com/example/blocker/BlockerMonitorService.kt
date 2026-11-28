@@ -22,6 +22,7 @@ import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.DeviceAppScanner
 import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.repository.VaultRepository
+import com.example.security.PermissionSetupTarget
 import com.example.security.SystemPermissionsHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +131,22 @@ class BlockerMonitorService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_SHOW_TAMPER_SHIELD) {
+            isRunning = true
+            startAsForeground(buildNotification(isReady = SystemPermissionsHelper.hasUsageStatsPermission(this)))
+            val shieldTitle = intent.getStringExtra(EXTRA_SHIELD_TITLE) ?: "VaultLock Uninstall Blocked"
+            val shieldPkg = intent.getStringExtra(EXTRA_SHIELD_PACKAGE) ?: "com.android.settings"
+            launchBlockShield(
+                blockedPackage = shieldPkg,
+                blockedAppName = shieldTitle,
+                isTamperShield = true,
+                isInstallGuard = false,
+                isWebShield = false
+            )
+            startMonitoringLoop()
+            return START_STICKY
+        }
+
         isRunning = true
         WatchdogScheduler.ensure24x7WatchdogScheduled(this)
         startAsForeground(buildNotification(isReady = SystemPermissionsHelper.hasUsageStatsPermission(this)))
@@ -179,7 +196,8 @@ class BlockerMonitorService : Service() {
                     val cfg = repository.securityPrefs.getConfig()
                     val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
                         context = this@BlockerMonitorService,
-                        extraRules = cachedForbiddenSiteRules + cfg.customBlockedUrls + cfg.learnedBankPortals
+                        extraRules = cachedForbiddenSiteRules + cfg.customBlockedUrls + cfg.learnedBankPortals,
+                        includeAiDomains = cfg.isAiStudioWebBlockerEnabled
                     )
                     repository.securityPrefs.recordHostsSyncStats(
                         domainCount = syncStatus.uniqueDomainCount,
@@ -194,7 +212,8 @@ class BlockerMonitorService : Service() {
             val initialCfg = repository.securityPrefs.getConfig()
             val initialHostsSync = BankingHostsBlockerEngine.syncHostsBlocklistFile(
                 context = this@BlockerMonitorService,
-                extraRules = cachedForbiddenSiteRules + initialCfg.customBlockedUrls + initialCfg.learnedBankPortals
+                extraRules = cachedForbiddenSiteRules + initialCfg.customBlockedUrls + initialCfg.learnedBankPortals,
+                includeAiDomains = initialCfg.isAiStudioWebBlockerEnabled
             )
             repository.securityPrefs.recordHostsSyncStats(
                 domainCount = initialHostsSync.uniqueDomainCount,
@@ -215,6 +234,8 @@ class BlockerMonitorService : Service() {
                         detail = "VaultLock automatically re-engaged its 2-year self-lock and issued a fresh 1-Time PIN cycle."
                     )
                 }
+
+                revokeCompletedPermissionSetupGraceIfNeeded()
 
                 var config = repository.securityPrefs.getConfig()
                 if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
@@ -243,7 +264,8 @@ class BlockerMonitorService : Service() {
                     ) {
                         val repaired = BankingHostsBlockerEngine.syncHostsBlocklistFile(
                             context = this@BlockerMonitorService,
-                            extraRules = cachedForbiddenSiteRules + config.customBlockedUrls + config.learnedBankPortals
+                            extraRules = cachedForbiddenSiteRules + config.customBlockedUrls + config.learnedBankPortals,
+                            includeAiDomains = config.isAiStudioWebBlockerEnabled
                         )
                         repository.securityPrefs.recordHostsSyncStats(
                             domainCount = repaired.uniqueDomainCount,
@@ -263,6 +285,7 @@ class BlockerMonitorService : Service() {
 
                 if (hasUsage) {
                     checkForegroundUsageEvents(
+                        isTamperGuardEnabled = config.isTamperGuardEnabled,
                         learnedHabitTerms = config.learnedHabitTerms
                     )
                 }
@@ -286,10 +309,48 @@ class BlockerMonitorService : Service() {
     private suspend fun inspectClipboardAndBlockIfBankPortal(clipText: String) {
         val config = repository.securityPrefs.getConfig()
         val isShieldArmed = config.isProtectionActive || config.hasActiveTwoYearLock
-        if (!isShieldArmed || !config.isOnlineBankingWebBlockerEnabled) return
+        if (!isShieldArmed || (!config.isOnlineBankingWebBlockerEnabled && !config.isAiStudioWebBlockerEnabled)) return
 
         val extractedUrl = WebBlockFilter.extractFirstUrlFromText(clipText)
-        val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals + cachedForbiddenSiteRules
+        val aiTargetInput = extractedUrl ?: clipText
+        val aiHost = WebBlockFilter.extractHostFromUrl(aiTargetInput)
+        val isAiMatched = config.isAiStudioWebBlockerEnabled && (
+            (extractedUrl != null && WebBlockFilter.isAiStudioOrAiBuilderUrl(extractedUrl)) ||
+                WebBlockFilter.isForbiddenAiBuilderQueryText(clipText) ||
+                (aiHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(aiHost))
+            )
+        if (isAiMatched) {
+            val ruleOrHost = aiHost.ifBlank { "aistudio.google.com" }
+            repository.incrementForbiddenSiteBlockedCount(aiTargetInput)
+            repository.logSecurityEvent(
+                eventType = VaultRepository.EVENT_GOOGLE_RESEARCH_BLOCKED,
+                title = "Blocked Copied AI Studio / AI Builder Link: $ruleOrHost",
+                detail = "VaultLock clipboard guard detected and blocked Google AI Studio or an AI building app/website ($aiTargetInput).",
+                packageName = ruleOrHost
+            )
+            launchBlockShield(
+                blockedPackage = ruleOrHost,
+                blockedAppName = "Blocked AI Studio & AI Builder ($ruleOrHost)",
+                isTamperShield = false,
+                isInstallGuard = false,
+                isWebShield = true
+            )
+            return
+        }
+
+        if (!config.isOnlineBankingWebBlockerEnabled) return
+
+        val allBlockedRules = (config.customBlockedUrls + config.learnedBankPortals + cachedForbiddenSiteRules)
+            .let { rules ->
+                if (config.isAiStudioWebBlockerEnabled) {
+                    rules
+                } else {
+                    rules.filterNot { rule ->
+                        val rHost = WebBlockFilter.extractHostFromUrl(rule)
+                        rHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(rHost)
+                    }.toSet()
+                }
+            }
         val isKnownOrHeuristicBlocked = (extractedUrl != null && WebBlockFilter.isBlockedUrl(
             url = extractedUrl,
             blockAiStudio = config.isAiStudioWebBlockerEnabled,
@@ -348,7 +409,63 @@ class BlockerMonitorService : Service() {
         }
     }
 
+    private fun revokeCompletedPermissionSetupGraceIfNeeded() {
+        val prefs = repository.securityPrefs
+        val target = prefs.getSettingsGraceTarget() ?: return
+        val completed = when (target) {
+            PermissionSetupTarget.USAGE_ACCESS -> SystemPermissionsHelper.hasUsageStatsPermission(this)
+            PermissionSetupTarget.OVERLAY -> SystemPermissionsHelper.hasOverlayPermission(this)
+            PermissionSetupTarget.DEVICE_ADMIN -> SystemPermissionsHelper.isDeviceAdminActive(this)
+        }
+        if (completed) {
+            prefs.revokeSettingsGraceWindow()
+        }
+    }
+
+    private fun isAllowedPermissionSetupGrace(
+        targetPkg: String,
+        activeClass: String?
+    ): Boolean {
+        if (!BankingAppCatalog.isProtectedSettingsPackage(targetPkg)) return false
+        val prefs = repository.securityPrefs
+        val target = prefs.getSettingsGraceTarget() ?: return false
+        val cls = activeClass?.lowercase().orEmpty()
+
+        // Never allow uninstall, reset, force-stop, app-details, or date-time screens
+        if (cls.contains("uninstall") ||
+            cls.contains("masterclear") ||
+            cls.contains("factoryreset") ||
+            cls.contains("resetdashboard") ||
+            cls.contains("forcestop") ||
+            cls.contains("datetimesettings") ||
+            cls.contains("developmentsettings")
+        ) {
+            return false
+        }
+
+        return when (target) {
+            PermissionSetupTarget.USAGE_ACCESS ->
+                !SystemPermissionsHelper.hasUsageStatsPermission(this) &&
+                    !cls.contains("deviceadmin") &&
+                    !cls.contains("installedapp") &&
+                    !cls.contains("appdetails")
+
+            PermissionSetupTarget.OVERLAY ->
+                !SystemPermissionsHelper.hasOverlayPermission(this) &&
+                    !cls.contains("deviceadmin") &&
+                    !cls.contains("installedapp") &&
+                    !cls.contains("appdetails")
+
+            PermissionSetupTarget.DEVICE_ADMIN ->
+                !SystemPermissionsHelper.isDeviceAdminActive(this) &&
+                    (cls.contains("deviceadmin") || cls.contains("adddeviceadmin") || cls.isBlank()) &&
+                    !cls.contains("removeadmin") &&
+                    !cls.contains("deactivate")
+        }
+    }
+
     private suspend fun checkForegroundUsageEvents(
+        isTamperGuardEnabled: Boolean,
         learnedHabitTerms: Set<String>
     ) {
         val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
@@ -450,16 +567,62 @@ class BlockerMonitorService : Service() {
         val isBluetoothOrMediaSettingsDetected = BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
             (isProtectedSettingsPkg && prefs.isInBluetoothGraceWindow())
 
-        // Always allow Android Settings, App Info, Device Admin, Package Installers/Uninstallers,
-        // Launchers, App Stores, System Updates, Bluetooth, and third-party browsers with zero popup shields.
-        if (isProtectedSettingsPkg ||
-            isSystemUpdatePkg ||
+        // Always allow Software Updates, Bluetooth, Play Store, Galaxy Store, Launchers, Browsers, and app installs
+        if (isSystemUpdatePkg ||
             isSettingsUpdateDetected ||
             isBluetoothOrMediaSettingsDetected ||
             BankingAppCatalog.isAppStorePackage(targetPkg) ||
-            BankingAppCatalog.isPackageInstallerPackage(targetPkg) ||
             BankingAppCatalog.isLauncherPackage(targetPkg) ||
-            BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages) ||
+            BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages)
+        ) {
+            overlayShieldWindow.dismiss()
+            return
+        }
+
+        val isUninstallerOrAdminTamper = BankingAppCatalog.isUninstallerOrApkDisableActivity(targetPkg, activeClass) ||
+            (isProtectedSettingsPkg && BankingAppCatalog.isTamperSensitiveSettingsClass(activeClass))
+        val isAllowedOtherAppUninstall = BankingAppCatalog.isPackageInstallerPackage(targetPkg) &&
+            !isProtectedSettingsPkg &&
+            prefs.isInOtherAppUninstallGraceWindow()
+
+        if (isTamperGuardEnabled &&
+            isUninstallerOrAdminTamper &&
+            !isAllowedOtherAppUninstall &&
+            !isAllowedPermissionSetupGrace(targetPkg, activeClass)
+        ) {
+            val nowElapsed = System.currentTimeMillis()
+            if (lastBlockedLaunchPkg == targetPkg &&
+                (nowElapsed - lastLaunchMillis) < RELAUNCH_DEBOUNCE_MS &&
+                overlayShieldWindow.isShowing()
+            ) {
+                return
+            }
+            val shouldLogEvent = lastBlockedLaunchPkg != targetPkg ||
+                (nowElapsed - lastLoggedLaunchMillis) >= LOG_DEBOUNCE_MS
+            lastBlockedLaunchPkg = targetPkg
+            lastLaunchMillis = nowElapsed
+            if (shouldLogEvent) {
+                lastLoggedLaunchMillis = nowElapsed
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
+                    title = "Blocked VaultLock Uninstall / Tamper Screen",
+                    detail = "Shielded $targetPkg (${activeClass.orEmpty()}) to prevent uninstalling or deactivating VaultLock during the 2-year lock.",
+                    packageName = targetPkg
+                )
+            }
+            launchBlockShield(
+                blockedPackage = targetPkg,
+                blockedAppName = "VaultLock Uninstall Protection",
+                isTamperShield = true,
+                isInstallGuard = false,
+                isWebShield = false
+            )
+            return
+        }
+
+        // Allow general Android Settings screens & Package Installer app installations
+        if (isProtectedSettingsPkg ||
+            BankingAppCatalog.isPackageInstallerPackage(targetPkg) ||
             BankingAppCatalog.installerAndStorePackages.contains(targetPkg)
         ) {
             overlayShieldWindow.dismiss()
@@ -645,10 +808,10 @@ class BlockerMonitorService : Service() {
             "VaultLock 24/7: Usage Access Needed"
         }
         val text = if (isReady) {
-            val hostsInfo = if (hostsEntryCount > 0) " • $hostsEntryCount banking hosts (127.0.0.1)" else ""
-            "24/7 nonstop guard locking all banking sites, Chime, banks & Yahoo Mail$hostsInfo."
+            val hostsInfo = if (hostsEntryCount > 0) " • $hostsEntryCount blocked hosts (127.0.0.1)" else ""
+            "24/7 nonstop guard locking banking sites, Chime, Yahoo Mail, Google AI Studio & AI builders$hostsInfo."
         } else {
-            "Tap to grant Usage Access so VaultLock can enforce 24/7 banking app & hosts blocking."
+            "Tap to grant Usage Access so VaultLock can enforce 24/7 app, AI builder & hosts blocking."
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -725,6 +888,9 @@ class BlockerMonitorService : Service() {
         private const val UPDATE_LOG_DEBOUNCE_MS = 30_000L
         private const val UPDATE_GRACE_WINDOW_MS = 180_000L
         private const val ACTION_STOP = "com.example.blocker.ACTION_STOP"
+        private const val ACTION_SHOW_TAMPER_SHIELD = "com.example.blocker.ACTION_SHOW_TAMPER_SHIELD"
+        private const val EXTRA_SHIELD_TITLE = "extra_shield_title"
+        private const val EXTRA_SHIELD_PACKAGE = "extra_shield_package"
 
         @Volatile
         var isRunning: Boolean = false
@@ -732,6 +898,19 @@ class BlockerMonitorService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, BlockerMonitorService::class.java)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun showImmediateTamperShield(
+            context: Context,
+            title: String,
+            blockedPackage: String = "com.android.settings"
+        ) {
+            val intent = Intent(context, BlockerMonitorService::class.java).apply {
+                action = ACTION_SHOW_TAMPER_SHIELD
+                putExtra(EXTRA_SHIELD_TITLE, title)
+                putExtra(EXTRA_SHIELD_PACKAGE, blockedPackage)
+            }
             ContextCompat.startForegroundService(context, intent)
         }
 

@@ -34,6 +34,7 @@ object BankingAppCatalog {
     const val CAT_P2P = "P2P & Wallets"
     const val CAT_MAIL = "Email & Recovery"
     const val CAT_TRADING = "Investing & Crypto"
+    const val CAT_AI_BUILDER = "AI Studio & Builders"
     const val CAT_CUSTOM = "Custom App"
 
     val knownBankingApps: List<CatalogBankApp> = listOf(
@@ -106,7 +107,27 @@ object BankingAppCatalog {
         CatalogBankApp("com.robinhood.android", "Robinhood", CAT_TRADING, true),
         CatalogBankApp("com.coinbase.android", "Coinbase", CAT_TRADING, true),
         CatalogBankApp("com.schwab.mobile", "Charles Schwab", CAT_TRADING, true),
-        CatalogBankApp("com.fidelity.android", "Fidelity", CAT_TRADING, true)
+        CatalogBankApp("com.fidelity.android", "Fidelity", CAT_TRADING, true),
+
+        // Google AI Studio & Play Store AI Building / Coding / Assistant Apps
+        CatalogBankApp("com.google.android.apps.bard", "Google Gemini", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.openai.chatgpt", "ChatGPT", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.anthropic.claude", "Claude by Anthropic", CAT_AI_BUILDER, true),
+        CatalogBankApp("ai.perplexity.app.android", "Perplexity AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.replit.app", "Replit App Builder", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.quora.poe", "Poe AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.microsoft.copilot", "Microsoft Copilot", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.deepseek.chat", "DeepSeek AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("ai.x.grok", "Grok AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.huggingface.chat", "HuggingChat", CAT_AI_BUILDER, true),
+        CatalogBankApp("co.lovable.app", "Lovable AI Builder", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.cursor.ai", "Cursor AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.stackblitz.bolt", "Bolt.new AI Builder", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.character.ai", "Character.AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.blackbox.ai", "Blackbox AI Code", CAT_AI_BUILDER, true),
+        CatalogBankApp("io.elevenlabs.app", "ElevenLabs AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.midjourney.app", "Midjourney AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.civitai.app", "Civitai", CAT_AI_BUILDER, true)
     )
 
     /**
@@ -471,6 +492,21 @@ object BankingAppCatalog {
         "treasury", "wealth", "financial", "fintech"
     )
 
+    private val aiBuilderKeywords = listOf(
+        "aistudio", "ai.studio", "ai studio", "makersuite", "firebase.studio", "firebase studio",
+        "aibuild", "ai build", "ai builder", "ai app builder", "app builder", "appbuilder",
+        "website builder", "websitebuilder", "ai website", "web builder", "webbuilder",
+        "aicode", "ai code", "ai code generator", "code generator", "vibecode", "vibe code",
+        "vibe coding", "nocode", "no-code", "gptengineer",
+        "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab",
+        "google.android.apps.bard", "gemini", "openai", "chatgpt", "anthropic", "claude",
+        "perplexity", "huggingface", "hugging face", "replit", "cursor", "bolt.new", "bolt ai",
+        "stackblitz", "v0.dev", "v0 ai", "lovable", "windsurf", "flutterflow", "thunkable",
+        "bubble.io", "devin.ai", "emergent", "deepseek", "openrouter", "mistral", "cohere",
+        "midjourney", "elevenlabs", "copilot", "grok", "quora.poe", "poe ai", "character.ai",
+        "civitai", "blackbox.ai", "suno ai", "runwayml"
+    )
+
     private val unambiguousBankOrMailKeywords = listOf(
         "chime", "onedebit", "yahoo.mobile", "yahoo mail", "yahoomail",
         "bank", "banking", "onlinebank", "ebanking", "netbanking", "mobilebank",
@@ -486,10 +522,8 @@ object BankingAppCatalog {
         "robinhood", "coinbase", "schwab", "fidelity.android", "fidelity investments",
         "vanguard.android", "vanguard group", "etrade",
         "transferwise", "wise money", "revolut", "onepay", "onefinance", "varo", "current.app",
-        "com.dave", "klarna", "affirm", "afterpay",
-        "aistudio", "ai.studio", "makersuite", "aibuild", "ai build", "aicode", "aigenerator",
-        "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab"
-    ) + prepaidKeywords + p2pKeywords + portalBankApkKeywords
+        "com.dave", "klarna", "affirm", "afterpay"
+    ) + prepaidKeywords + p2pKeywords + portalBankApkKeywords + aiBuilderKeywords
 
     private val bankWordBoundaryRegex = Regex("""\b(fcu|citi|pnc|bank|checking|savings|brokerage|prepaid)\b""")
 
@@ -575,10 +609,32 @@ object BankingAppCatalog {
         return bluetoothOrMusicKeywords.any { combined.contains(it) }
     }
 
+    fun isLikelyAiBuilderApp(
+        packageName: String,
+        displayName: String,
+        activeClassName: String? = null,
+        detectedBrowserPackages: Set<String> = emptySet()
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        getCatalogMatch(packageName)?.let { return it.category == CAT_AI_BUILDER }
+        if (isBrowserApp(packageName, detectedBrowserPackages) ||
+            isBluetoothOrMusicApp(packageName, displayName) ||
+            protectedSystemPackages.contains(packageName) ||
+            installerAndStorePackages.contains(packageName) ||
+            systemUpdatePackages.contains(packageName) ||
+            excludedNonBankPrefixes.any { packageName.startsWith(it, ignoreCase = true) }
+        ) {
+            return false
+        }
+        val combined = "${packageName.lowercase()} ${displayName.lowercase()} ${activeClassName?.lowercase().orEmpty()}"
+        return aiBuilderKeywords.any { keyword -> combined.contains(keyword) }
+    }
+
     fun inferCategory(packageName: String, displayName: String): String {
         getCatalogMatch(packageName)?.let { return it.category }
         val combined = "${packageName.lowercase()} ${displayName.lowercase()}"
         return when {
+            aiBuilderKeywords.any { combined.contains(it) } -> CAT_AI_BUILDER
             combined.contains("yahoo") -> CAT_MAIL
             prepaidKeywords.any { combined.contains(it) } -> CAT_PREPAID
             p2pKeywords.any { combined.contains(it) } -> CAT_P2P
@@ -599,6 +655,9 @@ object BankingAppCatalog {
     ): Boolean {
         if (packageName.isBlank()) return false
         if (getCatalogMatch(packageName) != null) return true
+        if (isLikelyAiBuilderApp(packageName, displayName, activeClassName, detectedBrowserPackages)) {
+            return true
+        }
         if (isNonBankCategory) return false
         if (isBrowserApp(packageName, detectedBrowserPackages) ||
             isBluetoothOrMusicApp(packageName, displayName) ||
@@ -684,7 +743,7 @@ object DeviceAppScanner {
             .mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
                 if (pkg == ownPackage) return@mapNotNull null
-                val label = info.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: pkg
+                val label = info.loadLabel(pm).toString().takeIf { it.isNotBlank() } ?: pkg
                 val nonBankCat = isNonBankSystemCategory(info.activityInfo?.applicationInfo)
                 InstalledDeviceApp(
                     packageName = pkg,
@@ -759,8 +818,8 @@ object DeviceAppScanner {
                         info.loadLabel(pm).toString()
                     }
                 } catch (_: Exception) {
-                    info.loadLabel(pm)?.toString()
-                }?.takeIf { it.isNotBlank() }
+                    info.loadLabel(pm).toString()
+                }.takeIf { it.isNotBlank() }
                     ?: BankingAppCatalog.friendlySystemAppName(pkg)
                     ?: pkg
                 InstalledBrowserApp(

@@ -177,7 +177,10 @@ class BankingDnsVpnService : VpnService() {
 
     private fun rebuildHostsSnapshot(cfg: VaultSecurityConfig, forbiddenRules: Set<String>) {
         val combined = forbiddenRules + cfg.customBlockedUrls + cfg.learnedBankPortals
-        cachedHostsEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(combined).toSet()
+        cachedHostsEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
+            extraRules = combined,
+            includeAiDomains = cfg.isAiStudioWebBlockerEnabled
+        ).toSet()
     }
 
     private fun registerNetworkDnsObserver() {
@@ -482,7 +485,7 @@ class BankingDnsVpnService : VpnService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val body = "DNS-only /32 tunnel active (0% Wi-Fi & mobile data slowdown) • $blockedCount banking DNS queries -> 127.0.0.1"
+        val body = "DNS-only /32 tunnel active (0% Wi-Fi & data slowdown) • $blockedCount bank & AI Studio/builder DNS -> 127.0.0.1"
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("VaultLock 24/7 Banking DNS Shield")
