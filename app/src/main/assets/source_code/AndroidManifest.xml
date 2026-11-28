@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+        <package android:name="com.onedebit.chime" />
+        <package android:name="com.yahoo.mobile.client.android.mail" />
+        <package android:name="com.yahoo.mobile.client.android.mail.lite" />
+        <package android:name="com.squareup.cash" />
+        <package android:name="com.venmo" />
+        <package android:name="com.paypal.android.p2pmobile" />
+        <package android:name="com.chase.sig.android" />
+        <package android:name="com.infonow.bofa" />
+        <package android:name="com.wf.wellsfargomobile" />
+        <package android:name="com.konylabs.capitalone" />
+        <package android:name="com.citi.citimobile" />
+        <package android:name="com.sofi.mobile" />
+        <package android:name="com.ally.MobileBanking" />
+        <package android:name="com.discover.mobile" />
+        <package android:name="com.dave" />
+        <package android:name="com.moneylion" />
+        <package android:name="com.hellobrigit.app" />
+        <package android:name="com.robinhood.android" />
+        <package android:name="com.coinbase.android" />
+        <package android:name="com.usbank.mobilebanking" />
+        <package android:name="com.pnc.ecommerce.mobile" />
+        <package android:name="com.tdbank" />
+        <package android:name="com.truist.mobile" />
+        <package android:name="com.regions.mobbanking" />
+        <package android:name="com.fifththird.mobile" />
+        <package android:name="com.huntington.m" />
+        <package android:name="com.key.android" />
+        <package android:name="com.mtb.mbanking" />
+        <package android:name="com.citizensbank.androidapp" />
+        <package android:name="com.bmo.mobile" />
+        <package android:name="com.usaa.mobile.android.usaa" />
+        <package android:name="com.navyfederal.android" />
+        <package android:name="com.syf.mysynchrony" />
+        <package android:name="com.gs.marcus" />
+        <package android:name="com.barclays.us.mobile" />
+        <package android:name="com.schwab.mobile" />
+        <package android:name="com.fidelity.android" />
+        <package android:name="com.netspend.android" />
+        <package android:name="com.greendot.android.mobile" />
+        <package android:name="com.greendot.go2bank" />
+        <package android:name="com.gobank" />
+        <package android:name="com.americanexpress.bluebird" />
+        <package android:name="com.americanexpress.serve" />
+        <package android:name="com.greendot.walmart" />
+        <package android:name="com.netspend.brinks" />
+        <package android:name="com.netspend.aceflare" />
+        <package android:name="com.payfare.android" />
+        <package android:name="com.unirush.rushcard" />
+        <package android:name="com.hrblock.spruce" />
+        <package android:name="com.varo.bank" />
+        <package android:name="com.current.app" />
+        <package android:name="com.step.app" />
+        <package android:name="com.onepay" />
+        <package android:name="com.onefinance.one" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.google.android.packageinstaller" />
+        <package android:name="com.android.packageinstaller" />
+        <package android:name="com.samsung.android.packageinstaller" />
+        <package android:name="com.sec.android.app.samsungapps" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="org.mozilla.firefox" />
+        <package android:name="com.microsoft.emmx" />
+        <package android:name="com.brave.browser" />
+        <package android:name="com.opera.browser" />
+        <package android:name="com.duckduckgo.mobile.android" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MyApplication">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".blocker.BlockedOverlayActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
+            android:name=".blocker.LinkGuardActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter android:priority="999">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="app.chime.com" />
+                <data android:host="chime.com" />
+                <data android:host="www.chime.com" />
+                <data android:host="member.chime.com" />
+                <data android:host="login.chime.com" />
+                <data android:host="auth.chime.com" />
+                <data android:host="chimebank.com" />
+                <data android:host="netspend.com" />
+                <data android:host="www.netspend.com" />
+                <data android:host="greendot.com" />
+                <data android:host="secure.greendot.com" />
+                <data android:host="go2bank.com" />
+                <data android:host="bluebird.com" />
+                <data android:host="chase.com" />
+                <data android:host="secure.chase.com" />
+                <data android:host="bankofamerica.com" />
+                <data android:host="wellsfargo.com" />
+                <data android:host="capitalone.com" />
+                <data android:host="citi.com" />
+                <data android:host="mail.yahoo.com" />
+                <data android:host="login.yahoo.com" />
+                <data android:host="aistudio.google.com" />
+                <data android:host="makersuite.google.com" />
+                <data android:host="ai.studio" />
+                <data android:host="research.google" />
+                <data android:host="research.google.com" />
+                <data android:host="deepmind.google" />
+                <data android:host="deepmind.com" />
+                <data android:host="labs.google" />
+                <data android:host="labs.google.com" />
+                <data android:host="colab.research.google.com" />
+                <data android:host="colab.google" />
+                <data android:host="notebooklm.google" />
+                <data android:host="ai.google.dev" />
+                <data android:host="experiments.withgoogle.com" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".blocker.BlockerMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs 24/7 to monitor foreground apps, clipboard banking links, and all-banking hosts blocklist rules with anti-tamper protection." />
+        </service>
+
+        <service
+            android:name=".blocker.BlockerWatchdogJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".blocker.BankingDnsVpnService"
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Zero-slowdown local DNS-only VPN routing only 10.111.222.2/32 to filter banking websites to 127.0.0.1 while keeping mobile data and Wi-Fi traffic on native interfaces." />
+        </service>
+
+        <receiver
+            android:name=".security.BlockerDeviceAdminReceiver"
+            android:description="@string/device_admin_description"
+            android:exported="true"
+            android:label="@string/device_admin_label"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin_policies" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.DEVICE_ADMIN_DISABLE_REQUESTED" />
+                <action android:name="android.app.action.DEVICE_ADMIN_DISABLED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".blocker.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="com.example.blocker.ACTION_WATCHDOG_RESTART" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".blocker.PackageInstallReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>

@@ -1,0 +1,6 @@
+{
+  "name": "VaultLock",
+  "description": "2-year capital accumulation vault, bank and AI Studio blocker with self-uninstall protection and dual Android APK and iOS IPA native codebases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,242 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4A00100129B7F10000000001 /* VaultLockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100029B7F10000000001 /* VaultLockApp.swift */; };
+		4A00100329B7F10000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100229B7F10000000002 /* ContentView.swift */; };
+		4A00100529B7F10000000003 /* CapitalVaultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100429B7F10000000003 /* CapitalVaultView.swift */; };
+		4A00100729B7F10000000004 /* SecurityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100629B7F10000000004 /* SecurityManager.swift */; };
+		4A00100929B7F10000000005 /* CapitalManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100829B7F10000000005 /* CapitalManager.swift */; };
+		4A00100B29B7F10000000006 /* WebBlockFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100A29B7F10000000006 /* WebBlockFilter.swift */; };
+		4A00100D29B7F10000000007 /* BlockedAppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100C29B7F10000000007 /* BlockedAppsView.swift */; };
+		4A00100F29B7F10000000008 /* SecurityCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100E29B7F10000000008 /* SecurityCenterView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		4A00100029B7F10000000001 /* VaultLockApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultLockApp.swift; sourceTree = "<group>"; };
+		4A00100229B7F10000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		4A00100429B7F10000000003 /* CapitalVaultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapitalVaultView.swift; sourceTree = "<group>"; };
+		4A00100629B7F10000000004 /* SecurityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityManager.swift; sourceTree = "<group>"; };
+		4A00100829B7F10000000005 /* CapitalManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapitalManager.swift; sourceTree = "<group>"; };
+		4A00100A29B7F10000000006 /* WebBlockFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebBlockFilter.swift; sourceTree = "<group>"; };
+		4A00100C29B7F10000000007 /* BlockedAppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockedAppsView.swift; sourceTree = "<group>"; };
+		4A00100E29B7F10000000008 /* SecurityCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityCenterView.swift; sourceTree = "<group>"; };
+		4A00101029B7F10000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4A00101129B7F1000000000A /* VaultLock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VaultLock.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		4A00000129B7F10000000000 = {
+			isa = PBXGroup;
+			children = (
+				4A00000229B7F10000000000 /* VaultLock */,
+				4A00101229B7F1000000000B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4A00000229B7F10000000000 /* VaultLock */ = {
+			isa = PBXGroup;
+			children = (
+				4A00100029B7F10000000001 /* VaultLockApp.swift */,
+				4A00100229B7F10000000002 /* ContentView.swift */,
+				4A00100429B7F10000000003 /* CapitalVaultView.swift */,
+				4A00100629B7F10000000004 /* SecurityManager.swift */,
+				4A00100829B7F10000000005 /* CapitalManager.swift */,
+				4A00100A29B7F10000000006 /* WebBlockFilter.swift */,
+				4A00100C29B7F10000000007 /* BlockedAppsView.swift */,
+				4A00100E29B7F10000000008 /* SecurityCenterView.swift */,
+				4A00101029B7F10000000009 /* Info.plist */,
+			);
+			path = VaultLock;
+			sourceTree = "<group>";
+		};
+		4A00101229B7F1000000000B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4A00101129B7F1000000000A /* VaultLock.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4A00000329B7F10000000000 /* VaultLock */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4A00000629B7F10000000000 /* Build configuration list for PBXNativeTarget "VaultLock" */;
+			buildPhases = (
+				4A00000429B7F10000000000 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VaultLock;
+			productName = VaultLock;
+			productReference = 4A00101129B7F1000000000A /* VaultLock.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4A00000029B7F10000000000 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+			};
+			buildConfigurationList = 4A00000529B7F10000000000 /* Build configuration list for PBXProject "VaultLock" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4A00000129B7F10000000000;
+			productRefGroup = 4A00101229B7F1000000000B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4A00000329B7F10000000000 /* VaultLock */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4A00000429B7F10000000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4A00100129B7F10000000001 /* VaultLockApp.swift in Sources */,
+				4A00100329B7F10000000002 /* ContentView.swift in Sources */,
+				4A00100529B7F10000000003 /* CapitalVaultView.swift in Sources */,
+				4A00100729B7F10000000004 /* SecurityManager.swift in Sources */,
+				4A00100929B7F10000000005 /* CapitalManager.swift in Sources */,
+				4A00100B29B7F10000000006 /* WebBlockFilter.swift in Sources */,
+				4A00100D29B7F10000000007 /* BlockedAppsView.swift in Sources */,
+				4A00100F29B7F10000000008 /* SecurityCenterView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4A00000729B7F10000000000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		4A00000829B7F10000000000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		4A00000929B7F10000000000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VaultLock/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 4.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aistudio.vaultlock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4A00000A29B7F10000000000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VaultLock/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 4.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aistudio.vaultlock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4A00000529B7F10000000000 /* Build configuration list for PBXProject "VaultLock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A00000729B7F10000000000 /* Debug */,
+				4A00000829B7F10000000000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4A00000629B7F10000000000 /* Build configuration list for PBXNativeTarget "VaultLock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A00000929B7F10000000000 /* Debug */,
+				4A00000A29B7F10000000000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 4A00000029B7F10000000000 /* Project object */;
+}
