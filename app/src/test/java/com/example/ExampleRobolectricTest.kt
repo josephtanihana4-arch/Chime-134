@@ -1130,4 +1130,92 @@ class ExampleRobolectricTest {
         assertFalse(prefs.setVpnDnsBlockerEnabled(false))
         assertTrue(prefs.getConfig().isVpnDnsBlockerEnabled)
     }
+
+    @Test
+    fun `rcs messaging split tunnel bypass and safe domain whitelisting prevent messaging failures on vpn`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Verify getDisallowedMessagingPackages contains Google Messages, Samsung Messages, Jibe IMS, AOSP telephony
+        val disallowed = BankingDnsVpnService.getDisallowedMessagingPackages(context)
+        assertTrue(disallowed.contains("com.google.android.apps.messaging"))
+        assertTrue(disallowed.contains("com.google.android.ims"))
+        assertTrue(disallowed.contains("com.samsung.android.messaging"))
+        assertTrue(disallowed.contains("com.android.mms"))
+        assertTrue(disallowed.contains("com.android.phone"))
+        assertTrue(disallowed.contains("com.verizon.messaging.vzmsgs"))
+        assertTrue(disallowed.contains("com.whatsapp"))
+        assertTrue(disallowed.contains("org.thoughtcrime.securesms"))
+
+        val allDisallowed = BankingDnsVpnService.getDisallowedPackages(context)
+        assertTrue(allDisallowed.contains(context.packageName))
+        assertTrue(allDisallowed.contains("com.google.android.apps.messaging"))
+
+        // 2. Verify DnsPacketCodec recognizes RCS and carrier domains as safe
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.telephony.goog"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.google.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("jibe.google.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("epdg.epc.mnc120.mcc310.pub.3gppnetwork.org"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("msg.t-mobile.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.vzw.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.att.net"))
+        assertFalse(DnsPacketCodec.isRcsOrCarrierMessagingDomain("app.chime.com"))
+        assertFalse(DnsPacketCodec.isRcsOrCarrierMessagingDomain("chase.com"))
+
+        // 3. Verify WebBlockFilter classifies RCS, Google Messages, and 3GPP carrier endpoints as safe common hosts
+        assertTrue(WebBlockFilter.isSafeCommonHost("rcs.telephony.goog"))
+        assertTrue(WebBlockFilter.isSafeCommonHost("messages.google.com"))
+        assertTrue(WebBlockFilter.isSafeCommonHost("jibe.google.com"))
+        assertTrue(WebBlockFilter.isSafeCommonHost("pub.3gppnetwork.org"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("app.chime.com"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("wellsfargo.com"))
+
+        // 4. Verify shouldBlockDnsDomain returns false for RCS domains and true for banking domains
+        val hosts = setOf("app.chime.com", "chase.com")
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "rcs.telephony.goog",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "epdg.epc.mnc120.mcc310.pub.3gppnetwork.org",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "messages.google.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "app.chime.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+
+        // 5. Verify messaging packages are never misclassified as banking apps
+        assertFalse(
+            BankingAppCatalog.isLikelyBankOrMailApp(
+                packageName = "com.google.android.apps.messaging",
+                displayName = "Messages"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isLikelyBankOrMailApp(
+                packageName = "com.samsung.android.messaging",
+                displayName = "Messages"
+            )
+        )
+    }
 }

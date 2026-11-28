@@ -6,13 +6,16 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.provider.Telephony
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
@@ -240,9 +243,15 @@ class BankingDnsVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
         }
-        try {
-            builder.addDisallowedApplication(packageName)
-        } catch (_: Exception) {
+        // Disallow VaultLock itself (prevents DNS loop) AND all RCS, SMS, MMS, and Carrier IMS packages
+        // so they bypass the VPN tunnel completely and connect directly over carrier mobile data & Wi-Fi.
+        val disallowedPackages = getDisallowedPackages(this)
+        for (pkg in disallowedPackages) {
+            try {
+                builder.addDisallowedApplication(pkg)
+            } catch (_: Exception) {
+                // Throws PackageManager.NameNotFoundException if package is not installed on this specific device
+            }
         }
 
         val tunFd = try {
@@ -549,6 +558,110 @@ class BankingDnsVpnService : VpnService() {
         private const val ACTION_STOP = "com.example.blocker.ACTION_STOP_DNS_VPN"
 
         val DEFAULT_UPSTREAM_DNS = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9")
+
+        val RCS_AND_MESSAGING_PACKAGES: Set<String> = setOf(
+            // Google Messages, Google Carrier Services, Google Jibe RCS & Telephony
+            "com.google.android.apps.messaging",
+            "com.google.android.ims",
+            "com.google.android.dialer",
+            "com.google.android.contacts",
+            "com.google.android.apps.tycho",
+            "com.google.android.talk",
+
+            // Samsung Messages, Phone & Telephony Continuity
+            "com.samsung.android.messaging",
+            "com.samsung.android.app.telephonyui",
+            "com.samsung.android.incallui",
+            "com.samsung.android.dialer",
+            "com.sec.android.app.voicenote",
+
+            // AOSP & System Telephony / Messaging
+            "com.android.mms",
+            "com.android.mms.service",
+            "com.android.phone",
+            "com.android.providers.telephony",
+            "com.android.server.telecom",
+            "com.android.carrierconfig",
+            "com.android.cellbroadcastreceiver",
+
+            // Carrier-specific messaging & IMS services
+            "com.verizon.messaging.vzmsgs",
+            "com.att.iqi",
+            "com.att.firstnet",
+            "com.tmobile.mms.mbm",
+            "com.tmobile.pr.mytmobile",
+            "com.sprint.ms.smf",
+            "com.motorola.messaging",
+            "com.oneplus.mms",
+            "com.asus.message",
+            "com.sonyericsson.conversations",
+            "com.miui.mms",
+            "com.huawei.message",
+
+            // Major messaging and chat apps
+            "com.whatsapp",
+            "com.whatsapp.w4b",
+            "org.thoughtcrime.securesms",
+            "org.telegram.messenger",
+            "org.telegram.plus",
+            "com.facebook.orca",
+            "com.facebook.mlite",
+            "com.discord",
+            "com.viber.voip",
+            "com.skype.raider",
+            "com.wire",
+            "im.vector.app"
+        )
+
+        fun getDisallowedMessagingPackages(context: Context): Set<String> {
+            val result = mutableSetOf<String>()
+            result.addAll(RCS_AND_MESSAGING_PACKAGES)
+
+            val pm = context.packageManager
+
+            // Dynamic 1: Default SMS package configured in Android OS
+            try {
+                val defaultSms = Telephony.Sms.getDefaultSmsPackage(context)
+                if (!defaultSms.isNullOrBlank()) {
+                    result.add(defaultSms)
+                }
+            } catch (_: Exception) {
+            }
+
+            // Dynamic 2: Query apps that handle SMS / MMS sendto intents
+            val smsIntents = listOf(
+                Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")),
+                Intent(Intent.ACTION_SENDTO, Uri.parse("sms:")),
+                Intent(Intent.ACTION_SENDTO, Uri.parse("mms:")),
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
+            )
+            for (intent in smsIntents) {
+                try {
+                    val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.queryIntentActivities(
+                            intent,
+                            PackageManager.ResolveInfoFlags.of(0)
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.queryIntentActivities(intent, 0)
+                    }
+                    for (info in resolveInfos) {
+                        val pkg = info.activityInfo?.packageName
+                        if (!pkg.isNullOrBlank() && pkg != context.packageName) {
+                            result.add(pkg)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
+            return result
+        }
+
+        fun getDisallowedPackages(context: Context): Set<String> {
+            return (setOf(context.packageName) + getDisallowedMessagingPackages(context))
+        }
 
         @Volatile
         var isRunning: Boolean = false

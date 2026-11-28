@@ -246,7 +246,32 @@ object WebBlockFilter {
         "bbc.com",
         "npr.org",
         "search.yahoo.com",
-        "www.yahoo.com"
+        "www.yahoo.com",
+        // RCS, Carrier IMS, SMS/MMS, and Messaging Infrastructure domains
+        "telephony.goog",
+        "rcs.telephony.goog",
+        "rcs.google.com",
+        "jibe.google.com",
+        "jibecloud.com",
+        "jibe.mobi",
+        "messages.google.com",
+        "3gppnetwork.org",
+        "pub.3gppnetwork.org",
+        "epc.3gppnetwork.org",
+        "msg.t-mobile.com",
+        "mms.t-mobile.com",
+        "rcs.t-mobile.com",
+        "rcs.vzw.com",
+        "mms.vzw.com",
+        "rcs.att.net",
+        "mms.att.net",
+        "whatsapp.com",
+        "whatsapp.net",
+        "signal.org",
+        "telegram.org",
+        "discord.com",
+        "discordapp.com",
+        "viber.com"
     )
 
     val onlineBankingAndPrepaidDomains: Set<String> =

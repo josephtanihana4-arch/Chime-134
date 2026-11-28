@@ -515,6 +515,34 @@ fun VaultDashboardScreen(
                         )
                     }
 
+                    // RCS Chat & Carrier Messaging Split-Tunnel Status
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EmeraldShield.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rcs_messaging_bypass_dashboard_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = EmeraldShield,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "RCS Chat & Messaging Bypass: Active (Google Messages & Carrier RCS direct on Wi-Fi / data)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldShield
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

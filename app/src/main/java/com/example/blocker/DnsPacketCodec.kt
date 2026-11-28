@@ -39,6 +39,38 @@ object DnsPacketCodec {
     private const val DNS_PORT = 53
     private const val DEFAULT_BLOCKED_TTL_SECONDS = 60
 
+    val rcsAndTelephonySafeDomains: Set<String> = setOf(
+        "telephony.goog",
+        "rcs.telephony.goog",
+        "rcs.google.com",
+        "jibe.google.com",
+        "jibecloud.com",
+        "jibe.mobi",
+        "messages.google.com",
+        "3gppnetwork.org",
+        "pub.3gppnetwork.org",
+        "epc.3gppnetwork.org",
+        "msg.t-mobile.com",
+        "mms.t-mobile.com",
+        "rcs.t-mobile.com",
+        "rcs.vzw.com",
+        "mms.vzw.com",
+        "rcs.att.net",
+        "mms.att.net",
+        "whatsapp.com",
+        "whatsapp.net",
+        "signal.org",
+        "telegram.org"
+    )
+
+    fun isRcsOrCarrierMessagingDomain(domain: String): Boolean {
+        val clean = domain.trim().lowercase().trimEnd('.')
+        if (clean.isBlank()) return false
+        return rcsAndTelephonySafeDomains.any { safe ->
+            clean == safe || clean.endsWith(".$safe")
+        }
+    }
+
     fun parseIpv4UdpDnsPacket(rawPacket: ByteArray, length: Int): ParsedUdpDnsPacket? {
         if (length < 28 || length > rawPacket.size) return null
         val version = (rawPacket[0].toInt() ushr 4) and 0x0F
@@ -320,6 +352,7 @@ object DnsPacketCodec {
         if (!BankingHostsBlockerEngine.is24x7BlockingActiveForHour()) return false
         val cleanDomain = domain.trim().lowercase().trimEnd('.')
         if (cleanDomain.isBlank() || !cleanDomain.contains('.')) return false
+        if (isRcsOrCarrierMessagingDomain(cleanDomain)) return false
         if (WebBlockFilter.isSafeCommonHost(cleanDomain)) return false
         if (cleanDomain.endsWith(".edu") || cleanDomain.endsWith(".gov") || cleanDomain.endsWith(".ac.uk")) {
             return false

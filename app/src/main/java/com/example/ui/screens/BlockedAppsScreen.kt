@@ -402,6 +402,11 @@ fun BlockedAppsScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                            Text(
+                                                text = "RCS Chat & Messaging: 100% Native Bypass (Google & Samsung Messages direct on carrier data)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = EmeraldShield
+                                            )
                                         }
                                     }
                                     if (!uiState.isVpnDnsRunning) {

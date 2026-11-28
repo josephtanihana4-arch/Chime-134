@@ -1,10 +1,10 @@
-# VaultLock (v4.0)
+# VaultLock (v4.1)
 
-**[⬇️ Direct Download: VaultLock.apk (v4.0 — 27.2 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
+**[⬇️ Direct Download: VaultLock.apk (v4.1 — 27.2 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
 
 **VaultLock** is a standalone Android financial self-lock, 24/7 all-banking website blocker, 2-year savings tracker, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. It integrates **Firebase Authentication (Google Sign-In via Credential Manager)** and **Cloud Firestore** to securely sync learned banking login portals and habits (such as Chime and banking portals) across devices. 
 
-VaultLock includes **no built-in browser** and enforces banking website blocks using a **Zero-Slowdown DNS-Only Local VPN (`10.111.222.2/32`)** (so mobile data and Wi-Fi run natively at full speed while blocked banking domains resolve locally to `127.0.0.1`), **Android Browser Link Guard access (`ROLE_BROWSER`)**, **any Play Store / third-party browser app** (`PackageManager.queryIntentActivities`), a real **`127.0.0.1` 24/7 all-banking hosts blocklist** (`vaultlock_24_7_banking_hosts.txt`), and a persistent **`JobScheduler` 24/7 watchdog**. All 33 Kotlin source files, Room entities, Firebase services, DNS-only VPN tunnel, Link Guard interceptors, 24/7 hosts engine, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
+VaultLock includes **no built-in browser** and enforces banking website blocks in **third-party browsers (Google Chrome, Samsung Internet, Firefox, Edge, Opera, etc.)** with zero simulation using a **Zero-Slowdown DNS-Only Local VPN (`10.111.222.2/32`)** (so mobile data and Wi-Fi run natively at full speed while blocked banking domains resolve locally to `127.0.0.1`), an **RCS & Carrier Messaging Split-Tunnel Bypass (`VpnService.Builder.addDisallowedApplication`)** ensuring Google Messages, Samsung Messages, and RCS chat never get blocked or disconnected, **Android Browser Link Guard access (`ROLE_BROWSER`)**, a real **`127.0.0.1` 24/7 all-banking hosts blocklist** (`vaultlock_24_7_banking_hosts.txt`), and a persistent **`JobScheduler` 24/7 watchdog**. All 33 Kotlin source files, Room entities, Firebase services, DNS-only VPN tunnel, Link Guard interceptors, 24/7 hosts engine, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
 
 ---
 
@@ -12,14 +12,14 @@ VaultLock includes **no built-in browser** and enforces banking website blocks u
 
 | Package | Version | Application ID | Size | Direct Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **VaultLock.apk** | `4.0` (code `4`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,498,963` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
+| **VaultLock.apk** | `4.1` (code `5`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,503,495` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
 
 - **Unified APK Path in Repository:** `apk/VaultLock.apk`
 - **Direct Repo Raw Link:** [`./apk/VaultLock.apk?raw=true`](./apk/VaultLock.apk?raw=true)
-- **SHA-256 Checksum:** `e4678c7cce8553c5ad418b1368f66dc7b249b7c21affd1793f902f48245b380a`
+- **SHA-256 Checksum:** `de0a202e7288e2713e3cc236c4669897ec55506c4fa8b0b76c7e8d84be77e95e`
 - **GitHub Raw / Release URL Pattern (after pushing to GitHub):**
   - Raw File: `https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk`
-  - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.0.0/VaultLock.apk`
+  - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.1.0/VaultLock.apk`
 
 ---
 
@@ -74,9 +74,11 @@ These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`
 - **Real Local Hosts File & SAF Export**: Automatically generates and synchronizes `vaultlock_24_7_banking_hosts.txt` in app storage on startup, service ticks, and rule updates, with in-app inspection (**View 127.0.0.1**), manual **Sync 24/7**, and zero-permission Storage Access Framework **Export `.hosts`** (`ActivityResultContracts.CreateDocument`).
 - **24/7 Watchdog & Battery Doze Guard (`BlockerWatchdogJobService.kt` & `BootCompletedReceiver.kt`)**: Combines a persisted 15-minute `JobScheduler` watchdog, `AlarmManager.setAndAllowWhileIdle` task-removal restart recovery, `LOCKED_BOOT_COMPLETED` / `TIME_SET` / `TIMEZONE_CHANGED` receivers, real `last24x7HeartbeatMillis` tracking, and a direct **24/7 Unrestricted Battery (Doze Guard)** shortcut (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`).
 
-### 8. Zero-Slowdown DNS-Only Local VPN (`/32` Split-Tunnel for Mobile Data & Wi-Fi)
+### 8. Zero-Slowdown DNS-Only Local VPN & RCS Carrier Split-Tunnel Bypass
 - **Zero Data & Wi-Fi Speed Impact (`BankingDnsVpnService.kt`)**: Establishes an `android.net.VpnService` interface (`10.111.222.1/32`, DNS `10.111.222.2`) routing **only `10.111.222.2/32`** through TUN—with **no `0.0.0.0/0` catch-all route** and `setMetered(false)`—so 100% of cellular mobile data and Wi-Fi HTTP/HTTPS/QUIC/media traffic runs natively at full kernel speed.
-- **Real RFC 1035 DNS Blocker & Upstream Forwarder (`DnsPacketCodec.kt`)**: Parses incoming UDP/53 DNS queries on-device, resolves blocked banking domains directly to **`127.0.0.1` (`A`)**, **`::1` (`AAAA`)**, and **`NODATA` (`HTTPS`/`SVCB`)** with valid IPv4 & UDP pseudo-header checksums in microseconds, and forwards safe general queries concurrently over `protect()`ed UDP sockets to live Wi-Fi/Cellular upstream DNS servers discovered via `ConnectivityManager`.
+- **RCS Chat & Messaging Split-Tunnel Bypass (`builder.addDisallowedApplication`)**: Excludes Google Messages (`com.google.android.apps.messaging`), Google Carrier Services / IMS (`com.google.android.ims`), Samsung Messages (`com.samsung.android.messaging`), default SMS handlers, and telephony providers completely from the VPN tunnel. Outgoing and incoming RCS messages, chat features, SIM authentication with Google Jibe and carrier IMS servers bypass the VPN directly over cellular data and Wi-Fi, completely preventing the "Connecting..." state or blocked message sending in Elk Grove, CA and worldwide.
+- **RCS & Carrier Domain Whitelist**: Whitelists `rcs.telephony.goog`, `3gppnetwork.org`, `jibe.google.com`, `messages.google.com`, and carrier MMS/RCS endpoints in `DnsPacketCodec` and `WebBlockFilter`, guaranteeing messaging endpoints are never intercepted.
+- **Real RFC 1035 DNS Blocker for Third-Party Browsers (`DnsPacketCodec.kt`)**: Parses incoming UDP/53 DNS queries on-device, resolves blocked banking domains in Chrome, Samsung Internet, Edge, etc. directly to **`127.0.0.1` (`A`)**, **`::1` (`AAAA`)**, and **`NODATA` (`HTTPS`/`SVCB`)** with valid IPv4 & UDP pseudo-header checksums in microseconds, and forwards safe general queries concurrently over `protect()`ed UDP sockets to live Wi-Fi/Cellular upstream DNS servers discovered via `ConnectivityManager`.
 - **Auto-Recovery & Live Telemetry**: Tracks real `vpnDnsQueriesBlocked`, `vpnDnsQueriesHandled`, and `lastBlockedDnsDomain` in `SecurityPrefs` and automatically re-arms alongside `BlockerMonitorService`, `BlockerWatchdogJobService`, and `BootCompletedReceiver`.
 
 ### 9. Cool Games & Focus Hub
