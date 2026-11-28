@@ -65,6 +65,12 @@
         <package android:name="com.barclays.us.mobile" />
         <package android:name="com.schwab.mobile" />
         <package android:name="com.fidelity.android" />
+        <package android:name="com.calable.app" />
+        <package android:name="com.mycalable.app" />
+        <package android:name="com.vestwell.able" />
+        <package android:name="com.sumday.able" />
+        <package android:name="com.ascensus.able" />
+        <package android:name="gov.treasury.treasurydirect" />
         <package android:name="com.netspend.android" />
         <package android:name="com.greendot.android.mobile" />
         <package android:name="com.greendot.go2bank" />
@@ -171,6 +177,19 @@
                 <data android:host="notebooklm.google" />
                 <data android:host="ai.google.dev" />
                 <data android:host="experiments.withgoogle.com" />
+                <data android:host="calable.ca.gov" />
+                <data android:host="www.calable.ca.gov" />
+                <data android:host="mycalable.com" />
+                <data android:host="www.mycalable.com" />
+                <data android:host="portal.mycalable.com" />
+                <data android:host="calable.org" />
+                <data android:host="treasurer.ca.gov" />
+                <data android:host="www.treasurer.ca.gov" />
+                <data android:host="treasurydirect.gov" />
+                <data android:host="www.treasurydirect.gov" />
+                <data android:host="savewithable.com" />
+                <data android:host="ablenrc.org" />
+                <data android:host="stableaccount.com" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

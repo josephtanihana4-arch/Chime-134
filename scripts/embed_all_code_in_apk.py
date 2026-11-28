@@ -1,8 +1,21 @@
 #!/usr/bin/env python3
-import os
-import shutil
 import hashlib
 import json
+import os
+import shutil
+
+CATEGORY_LABELS = {
+    "android_kotlin": "Android Kotlin",
+    "android_tests": "Unit Tests",
+    "android_res": "Android Resources",
+    "ios_swift": "iOS Swift",
+    "xcode_project": "Xcode Project",
+    "build_configs": "Build Configs",
+    "firebase_configs": "Firebase Configs",
+    "scripts": "Build & Deploy Scripts",
+    "docs": "Docs & Manifest",
+}
+
 
 def sha256_file(path):
     h = hashlib.sha256()
@@ -11,70 +24,129 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
+
+def copy_if_exists(src, dst):
+    if os.path.exists(src):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+
+
+def copytree_clean(src, dst):
+    if not os.path.exists(src):
+        return
+    shutil.copytree(
+        src,
+        dst,
+        ignore=shutil.ignore_patterns(
+            "__pycache__",
+            "*.pyc",
+            ".DS_Store",
+            "*.apk",
+            "*.ipa",
+            "*.keystore",
+            "*.jks",
+        ),
+    )
+
+
+def infer_category(rel_path):
+    norm = rel_path.replace("\\", "/")
+    top = norm.split("/")[0]
+    if top in CATEGORY_LABELS:
+        return CATEGORY_LABELS[top]
+    return "Docs & Manifest"
+
+
 def main():
     root_dir = os.path.abspath(".")
     assets_dir = os.path.join(root_dir, "app", "src", "main", "assets", "source_code")
-    
+
     if os.path.exists(assets_dir):
         shutil.rmtree(assets_dir)
     os.makedirs(assets_dir, exist_ok=True)
 
     # 1. Android Kotlin Sources
-    android_dest = os.path.join(assets_dir, "android_kotlin")
-    shutil.copytree("app/src/main/java/com/example", android_dest)
+    copytree_clean("app/src/main/java/com/example", os.path.join(assets_dir, "android_kotlin"))
     print("✓ Embedded Android Kotlin codebase")
 
-    # 2. iOS Swift Sources
-    ios_dest = os.path.join(assets_dir, "ios_swift")
-    shutil.copytree("ios/VaultLock", ios_dest)
-    print("✓ Embedded iOS Swift codebase")
+    # 2. Android Unit & Robolectric Tests
+    copytree_clean("app/src/test", os.path.join(assets_dir, "android_tests"))
+    print("✓ Embedded Android unit & Robolectric tests")
 
-    # 3. Xcode Project
-    xcode_dest = os.path.join(assets_dir, "xcode_project")
-    shutil.copytree("ios/VaultLock.xcodeproj", os.path.join(xcode_dest, "VaultLock.xcodeproj"))
-    print("✓ Embedded Xcode project")
+    # 3. All Android Resources & Manifest
+    copytree_clean("app/src/main/res", os.path.join(assets_dir, "android_res"))
+    copy_if_exists("app/src/main/AndroidManifest.xml", os.path.join(assets_dir, "AndroidManifest.xml"))
+    print("✓ Embedded all Android resources (drawables, fonts, mipmaps, values, xml) & manifest")
 
-    # 4. Android XML Resources & Manifest
-    res_dest = os.path.join(assets_dir, "android_res")
-    shutil.copytree("app/src/main/res/values", os.path.join(res_dest, "values"))
-    shutil.copytree("app/src/main/res/xml", os.path.join(res_dest, "xml"))
-    shutil.copy("app/src/main/AndroidManifest.xml", os.path.join(assets_dir, "AndroidManifest.xml"))
-    print("✓ Embedded Android XML resources & manifest")
+    # 4. iOS Swift Sources & Xcode Project
+    copytree_clean("ios/VaultLock", os.path.join(assets_dir, "ios_swift"))
+    copytree_clean("ios/VaultLock.xcodeproj", os.path.join(assets_dir, "xcode_project", "VaultLock.xcodeproj"))
+    print("✓ Embedded iOS Swift codebase & Xcode project")
 
-    # 5. Build System & Dependency Catalogs
+    # 5. Build System, ProGuard & Gradle Wrapper
     build_dest = os.path.join(assets_dir, "build_configs")
     os.makedirs(build_dest, exist_ok=True)
-    shutil.copy("build.gradle.kts", os.path.join(build_dest, "root_build.gradle.kts"))
-    shutil.copy("app/build.gradle.kts", os.path.join(build_dest, "app_build.gradle.kts"))
-    shutil.copy("settings.gradle.kts", os.path.join(build_dest, "settings.gradle.kts"))
-    shutil.copy("gradle/libs.versions.toml", os.path.join(build_dest, "libs.versions.toml"))
-    shutil.copy("metadata.json", os.path.join(assets_dir, "metadata.json"))
-    print("✓ Embedded build configs & version catalogs")
+    copy_if_exists("build.gradle.kts", os.path.join(build_dest, "root_build.gradle.kts"))
+    copy_if_exists("app/build.gradle.kts", os.path.join(build_dest, "app_build.gradle.kts"))
+    copy_if_exists("settings.gradle.kts", os.path.join(build_dest, "settings.gradle.kts"))
+    copy_if_exists("gradle/libs.versions.toml", os.path.join(build_dest, "libs.versions.toml"))
+    copy_if_exists("gradle.properties", os.path.join(build_dest, "gradle.properties"))
+    copy_if_exists("app/proguard-rules.pro", os.path.join(build_dest, "proguard-rules.pro"))
+    copytree_clean("gradle/wrapper", os.path.join(build_dest, "gradle_wrapper"))
+    print("✓ Embedded Gradle build configs, version catalogs & wrapper")
 
-    # 6. Generate Master Code Catalog & Manifest
+    # 6. Firebase Configuration & Security Rules
+    firebase_dest = os.path.join(assets_dir, "firebase_configs")
+    os.makedirs(firebase_dest, exist_ok=True)
+    copy_if_exists("firebase.json", os.path.join(firebase_dest, "firebase.json"))
+    copy_if_exists("firestore.rules", os.path.join(firebase_dest, "firestore.rules"))
+    copy_if_exists("firebase-blueprint.json", os.path.join(firebase_dest, "firebase-blueprint.json"))
+    print("✓ Embedded Firebase config & rules")
+
+    # 7. Automation & Packaging Scripts
+    copytree_clean("scripts", os.path.join(assets_dir, "scripts"))
+    print("✓ Embedded Python automation scripts")
+
+    # 8. Documentation & Project Metadata
+    docs_dest = os.path.join(assets_dir, "docs")
+    os.makedirs(docs_dest, exist_ok=True)
+    copy_if_exists("README.md", os.path.join(docs_dest, "README.md"))
+    copy_if_exists("readmel.md", os.path.join(docs_dest, "readmel.md"))
+    copy_if_exists(".env.example", os.path.join(docs_dest, "env.example"))
+    copy_if_exists(".gitignore", os.path.join(docs_dest, "root.gitignore"))
+    copy_if_exists("app/.gitignore", os.path.join(docs_dest, "app.gitignore"))
+    copy_if_exists("metadata.json", os.path.join(assets_dir, "metadata.json"))
+    print("✓ Embedded documentation & project metadata")
+
+    # 9. Generate Master Code Catalog & Manifest
     manifest_lines = []
-    catalog = {
-        "title": "VaultLock All-in-One Codebase",
-        "version": "4.0",
-        "architecture": "Dual Native Android (Kotlin + Room) & iOS (SwiftUI + Xcode)",
-        "files": []
-    }
+    files_list = []
 
     for dirpath, _, filenames in os.walk(assets_dir):
         for f in filenames:
             full_path = os.path.join(dirpath, f)
-            rel_path = os.path.relpath(full_path, assets_dir)
+            rel_path = os.path.relpath(full_path, assets_dir).replace("\\", "/")
             f_size = os.path.getsize(full_path)
             f_hash = sha256_file(full_path)
-            manifest_lines.append(f"{rel_path} | {f_size} bytes | SHA256: {f_hash}")
-            catalog["files"].append({
+            category = infer_category(rel_path)
+            manifest_lines.append(f"[{category}] {rel_path} | {f_size} bytes | SHA256: {f_hash}")
+            files_list.append({
                 "path": rel_path,
+                "category": category,
                 "size": f_size,
-                "sha256": f_hash
+                "sha256": f_hash,
             })
 
+    files_list.sort(key=lambda item: item["path"])
+    catalog = {
+        "title": "VaultLock All-Files-in-One APK Bundle",
+        "version": "4.0",
+        "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK",
+        "files": files_list,
+    }
+
     with open(os.path.join(assets_dir, "CODE_MANIFEST.txt"), "w") as f:
-        f.write("# VaultLock All Code Files in APK Manifest\n")
+        f.write("# VaultLock All Project Files in APK Manifest\n")
         f.write(f"# Total Files: {len(manifest_lines)}\n\n")
         f.write("\n".join(sorted(manifest_lines)) + "\n")
 
@@ -82,6 +154,7 @@ def main():
         json.dump(catalog, f, indent=2)
 
     print(f"✓ Created CODE_MANIFEST.txt and CODE_CATALOG.json ({len(manifest_lines)} files)")
+
 
 if __name__ == "__main__":
     main()

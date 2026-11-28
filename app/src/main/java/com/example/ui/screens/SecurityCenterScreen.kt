@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.InstallMobile
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,7 +44,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +75,7 @@ fun SecurityCenterScreen(
     onActivateDeviceAdmin: () -> Unit,
     onOpenAndroidUpdate: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
+    onExportDiagnosticReport: () -> Unit = {},
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -76,6 +83,7 @@ fun SecurityCenterScreen(
     val sys = uiState.systemStatus
     val eventDateFormatter = remember { SimpleDateFormat("MMM dd • HH:mm:ss", Locale.getDefault()) }
     val cycleDateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+    var showCodeExplorer by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -264,6 +272,32 @@ fun SecurityCenterScreen(
                         onToggle = {
                             onRequestAdminAction(
                                 PendingAdminAction.SetAutoRelockEveryTwoYears(!config.autoRelockEveryTwoYears)
+                            )
+                        }
+                    )
+
+                    SecurityToggleRow(
+                        icon = Icons.Default.PublicOff,
+                        title = "CalABLE & Gov Savings Blocker (Apps & Web)",
+                        subtitle = "Blocks calable.ca.gov, mycalable.com, treasurer.ca.gov/calable, treasurydirect.gov, savewithable.com & ABLE savings apps across DNS VPN, hosts, Link Guard & Usage Access.",
+                        checked = config.isCalAbleGovSavingsBlockerEnabled,
+                        testTag = "switch_calable_gov_savings_blocker",
+                        onToggle = {
+                            onRequestAdminAction(
+                                PendingAdminAction.SetCalAbleGovSavingsBlocker(!config.isCalAbleGovSavingsBlockerEnabled)
+                            )
+                        }
+                    )
+
+                    SecurityToggleRow(
+                        icon = Icons.Default.MoreTime,
+                        title = "Auto-Lock CalABLE Per 6 Months",
+                        subtitle = "Automatically re-arms the CalABLE & government savings account lock into a fresh 6-month cycle unit every 6 months.",
+                        checked = config.autoRelockCalAbleEverySixMonths,
+                        testTag = "switch_auto_relock_calable_6m",
+                        onToggle = {
+                            onRequestAdminAction(
+                                PendingAdminAction.SetAutoRelockCalAbleSixMonths(!config.autoRelockCalAbleEverySixMonths)
                             )
                         }
                     )
@@ -461,6 +495,136 @@ fun SecurityCenterScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Extend Lock +2 Years", color = MaterialTheme.colorScheme.onSurface)
                     }
+
+                    OutlinedButton(
+                        onClick = { onRequestAdminAction(PendingAdminAction.ExtendCalAbleLockSixMonths) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("extend_calable_6m_button"),
+                        border = BorderStroke(1.dp, CrimsonLock.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreTime,
+                            contentDescription = null,
+                            tint = CrimsonLock,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Extend CalABLE Lock +6 Months", color = CrimsonLock)
+                    }
+                }
+            }
+        }
+
+        // All Code Files in APK & Live Protection Diagnostics Card
+        item {
+            val inventory = uiState.embeddedCodeInventory
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("apk_code_and_diagnostics_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Code,
+                            contentDescription = null,
+                            tint = EmeraldShield
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "All-Files APK Bundle & Live Diagnostics",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "${inventory.totalFiles} source, test, resource, iOS & doc files bundled in APK (${inventory.totalBytes / 1024L} KB).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Verified,
+                            contentDescription = null,
+                            tint = EmeraldShield,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "2Y Bank Lock: Cycle #${config.lockCycleNumber} • 6M CalABLE Lock: Cycle #${config.calAbleLockCycleNumber} • Hosts Domains: ${config.hostsDomainCount}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldShield
+                        )
+                    }
+
+                    if (uiState.hostsFileSha256.isNotBlank()) {
+                        Text(
+                            text = "Active 24/7 Hosts SHA-256: ${uiState.hostsFileSha256.take(24)}...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text = "Policy check: VaultLock self-uninstall is ${if (config.isUnlockForbiddenInTwoYearUnit) "BLOCKED" else "COMPLETE"}, while installing & uninstalling other apps and system popups stay 100% open.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Button(
+                        onClick = { showCodeExplorer = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldShield,
+                            contentColor = ObsidianVoid
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_apk_code_explorer_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Code,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Inspect All ${inventory.totalFiles} Code Files in APK")
+                    }
+
+                    OutlinedButton(
+                        onClick = onExportDiagnosticReport,
+                        border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("export_live_diagnostics_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            tint = SovereignGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Export Live Diagnostic JSON", color = SovereignGold)
+                    }
                 }
             }
         }
@@ -562,6 +726,13 @@ fun SecurityCenterScreen(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+
+    if (showCodeExplorer) {
+        EmbeddedCodeExplorerDialog(
+            inventory = uiState.embeddedCodeInventory,
+            onDismiss = { showCodeExplorer = false }
+        )
     }
 }
 

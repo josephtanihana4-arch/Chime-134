@@ -40,30 +40,39 @@ class LinkGuardActivity : ComponentActivity() {
         val repository = VaultRepository.getInstance(this)
         val config = repository.securityPrefs.getConfig()
         val host = WebBlockFilter.extractHostFromUrl(targetUrl)
+        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock
         val isShieldArmed = config.isProtectionActive ||
             config.hasActiveTwoYearLock ||
-            config.isUnlockForbiddenInTwoYearUnit
+            config.isUnlockForbiddenInTwoYearUnit ||
+            config.hasActiveCalAbleSixMonthLock ||
+            config.isCalAbleUnlockForbiddenInSixMonthUnit
 
         activityScope.launch {
             val forbiddenSiteRules = withContext(Dispatchers.IO) {
                 repository.getAllForbiddenSiteRules()
             }
             val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals + forbiddenSiteRules
-            val effectiveRules = if (config.isAiStudioWebBlockerEnabled) {
-                allBlockedRules
-            } else {
-                allBlockedRules.filterNot { rule ->
-                    val rHost = WebBlockFilter.extractHostFromUrl(rule)
+            val effectiveRules = allBlockedRules.filterNot { rule ->
+                val rHost = WebBlockFilter.extractHostFromUrl(rule)
+                val skipAi = !config.isAiStudioWebBlockerEnabled &&
                     rHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(rHost)
-                }.toSet()
-            }
+                val skipCalAble = !calAbleEnabled &&
+                    (WebBlockFilter.isCalAbleOrGovSavingsHost(rHost) || WebBlockFilter.isCalAbleOrGovSavingsUrl(rule))
+                skipAi || skipCalAble
+            }.toSet()
             val learnedHabits = config.learnedHabitTerms
             val allBankingHosts = withContext(Dispatchers.Default) {
                 BankingHostsBlockerEngine.buildAllBankingHostEntries(
                     extraRules = effectiveRules,
-                    includeAiDomains = config.isAiStudioWebBlockerEnabled
+                    includeAiDomains = config.isAiStudioWebBlockerEnabled,
+                    includeCalAbleGovSavings = calAbleEnabled
                 ).toSet()
             }
+
+            val isCalAbleGovLink = calAbleEnabled && (
+                WebBlockFilter.isCalAbleOrGovSavingsUrl(targetUrl) ||
+                    WebBlockFilter.isCalAbleOrGovSavingsHost(host)
+                )
 
             val isAiStudioOrBuilderLink = config.isAiStudioWebBlockerEnabled && (
                 WebBlockFilter.isAiStudioOrAiBuilderUrl(targetUrl) ||
@@ -71,7 +80,7 @@ class LinkGuardActivity : ComponentActivity() {
                 )
 
             var isBankingLogin = config.isOnlineBankingWebBlockerEnabled &&
-                !isAiStudioOrBuilderLink && (
+                !isAiStudioOrBuilderLink && !isCalAbleGovLink && (
                     WebBlockFilter.isBankingLoginUrl(targetUrl) ||
                         WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
                         WebBlockFilter.matchesCustomBlockedRule(targetUrl, effectiveRules) ||
@@ -80,12 +89,13 @@ class LinkGuardActivity : ComponentActivity() {
                     )
 
             var isBlocked = isShieldArmed && BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
-                (isAiStudioOrBuilderLink || isBankingLogin || WebBlockFilter.isBlockedUrl(
+                (isCalAbleGovLink || isAiStudioOrBuilderLink || isBankingLogin || WebBlockFilter.isBlockedUrl(
                     url = targetUrl,
                     blockAiStudio = config.isAiStudioWebBlockerEnabled,
                     blockOnlineAndPrepaidBanks = config.isOnlineBankingWebBlockerEnabled,
                     customBlockedUrls = effectiveRules,
-                    learnedHabitTerms = learnedHabits
+                    learnedHabitTerms = learnedHabits,
+                    blockCalAbleGovSavings = calAbleEnabled
                 ))
 
             var probedName: String? = null
@@ -115,7 +125,14 @@ class LinkGuardActivity : ComponentActivity() {
 
                 withContext(Dispatchers.IO) {
                     repository.incrementForbiddenSiteBlockedCount(targetUrl)
-                    if (isBankingLogin && !isAiStudioLink) {
+                    if (isCalAbleGovLink) {
+                        repository.logSecurityEvent(
+                            eventType = VaultRepository.EVENT_WEB_BLOCKED,
+                            title = "Blocked CalABLE / Gov Savings Portal (6-Month Lock)",
+                            detail = "Link Guard blocked $host ($targetUrl) under the recurring 6-month CalABLE & Government Savings lock cycle #${config.calAbleLockCycleNumber}.",
+                            packageName = host
+                        )
+                    } else if (isBankingLogin && !isAiStudioLink) {
                         val learned = repository.learnAndBlockBankingPortal(
                             url = targetUrl,
                             habitTermHint = probedName,
@@ -162,6 +179,7 @@ class LinkGuardActivity : ComponentActivity() {
                     putExtra(
                         BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME,
                         when {
+                            isCalAbleGovLink -> "CalABLE & Gov Savings (${host.ifBlank { "calable.ca.gov" }})"
                             isGoogleResearchLink -> "Google AI Studio (${host.ifBlank { "aistudio.google.com" }})"
                             isAiStudioLink -> "AI Builder Blocked (${host.ifBlank { "Web / Play Store" }})"
                             isChimeLink -> "Chime Web Login (${host.ifBlank { "app.chime.com/login" }})"
@@ -170,6 +188,7 @@ class LinkGuardActivity : ComponentActivity() {
                         }
                     )
                     putExtra(BlockedOverlayActivity.EXTRA_IS_WEB_SHIELD, true)
+                    putExtra(BlockedOverlayActivity.EXTRA_IS_CALABLE_SHIELD, isCalAbleGovLink)
                 }
                 startActivity(shieldIntent)
             } else {

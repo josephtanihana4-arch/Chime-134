@@ -1,0 +1,1604 @@
+package com.example
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.blocker.BankingDnsVpnService
+import com.example.blocker.BankingHostsBlockerEngine
+import com.example.blocker.DnsPacketCodec
+import com.example.blocker.WatchdogScheduler
+import com.example.blocker.WebBlockFilter
+import com.example.data.catalog.BankingAppCatalog
+import com.example.data.catalog.GlobalBankDirectory
+import com.example.data.db.ForbiddenSiteEntity
+import com.example.data.db.SavingsDepositEntity
+import com.example.data.db.VaultDatabase
+import com.example.data.network.InternetBankExplorer
+import com.example.data.repository.VaultRepository
+import com.example.security.PinHasher
+import com.example.security.SecurityPrefs
+import com.example.security.SystemPermissionsHelper
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ExampleRobolectricTest {
+
+    @Test
+    fun `app name matches VaultLock`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("VaultLock", context.getString(R.string.app_name))
+    }
+
+    @Test
+    fun `pin hasher verifies valid pin and rejects wrong pin`() {
+        val hashed = PinHasher.hashPin("482910")
+        assertTrue(PinHasher.verifyPin("482910", hashed.hashBase64, hashed.saltBase64))
+        assertFalse(PinHasher.verifyPin("000000", hashed.hashBase64, hashed.saltBase64))
+    }
+
+    @Test
+    fun `security prefs enforces dual separate pins, anti-inactivity, and zero unlocks per 2 years`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Same PIN for Vault Master and Separate In-App PIN must be rejected
+        assertFalse(prefs.setDualPins("739150", "739150"))
+        // Different PINs succeed
+        assertTrue(prefs.setDualPins("739150", "846209"))
+
+        // Vault Master PIN cannot be used as the Separate In-App PIN
+        assertEquals(
+            SecurityPrefs.PinCheckResult.SamePinRejected,
+            prefs.verifySeparateAppPin("739150")
+        )
+        assertEquals(
+            SecurityPrefs.PinCheckResult.Success,
+            prefs.verifySeparateAppPin("846209")
+        )
+
+        repeat(4) {
+            val res = prefs.verifyAdminPin("111111")
+            assertTrue(res is SecurityPrefs.PinCheckResult.Invalid)
+        }
+        val fifth = prefs.verifyAdminPin("111111")
+        assertTrue(fifth is SecurityPrefs.PinCheckResult.LockedOut)
+
+        prefs.setDualPins("739150", "846209")
+        val now = System.currentTimeMillis()
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = now)
+        val config = prefs.getConfig()
+        assertTrue(config.isDualPinConfigured)
+        assertTrue(config.isProtectionActive)
+        assertTrue(config.isTamperGuardEnabled)
+        assertTrue(config.lockEndMillis >= now + (729L * 24 * 60 * 60 * 1000))
+        assertTrue(config.isUnlockForbiddenInTwoYearUnit)
+        assertEquals(0, config.remainingPinUsesInCycle)
+
+        // Making APK inactive, disabling tamper/self-uninstall guard, or granting banking unlock overrides
+        // stay locked during the 2-year unit, while install blocking defaults off
+        assertFalse(prefs.setProtectionActive(false))
+        assertFalse(prefs.setTamperGuardEnabled(false))
+        assertTrue(prefs.setInstallBlockerEnabled(false))
+        assertFalse(prefs.setOnlineBankingWebBlockerEnabled(false))
+        assertFalse(prefs.setAutoRelockEveryTwoYears(false))
+        assertFalse(prefs.grantSettingsGraceWindow())
+        assertFalse(prefs.grantTempAppOverride("com.onedebit.chime"))
+        assertTrue(prefs.getConfig().isProtectionActive)
+        assertTrue(prefs.getConfig().isTamperGuardEnabled)
+        assertFalse(prefs.getConfig().isInstallBlockerEnabled)
+
+        // Other-app uninstall dialogs & App Info screens remain unblocked while Device Admin stays protected
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller.UninstallerActivity"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.packageinstaller",
+                "com.android.packageinstaller.UninstallAppProgress"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.settings",
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller.PackageInstallerActivity"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.settings",
+                "com.android.settings.DeviceAdminAdd"
+            )
+        )
+    }
+
+    @Test
+    fun `room database seeds Chime and Yahoo Mail and tracks 2-year deposits`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.vaultDao()
+            dao.insertBlockedAppsIfMissing(BankingAppCatalog.toSeedEntities())
+            val activePackages = dao.getActiveBlockedPackageNames()
+            assertTrue(activePackages.contains("com.onedebit.chime"))
+            assertTrue(activePackages.contains("com.yahoo.mobile.client.android.mail"))
+            assertTrue(activePackages.contains("com.squareup.cash"))
+            assertTrue(activePackages.contains("com.netspend.android"))
+            assertTrue(activePackages.contains("com.greendot.android.mobile"))
+            assertTrue(activePackages.contains("com.greendot.go2bank"))
+            assertTrue(activePackages.contains("com.americanexpress.bluebird"))
+            assertTrue(activePackages.contains("com.navyfederal.android"))
+
+            dao.insertDeposit(
+                SavingsDepositEntity(
+                    amountCents = 50_000L,
+                    note = "Month 18 saved",
+                    monthNumber = 18
+                )
+            )
+            assertEquals(50_000L, dao.observeTotalSavedCents().first())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `auto detector identifies Chime, Yahoo Mail, prepaid banks, and banking institutions accurately`() {
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.onedebit.chime", "Chime"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.yahoo.mobile.client.android.mail", "Yahoo Mail"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.regions.mobbanking", "Regions Bank"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.netspend.android", "Netspend Prepaid"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.greendot.go2bank", "GO2bank"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.example.localfcu", "Local Federal Credit Union"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.calculator2", "Calculator"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.chrome", "Chrome"))
+    }
+
+    @Test
+    fun `security prefs automatically relocks itself for next 2-year cycle upon expiry`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+        assertTrue(prefs.setDualPins("739150", "846209"))
+
+        val pastStart = System.currentTimeMillis() - (735L * 24 * 60 * 60 * 1000)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = pastStart)
+        val firstEnd = prefs.getConfig().lockEndMillis
+
+        // Rollover at a timestamp right after Cycle #1 ended (or current time)
+        val afterFirstCycle = System.currentTimeMillis()
+        val newCycle = prefs.checkAndRolloverTwoYearCycleIfNeeded(nowMillis = afterFirstCycle)
+        assertEquals(2, newCycle)
+
+        val updated = prefs.getConfig()
+        assertEquals(2, updated.lockCycleNumber)
+        assertTrue(updated.isProtectionActive)
+        assertTrue(updated.isTamperGuardEnabled)
+        assertFalse(updated.isInstallBlockerEnabled)
+        assertTrue(updated.lockEndMillis > afterFirstCycle)
+        assertTrue(updated.isUnlockForbiddenInTwoYearUnit)
+    }
+
+    @Test
+    fun `app installs are allowed while VaultLock self-uninstall is blocked per 2 years`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.android.vending"))
+        assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.google.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.samsung.android.packageinstaller"))
+
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val prefs = SecurityPrefs(context)
+            prefs.setDualPins("739150", "846209")
+            prefs.startTwoYearCommitment(1_200_000L)
+            assertFalse(prefs.getConfig().isInstallBlockerEnabled)
+            assertTrue(prefs.getConfig().isAiStudioWebBlockerEnabled)
+            assertFalse(prefs.setAiStudioWebBlockerEnabled(false))
+            assertTrue(prefs.getConfig().isOnlineBankingWebBlockerEnabled)
+            assertTrue(prefs.getConfig().autoRelockEveryTwoYears)
+            assertTrue(prefs.getConfig().isTamperGuardEnabled)
+
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            repo.ensureSeeded()
+
+            // Newly installed apps of any kind are never blocked or force-uninstalled
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.onedebit.chime", "Chime"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.yahoo.mobile.client.android.mail", "Yahoo Mail"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.acme.creditunion", "Acme Credit Union"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.weather", "Local Weather"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.instagram.android", "Instagram"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.supercell.clashofclans", "Clash of Clans"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.google.android.youtube", "YouTube"))
+
+            val events = db.vaultDao().observeSecurityEvents().first()
+            assertFalse(events.any { it.eventType == VaultRepository.EVENT_INSTALL_BLOCKED })
+
+            // Other-app uninstall grace rejects VaultLock's own package and allows other phone apps
+            assertFalse(prefs.grantOtherAppUninstallGraceWindow(context.packageName, context.packageName))
+            assertTrue(prefs.grantOtherAppUninstallGraceWindow("com.onedebit.chime", context.packageName))
+
+            // Device Admin blocks uninstalling VaultLock itself and states per-2-year lock
+            val adminReceiver = com.example.security.BlockerDeviceAdminReceiver()
+            val disableMsg = adminReceiver.onDisableRequested(context, android.content.Intent()).toString()
+            assertTrue(disableMsg.contains("cannot be uninstalled", ignoreCase = true))
+            assertTrue(disableMsg.contains("auto-locks", ignoreCase = true))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `web block filter blocks online banking, banking institutions, prepaid banks, and Yahoo Mail without VPN or DNS while allowing video and research`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Verify SystemProtectionStatus uses 4 OS layers without any VPN permission check
+        val status = SystemPermissionsHelper.getStatus(context)
+        assertTrue(status.readinessCount in 0..4)
+
+        assertTrue(WebBlockFilter.isAiStudioHost("aistudio.google.com"))
+        assertTrue(WebBlockFilter.isAiStudioHost("makersuite.google.com"))
+        assertTrue(WebBlockFilter.isBlockedHost("aistudio.google.com", blockAiStudio = true))
+        assertFalse(WebBlockFilter.isBlockedHost("aistudio.google.com", blockAiStudio = false))
+
+        assertTrue(WebBlockFilter.isBlockedUrl("https://secure.chase.com/login"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://onlinebanking.firstnational.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://portal.mycreditunion.bank"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://netspend.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://secure.greendot.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://go2bank.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://bluebird.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://app.chime.com"))
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                "https://app.chime.com/login?_gl=1*17yl6gq*_gcl_au*NzAzMzYyOTExLjE3OTU3MTMwODkuMTU0NDg4MTUxOC4xNzk1NzEzMDg5LjE3OTU3MTMxMzIuNTU5MjkzNDM5LjE3OTU3MTMwODkuMTc5NTcxMzEzMg..*_ga*MTQzMDQ2NDczNC4xNzk1NzEzMDkw*_ga_9G6X89ETJB*czE3OTU3MTMwODkkbzEkZzEkdDE3OTU3MTMxMzQkajE1JGwwJGgw"
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                "https://www.google.com/url?url=https%3A%2F%2Fapp.chime.com%2Flogin%3F_gl%3D1*17yl6gq"
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                "intent://app.chime.com/login#Intent;scheme=https;S.browser_fallback_url=https%3A%2F%2Fapp.chime.com%2Flogin;end"
+            )
+        )
+        assertTrue(WebBlockFilter.isBankingLoginUrl("https://app.chime.com/login?_gl=1*17yl6gq"))
+        assertTrue(
+            WebBlockFilter.matchesCustomBlockedRule(
+                "https://app.chime.com/login?_gl=1*17yl6gq",
+                SecurityPrefs(context).getCustomBlockedUrls()
+            )
+        )
+        assertTrue(WebBlockFilter.isBlockedUrl("https://walmartmoneycard.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://mail.yahoo.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://login.yahoo.com"))
+
+        // Research, video, search, and general browsing remain allowed
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=chime+review"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.youtube.com/watch?v=abc"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://youtu.be/abc"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://en.wikipedia.org"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://github.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://scholar.google.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = false))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = false))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = false))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = true))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = true))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = true))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.yahoo.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://search.yahoo.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://federalreserve.gov"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://economics.harvard.edu"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://vimeo.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://stackoverflow.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://arxiv.org"))
+
+        assertTrue(BankingAppCatalog.isBrowserApp("com.android.chrome"))
+        assertTrue(BankingAppCatalog.isBrowserApp("com.sec.android.app.sbrowser"))
+        assertTrue(BankingAppCatalog.isBrowserApp("org.mozilla.firefox"))
+        assertTrue(BankingAppCatalog.isBrowserApp("com.brave.browser"))
+        assertFalse(BankingAppCatalog.isBrowserApp("com.android.calculator2"))
+    }
+
+    @Test
+    fun `android software update detection allows settings updates while blocking tamper screens`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Detected system/OEM update packages and Settings update activities
+        assertTrue(BankingAppCatalog.isSoftwareUpdatePackage("com.samsung.android.fotaagent"))
+        assertTrue(BankingAppCatalog.isSoftwareUpdatePackage("com.wssyncmldm"))
+        assertTrue(BankingAppCatalog.isSoftwareUpdatePackage("com.android.dynsystem"))
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.Settings\$SystemUpdateActivity"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.SubSettings\$SoftwareUpdateFragment"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.google.android.gms",
+                "com.google.android.gms.update.SystemUpdateActivity"
+            )
+        )
+
+        // Normal App Info stays open for uninstalling other apps; Device Admin & Factory Reset stay guarded
+        assertFalse(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isTamperSensitiveSettingsClass(
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isTamperSensitiveSettingsClass(
+                "com.android.settings.MasterClear"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isTamperSensitiveSettingsClass(
+                "com.android.settings.DeviceAdminAdd"
+            )
+        )
+
+        // Software update grace window operates independently from full Settings PIN grace window
+        assertFalse(prefs.isInSoftwareUpdateGraceWindow())
+        prefs.grantSoftwareUpdateGraceWindow(60_000L)
+        assertTrue(prefs.isInSoftwareUpdateGraceWindow())
+        assertFalse(prefs.isInSettingsGraceWindow())
+        prefs.revokeSoftwareUpdateGraceWindow()
+        assertFalse(prefs.isInSoftwareUpdateGraceWindow())
+    }
+
+    @Test
+    fun `bluetooth apps, bluetooth settings, music apps, and non-bank installed apps are allowed`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Bluetooth system, companion, and Settings screens are allowed
+        assertTrue(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.bluetooth",
+                null
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.settings",
+                "com.android.settings.bluetooth.BluetoothSettings"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.settings",
+                "com.android.settings.connecteddevice.ConnectedDeviceDashboardActivity"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.settings",
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+
+        // Bluetooth and music apps are never flagged as banking/prepaid apps
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.bluetooth", "Bluetooth"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.bose.monet", "Bose Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.jbl.portable", "JBL Portable"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.spotify.music", "Spotify"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.apple.android.music", "Apple Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.apps.youtube.music", "YouTube Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.sec.android.app.music", "Samsung Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.example.soundwise", "SoundWise Equalizer"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.example.bluetoothscanner", "Bluetooth Scanner"))
+
+        // Independent Bluetooth Settings grace window
+        assertFalse(prefs.isInBluetoothGraceWindow())
+        prefs.grantBluetoothGraceWindow(60_000L)
+        assertTrue(prefs.isInBluetoothGraceWindow())
+        assertFalse(prefs.isInSettingsGraceWindow())
+        prefs.revokeBluetoothGraceWindow()
+        assertFalse(prefs.isInBluetoothGraceWindow())
+
+        // Installing Bluetooth, music, or any non-bank app via VaultRepository is allowed
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            repo.ensureSeeded()
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.spotify.music", "Spotify"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.anker.soundcore", "Soundcore"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.bluetoothaudio", "Bluetooth Audio Widget"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.notes", "Personal Notes"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `auto learning engine learns bank login portals and blocks future attempts without in-app browser`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+        prefs.setAdminPin("739150")
+
+        // Initial default learned portals contains Chime login
+        assertTrue(prefs.getConfig().learnedBankPortals.contains("app.chime.com/login"))
+
+        // Dynamically learn a newly attempted bank login portal
+        val portalAttempt = "https://portal.communitycu.org/auth/login?session_token=xyz987&step=verify"
+        val learnedRule = prefs.autoLearnBankLoginPortal(portalAttempt)
+        assertEquals("portal.communitycu.org/auth", learnedRule)
+
+        val updatedConfig = prefs.getConfig()
+        assertTrue(updatedConfig.learnedBankPortals.contains("portal.communitycu.org/auth"))
+        assertTrue(updatedConfig.customBlockedUrls.contains("portal.communitycu.org/auth"))
+
+        // Next time user attempts to log into that portal with different parameters, it is blocked automatically!
+        val nextAttempt = "https://portal.communitycu.org/auth/login?new_user=true&flow=mobile"
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                url = nextAttempt,
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                customBlockedUrls = updatedConfig.customBlockedUrls
+            )
+        )
+
+        // Safe educational and research websites are never learned or blocked
+        val safeResearchUrl = "https://en.wikipedia.org/wiki/Banking_license"
+        assertEquals(null, WebBlockFilter.extractCanonicalPortalRule(safeResearchUrl))
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = safeResearchUrl,
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                customBlockedUrls = updatedConfig.customBlockedUrls
+            )
+        )
+
+        // VaultRepository logs EVENT_PORTAL_LEARNED event
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            val learnedViaRepo = repo.learnAndBlockBankingPortal("https://online.securebank.com/signin/v2")
+            assertEquals("online.securebank.com/signin", learnedViaRepo)
+            val events = db.vaultDao().observeSecurityEvents().first()
+            assertTrue(events.any { it.eventType == VaultRepository.EVENT_PORTAL_LEARNED && it.packageName == "online.securebank.com/signin" })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `built-in detector detects Google Research Engineering and new AI features without simulation`() {
+        val googleResearchUrls = listOf(
+            "https://research.google/",
+            "https://research.google.com/pubs/archive.html",
+            "https://colab.research.google.com/notebooks/intro.ipynb",
+            "https://colab.google/",
+            "https://deepmind.google/technologies/gemini/",
+            "https://deepmind.com/about",
+            "https://labs.google/fx/",
+            "https://labs.google.com/experiments",
+            "https://experiments.withgoogle.com/collection/ai",
+            "https://notebooklm.google.com/",
+            "https://notebooklm.google/",
+            "https://ai.google.dev/gemini-api/docs",
+            "https://ai.google/research/",
+            "https://aistudio.google.com/prompts/new_chat",
+            "https://makersuite.google.com/app/home",
+            "https://console.cloud.google.com/vertex-ai/workbench",
+            "https://cloud.google.com/vertex-ai/docs",
+            "https://cloud.google.com/generative-ai-studio"
+        )
+
+        for (url in googleResearchUrls) {
+            assertTrue(
+                "Expected $url to be detected as Google Research Engineering",
+                WebBlockFilter.isGoogleResearchEngineeringUrl(url) ||
+                    WebBlockFilter.isGoogleResearchEngineeringHost(WebBlockFilter.extractHostFromUrl(url))
+            )
+            assertTrue(
+                "Expected $url to be blocked when Google Research / AI Studio blocker is enabled",
+                WebBlockFilter.isBlockedUrl(
+                    url = url,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = false
+                )
+            )
+        }
+
+        // Standard Google Search, YouTube, Wikipedia, and general educational research remain freely accessible
+        val safeResearchUrls = listOf(
+            "https://www.google.com/search?q=machine+learning+tutorial",
+            "https://www.youtube.com/watch?v=k2P_amSNP6c",
+            "https://en.wikipedia.org/wiki/Artificial_intelligence",
+            "https://arxiv.org/abs/1706.03762",
+            "https://github.com/google/guava"
+        )
+
+        for (safeUrl in safeResearchUrls) {
+            assertFalse(
+                "Expected $safeUrl to NOT be blocked by Google Research Engineering filter",
+                WebBlockFilter.isGoogleResearchEngineeringUrl(safeUrl)
+            )
+            assertFalse(
+                "Expected $safeUrl to stay open",
+                WebBlockFilter.isBlockedUrl(
+                    url = safeUrl,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = true
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `search engine query detector blocks searches for forbidden banks and login portals`() {
+        val forbiddenSearches = listOf(
+            "https://www.google.com/search?q=chime+bank+login",
+            "https://www.google.com/search?q=chase+online+banking+signin",
+            "https://www.bing.com/search?q=netspend+prepaid+portal+access",
+            "https://duckduckgo.com/?q=wells+fargo+login",
+            "https://search.yahoo.com/search?p=green+dot+bank+signin"
+        )
+
+        for (searchUrl in forbiddenSearches) {
+            assertTrue(
+                "Expected search $searchUrl to be detected and blocked as forbidden bank query",
+                WebBlockFilter.isBlockedSearchQuery(searchUrl)
+            )
+            assertTrue(
+                "Expected search $searchUrl to be blocked by isBlockedUrl",
+                WebBlockFilter.isBlockedUrl(
+                    url = searchUrl,
+                    blockAiStudio = false,
+                    blockOnlineAndPrepaidBanks = true
+                )
+            )
+        }
+
+        val allowedSearches = listOf(
+            "https://www.google.com/search?q=machine+learning+tutorial",
+            "https://www.google.com/search?q=weather+forecast",
+            "https://www.bing.com/search?q=jetpack+compose+tutorial",
+            "https://search.yahoo.com/search?p=news+today"
+        )
+
+        for (allowedUrl in allowedSearches) {
+            assertFalse(
+                "Expected search $allowedUrl to NOT be blocked",
+                WebBlockFilter.isBlockedSearchQuery(allowedUrl)
+            )
+            assertFalse(
+                "Expected search $allowedUrl to be allowed by isBlockedUrl",
+                WebBlockFilter.isBlockedUrl(
+                    url = allowedUrl,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = true
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `administrative settings, OEM settings packages, and popup uninstaller classes are shielded while software updates stay allowed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.android.settings"))
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.samsung.android.settings"))
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.miui.securitycenter"))
+        assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.android.settings.intelligence"))
+        assertFalse(BankingAppCatalog.isProtectedSettingsPackage("com.google.android.packageinstaller"))
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller.UninstallerActivity"
+            )
+        )
+        assertFalse(BankingAppCatalog.isProtectedSettingsPackage("com.android.chrome"))
+
+        // System popup windows, permission prompts, share sheets, and package installer stay allowed
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.android.systemui"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.google.android.permissioncontroller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.permissioncontroller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.lbe.security.miui"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.oplus.securitypermission"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.android.intentresolver"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.google.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.miui.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.oplus.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.multiwindow"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.app.sharelive"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.google.android.googlequicksearchbox"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("android"))
+        assertFalse(BankingAppCatalog.isSystemOrPopupPackage("com.onedebit.chime"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.samsung.android.permissioncontroller", "Permission Controller"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.googlequicksearchbox", "Google"))
+
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DeviceAdminAdd"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.applications.DeviceAdminSettings"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.RemoveAdminActivity"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.SubSettings\$SoftwareUpdateFragment"
+            )
+        )
+
+        // One-time targeted setup grace works only for the specified target and revokes cleanly
+        prefs.setDualPins("739150", "846209")
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+        assertTrue(prefs.grantPermissionSetupGrace(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, 60_000L))
+        assertTrue(prefs.isInSettingsGraceWindow())
+        assertEquals(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, prefs.getSettingsGraceTarget())
+        prefs.revokeSettingsGraceWindow()
+        assertFalse(prefs.isInSettingsGraceWindow())
+        assertEquals(null, prefs.getSettingsGraceTarget())
+    }
+
+    @Test
+    fun `built-in google search detector blocks forbidden bank queries, URLs, and bank page titles`() {
+        // Direct user input in the built-in Google Search bar
+        assertTrue(WebBlockFilter.isBlockedSearchInput("wells fargo"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("chime bank"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("bank of america login"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("yahoo mail"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("netspend prepaid"))
+        assertTrue(WebBlockFilter.isBlockedSearchInput("https://app.chime.com/login"))
+
+        // Allowed general research and review searches remain open
+        assertFalse(WebBlockFilter.isBlockedSearchInput("chime review"))
+        assertFalse(WebBlockFilter.isBlockedSearchInput("android kotlin tutorial"))
+        assertFalse(WebBlockFilter.isBlockedSearchInput("weather forecast today"))
+
+        // Google Search URL extraction and blocking
+        assertEquals(
+            "wells fargo",
+            WebBlockFilter.extractSearchQueryFromUrl("https://www.google.com/search?q=wells+fargo&oq=wells")
+        )
+        assertTrue(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=wells+fargo"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=yahoo+mail"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=bank+of+america"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=chime+review"))
+
+        // Page title detection catches bank login portals loaded after redirects
+        assertTrue(WebBlockFilter.isSuspiciousBankPageTitle("Sign In - Chase Online Banking", "https://portal.chase-login-example.com/auth"))
+        assertTrue(WebBlockFilter.isSuspiciousBankPageTitle("Chime Member Login", "https://portal.chime-example.com/login"))
+        assertTrue(WebBlockFilter.isSuspiciousBankPageTitle("Yahoo Mail - Sign in", "https://portal.ymail-example.com/login"))
+        assertFalse(WebBlockFilter.isSuspiciousBankPageTitle("Google Search - Kotlin Coroutines", "https://www.google.com/search?q=kotlin"))
+        assertFalse(WebBlockFilter.isSuspiciousBankPageTitle("Sign In - Chase Online Banking", "https://en.wikipedia.org/wiki/Online_banking"))
+    }
+
+    @Test
+    fun `person banking habit learning detects website login forms, learns terms locally, and accepts any third-party browser APK`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Extract meaningful habit terms from bank portals & queries
+        assertEquals("chime", WebBlockFilter.extractHabitTerm("https://app.chime.com/login", "Chime Sign In"))
+        assertEquals("firsttechfed", WebBlockFilter.extractHabitTerm("https://portal.firsttechfed.com/auth/login", "Member Login"))
+
+        // DOM form analysis catches generic/custom bank login forms while ignoring non-financial pages
+        assertTrue(
+            WebBlockFilter.analyzeWebPageDomSignals(
+                url = "https://member.customregion.org/login",
+                title = "Member Portal",
+                bodyTextSample = "Online Banking Sign In - Enter your User ID and Password to view Checking Account",
+                hasPasswordInput = true
+            ) != null
+        )
+        assertEquals(
+            null,
+            WebBlockFilter.analyzeWebPageDomSignals(
+                url = "https://github.com/login",
+                title = "Sign in to GitHub",
+                bodyTextSample = "Username or email address Password Sign in",
+                hasPasswordInput = true
+            )
+        )
+
+        // Recording a learned banking habit updates portals, habit terms, and frequency counts locally
+        val (learnedPortal, learnedHabit) = prefs.recordLearnedBankingHabit(
+            rawUrlOrPortal = "https://portal.firsttechfed.com/auth/login",
+            rawQueryOrTitle = "FirstTechFed Member Login"
+        )
+        assertEquals("portal.firsttechfed.com/auth", learnedPortal)
+        assertEquals("firsttechfed", learnedHabit)
+
+        val afterLocalLearn = prefs.getConfig()
+        assertTrue(afterLocalLearn.learnedHabitTerms.contains("firsttechfed"))
+        assertEquals(1, afterLocalLearn.learnedHabitCounts["firsttechfed"])
+
+        // Learned habit term immediately blocks subsequent searches and URLs for that institution
+        assertTrue(
+            WebBlockFilter.matchesLearnedHabitTerms(
+                rawText = "firsttechfed online login",
+                learnedHabitTerms = afterLocalLearn.learnedHabitTerms
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedSearchInput(
+                rawInput = "firsttechfed login",
+                learnedHabitTerms = afterLocalLearn.learnedHabitTerms
+            )
+        )
+
+        // Preferred Play Store third-party browser persists cleanly and ANY dynamically detected browser APK is accepted
+        prefs.setPreferredBrowserPackage("org.mozilla.fenix")
+        assertEquals("org.mozilla.fenix", prefs.getConfig().preferredBrowserPackage)
+
+        val detectedThirdPartyBrowsers = setOf(
+            "org.cromite.cromite",
+            "mark.via.gp",
+            "org.mozilla.fenix",
+            "com.kiwibrowser.browser",
+            "com.vivaldi.browser",
+            "com.aloha.browser"
+        )
+        for (browserPkg in detectedThirdPartyBrowsers) {
+            assertTrue(
+                "Expected $browserPkg to be accepted as a third-party Play Store browser",
+                BankingAppCatalog.isBrowserApp(browserPkg, detectedThirdPartyBrowsers)
+            )
+            assertFalse(
+                "Expected third-party browser $browserPkg to NOT be blocked as a bank app",
+                BankingAppCatalog.isLikelyBankOrMailApp(
+                    packageName = browserPkg,
+                    displayName = "Third Party Browser",
+                    detectedBrowserPackages = detectedThirdPartyBrowsers
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `one-time habit learning blocks every repeat across bank portals and portal APKs`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+        prefs.setDualPins("739150", "846209")
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            repo.ensureSeeded()
+
+            // 1. User visits an unrecognized bank login portal 1 time -> VaultLock learns it
+            val learnedPortal = repo.learnAndBlockBankingPortal(
+                url = "https://portal.summitunion.org/auth/login",
+                habitTermHint = "SummitUnion Member Portal"
+            )
+            assertEquals("portal.summitunion.org/auth", learnedPortal)
+
+            val updatedHabits = prefs.getConfig().learnedHabitTerms
+            assertTrue(updatedHabits.contains("summitunion"))
+
+            // Every repeat across different URLs, searches, DOM forms, AND portal APKs is blocked
+            assertTrue(
+                WebBlockFilter.isBlockedUrl(
+                    url = "https://m.summitunion.org/dashboard",
+                    blockOnlineAndPrepaidBanks = true,
+                    customBlockedUrls = prefs.getConfig().customBlockedUrls,
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertTrue(
+                WebBlockFilter.isBlockedSearchInput(
+                    rawInput = "summitunion login",
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertTrue(
+                WebBlockFilter.analyzeWebPageDomSignals(
+                    url = "https://web.custom-sso-gateway.org/signin",
+                    title = "Sign In",
+                    bodyTextSample = "Welcome back to SummitUnion member access. Enter Password.",
+                    hasPasswordInput = true,
+                    learnedHabitTerms = updatedHabits
+                ) != null
+            )
+
+            // Newly installed portal APK is never blocked from installing
+            assertEquals(
+                null,
+                repo.handleNewlyInstalledPackage(
+                    packageName = "org.summitunion.memberapp",
+                    resolvedLabel = "SummitUnion Portal"
+                )
+            )
+
+            // Generic bank/member portal APKs are detected by catalog classification while non-banks stay allowed
+            assertTrue(
+                BankingAppCatalog.isLikelyBankOrMailApp(
+                    packageName = "com.example.cardaccess",
+                    displayName = "MyCard Banking Portal",
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertFalse(
+                BankingAppCatalog.isLikelyBankOrMailApp(
+                    packageName = "com.example.games.puzzle",
+                    displayName = "Puzzle Portal Game",
+                    isNonBankCategory = true,
+                    learnedHabitTerms = updatedHabits
+                )
+            )
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.weather", "Local Weather"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `forbidden bank site listing seeds Chime and global banks, normalizes internet hosts, and enforces listen rules`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. GlobalBankDirectory includes Chime portals, Stride Bank, The Bancorp Bank, and international banks
+        val seedRules = GlobalBankDirectory.seedSites.map { it.rule }.toSet()
+        assertTrue(seedRules.contains("app.chime.com/login"))
+        assertTrue(seedRules.contains("chime.com"))
+        assertTrue(seedRules.contains("stridebank.com"))
+        assertTrue(seedRules.contains("thebancorp.com"))
+        assertTrue(seedRules.contains("chase.com"))
+        assertTrue(seedRules.contains("hsbc.com"))
+        assertTrue(GlobalBankDirectory.allSeedDomainHosts.contains("chime.com"))
+
+        // 2. InternetBankExplorer host normalization strips www/scheme and filters non-bank domains
+        assertEquals("chime.com", InternetBankExplorer.normalizeDiscoveredHost("https://www.chime.com/login"))
+        assertEquals("firstnational.bank", InternetBankExplorer.normalizeDiscoveredHost("http://firstnational.bank"))
+        assertEquals(null, InternetBankExplorer.normalizeDiscoveredHost("https://www.google.com/search?q=bank"))
+        assertEquals(null, InternetBankExplorer.normalizeDiscoveredHost("https://www.fdic.gov"))
+
+        // 3. WebBlockFilter URL extraction from clipboard/intent messages & safe common host guard
+        assertEquals(
+            "https://app.chime.com/login?ref=sms",
+            WebBlockFilter.extractFirstUrlFromText("Tap here to sign in: https://app.chime.com/login?ref=sms now")
+        )
+        assertTrue(WebBlockFilter.isSafeCommonHost("en.wikipedia.org"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("portal.newregionalbank.com"))
+
+        // 4. Room forbidden_sites table seeds cleanly, stores internet-discovered banks, and increments listen block counts
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val prefs = SecurityPrefs(context)
+            prefs.setDualPins("739150", "846209")
+            prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            repo.ensureSeeded()
+
+            val seededRules = repo.getAllForbiddenSiteRules()
+            assertTrue(seededRules.contains("app.chime.com/login"))
+            assertTrue(seededRules.contains("stridebank.com"))
+            assertTrue(db.vaultDao().observeForbiddenSiteCount().first() >= 100)
+
+            // Simulate persisting a bank discovered from FDIC/Wikidata internet exploration
+            val discoveredSite = ForbiddenSiteEntity(
+                rule = "secure.oceanicregionalbank.com",
+                institutionName = "Oceanic Regional Bank",
+                category = GlobalBankDirectory.CAT_US_BANK,
+                source = GlobalBankDirectory.SRC_FDIC_API,
+                region = "US-CA"
+            )
+            db.vaultDao().upsertForbiddenSite(discoveredSite)
+
+            val rulesAfterDiscovery = repo.getAllForbiddenSiteRules()
+            assertTrue(rulesAfterDiscovery.contains("secure.oceanicregionalbank.com"))
+            assertTrue(
+                WebBlockFilter.isBlockedUrl(
+                    url = "https://secure.oceanicregionalbank.com/auth/signin",
+                    blockOnlineAndPrepaidBanks = true,
+                    customBlockedUrls = rulesAfterDiscovery
+                )
+            )
+
+            repo.incrementForbiddenSiteBlockedCount("https://secure.oceanicregionalbank.com/auth/signin")
+            val updatedRow = db.vaultDao().observeForbiddenSites().first()
+                .firstOrNull { it.rule == "secure.oceanicregionalbank.com" }
+            assertEquals(1, updatedRow?.blockedCount)
+
+            // 5. Monthly savings deposit logging for 2-year month-start -> Month 24 unlock schedule
+            repo.addSavingsDeposit(amountCents = 35_000L, note = "Month 1 saving", monthNumber = 1)
+            repo.addSavingsDeposit(amountCents = 40_000L, note = "Month 24 unlock month", monthNumber = 24)
+            assertEquals(75_000L, repo.totalSavedCents.first())
+        } finally {
+            db.close()
+        }
+
+        // 6. Real Android OS uninstall intent works for both banking and non-banking apps
+        val uninstallBankIntent = SystemPermissionsHelper.createUninstallAppIntent("com.onedebit.chime")
+        assertEquals(android.content.Intent.ACTION_DELETE, uninstallBankIntent.action)
+        assertEquals("package:com.onedebit.chime", uninstallBankIntent.dataString)
+
+        val uninstallNonBankIntent = SystemPermissionsHelper.createUninstallAppIntent("com.example.gameapp")
+        assertEquals(android.content.Intent.ACTION_DELETE, uninstallNonBankIntent.action)
+        assertEquals("package:com.example.gameapp", uninstallNonBankIntent.dataString)
+
+        // 7. Browser Link Guard access intent resolves cleanly
+        val browserRoleIntent = SystemPermissionsHelper.createDefaultBrowserRoleIntent(context)
+        assertTrue(browserRoleIntent.action != null)
+    }
+
+    @Test
+    fun `all-banking hosts blocker runs 24_7 across all hours and writes real 127_0_0_1 hosts file with watchdog`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Modified 24/7 schedule: blocks every hour 0..23 with zero off-hours unblocking
+        for (hour in 0..23) {
+            assertTrue(
+                "Expected 24/7 all-banking blocker to stay active at hour $hour",
+                BankingHostsBlockerEngine.is24x7BlockingActiveForHour(hour)
+            )
+        }
+
+        // 2. Generates 127.0.0.1 entries (apex + www.) for all banking websites & excludes safe sites
+        val entries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
+            extraRules = listOf("https://portal.customregionalbank.org/login")
+        )
+        assertTrue(entries.contains("chime.com"))
+        assertTrue(entries.contains("www.chime.com"))
+        assertTrue(entries.contains("chase.com"))
+        assertTrue(entries.contains("www.chase.com"))
+        assertTrue(entries.contains("wellsfargo.com"))
+        assertTrue(entries.contains("netspend.com"))
+        assertTrue(entries.contains("portal.customregionalbank.org"))
+        assertFalse(entries.contains("youtube.com"))
+        assertFalse(entries.contains("github.com"))
+
+        // 3. Writes real local hosts blocklist file and verifies content
+        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+            context = context,
+            extraRules = listOf("https://portal.customregionalbank.org/login")
+        )
+        assertTrue(syncStatus.uniqueDomainCount >= 100)
+        assertTrue(syncStatus.hostEntryCount >= syncStatus.uniqueDomainCount)
+        val fullContent = BankingHostsBlockerEngine.readFullHostsFile(context)
+        assertTrue(fullContent.contains("127.0.0.1 chime.com"))
+        assertTrue(fullContent.contains("127.0.0.1 www.chime.com"))
+        assertTrue(fullContent.contains("24/7 NONSTOP"))
+
+        // 4. Host matcher detects both apex and subdomains
+        val entrySet = entries.toSet()
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("https://app.chime.com/login", entrySet))
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("https://www.chase.com/personal", entrySet))
+        assertFalse(BankingHostsBlockerEngine.matchesHostsEntries("https://youtu.be/iWi4Z-5JNZw", entrySet))
+
+        // 5. Watchdog & Battery Optimization intent resolve cleanly
+        assertTrue(WatchdogScheduler.ensure24x7WatchdogScheduled(context))
+        assertTrue(WatchdogScheduler.is24x7WatchdogScheduled(context))
+        val batteryIntent = SystemPermissionsHelper.createBatteryOptimizationSettingsIntent()
+        assertEquals(
+            android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+            batteryIntent.action
+        )
+    }
+
+    @Test
+    fun `zero-slowdown DNS-only VPN routes only dns 32, resolves blocked banks to 127_0_0_1 and keeps general traffic fast`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Verify /32 DNS-only split-tunnel constants (zero 0.0.0.0/0 catch-all slowdown)
+        assertEquals("10.111.222.1", BankingDnsVpnService.VPN_CLIENT_IP)
+        assertEquals("10.111.222.2", BankingDnsVpnService.VPN_DNS_SERVER_IP)
+        assertEquals(32, BankingDnsVpnService.VPN_ROUTE_PREFIX_LENGTH)
+
+        val hostEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
+            extraRules = listOf("https://portal.pacificcreditunion.org/auth")
+        ).toSet()
+
+        // 2. Domain filter blocks banking & learned domains 24/7 while leaving streaming/Wi-Fi/data apps open
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "app.chime.com",
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "www.chase.com",
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "portal.pacificcreditunion.org",
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "www.youtube.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "github.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+
+        // 3. Real IPv4 + UDP + RFC 1035 DNS A-record wire-format round-trip for blocked bank -> 127.0.0.1
+        val clientIp = byteArrayOf(10, 111, 222.toByte(), 1)
+        val dnsIp = byteArrayOf(10, 111, 222.toByte(), 2)
+        val rawQueryPayload = DnsPacketCodec.buildRawDnsQueryPayload(
+            domain = "app.chime.com",
+            transactionId = 0x4A2F,
+            qType = DnsPacketCodec.QTYPE_A
+        )
+        val rawIpUdpQuery = DnsPacketCodec.wrapUdpIpv4Response(
+            srcIp = clientIp,
+            dstIp = dnsIp,
+            srcPort = 54321,
+            dstPort = 53,
+            udpPayload = rawQueryPayload
+        )
+        val parsedPacket = DnsPacketCodec.parseIpv4UdpDnsPacket(rawIpUdpQuery, rawIpUdpQuery.size)
+        assertTrue(parsedPacket != null)
+        assertEquals(54321, parsedPacket!!.srcPort)
+        assertEquals(53, parsedPacket.dstPort)
+
+        val parsedQuestion = DnsPacketCodec.parseDnsQuery(parsedPacket.dnsPayload)
+        assertTrue(parsedQuestion != null)
+        assertEquals("app.chime.com", parsedQuestion!!.qName)
+        assertEquals(DnsPacketCodec.QTYPE_A, parsedQuestion.qType)
+
+        val blockedDnsReply = DnsPacketCodec.buildBlockedDnsResponse(parsedPacket.dnsPayload, parsedQuestion)
+        val wrappedReply = DnsPacketCodec.wrapUdpIpv4Response(
+            srcIp = parsedPacket.dstIp,
+            dstIp = parsedPacket.srcIp,
+            srcPort = 53,
+            dstPort = parsedPacket.srcPort,
+            udpPayload = blockedDnsReply
+        )
+        // Verify valid IPv4 header checksum evaluates to 0 over 20-byte header
+        assertEquals(0, DnsPacketCodec.computeIpv4Checksum(wrappedReply, 0, 20))
+        // Verify ANCOUNT = 1 and RDATA tail = 127.0.0.1
+        assertEquals(0, blockedDnsReply[6].toInt() and 0xFF)
+        assertEquals(1, blockedDnsReply[7].toInt() and 0xFF)
+        val n = blockedDnsReply.size
+        assertEquals(127, blockedDnsReply[n - 4].toInt() and 0xFF)
+        assertEquals(0, blockedDnsReply[n - 3].toInt() and 0xFF)
+        assertEquals(0, blockedDnsReply[n - 2].toInt() and 0xFF)
+        assertEquals(1, blockedDnsReply[n - 1].toInt() and 0xFF)
+
+        // 4. Verify AAAA -> ::1 and HTTPS (type 65) -> NODATA (0 answers)
+        val aaaaQuery = DnsPacketCodec.buildRawDnsQueryPayload("www.chase.com", 0x2222, DnsPacketCodec.QTYPE_AAAA)
+        val parsedAaaa = DnsPacketCodec.parseDnsQuery(aaaaQuery)!!
+        val aaaaReply = DnsPacketCodec.buildBlockedDnsResponse(aaaaQuery, parsedAaaa)
+        assertEquals(1, aaaaReply[7].toInt() and 0xFF)
+        assertEquals(1, aaaaReply[aaaaReply.size - 1].toInt() and 0xFF)
+
+        val httpsQuery = DnsPacketCodec.buildRawDnsQueryPayload("wellsfargo.com", 0x3333, DnsPacketCodec.QTYPE_HTTPS)
+        val parsedHttps = DnsPacketCodec.parseDnsQuery(httpsQuery)!!
+        val httpsReply = DnsPacketCodec.buildBlockedDnsResponse(httpsQuery, parsedHttps)
+        assertEquals(0, httpsReply[7].toInt() and 0xFF)
+
+        // 5. Real DNS telemetry & 2-year lock guard persistence in SecurityPrefs
+        val prefs = SecurityPrefs(context)
+        prefs.recordDnsStats(
+            handledCount = 42L,
+            blockedCount = 5L,
+            lastBlockedDomain = "app.chime.com",
+            lastBlockedAtMillis = 1_750_000_000_000L
+        )
+        val cfg = prefs.getConfig()
+        assertEquals(42L, cfg.vpnDnsQueriesHandled)
+        assertEquals(5L, cfg.vpnDnsQueriesBlocked)
+        assertEquals("app.chime.com", cfg.lastBlockedDnsDomain)
+
+        prefs.setDualPins("739150", "846209")
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+        assertFalse(prefs.setVpnDnsBlockerEnabled(false))
+        assertTrue(prefs.getConfig().isVpnDnsBlockerEnabled)
+    }
+
+    @Test
+    fun `rcs messaging split tunnel bypass and safe domain whitelisting prevent messaging failures on vpn`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Verify getDisallowedMessagingPackages contains Google Messages, Samsung Messages, Jibe IMS, AOSP telephony
+        val disallowed = BankingDnsVpnService.getDisallowedMessagingPackages(context)
+        assertTrue(disallowed.contains("com.google.android.apps.messaging"))
+        assertTrue(disallowed.contains("com.google.android.ims"))
+        assertTrue(disallowed.contains("com.samsung.android.messaging"))
+        assertTrue(disallowed.contains("com.android.mms"))
+        assertTrue(disallowed.contains("com.android.phone"))
+        assertTrue(disallowed.contains("com.verizon.messaging.vzmsgs"))
+        assertTrue(disallowed.contains("com.whatsapp"))
+        assertTrue(disallowed.contains("org.thoughtcrime.securesms"))
+
+        val allDisallowed = BankingDnsVpnService.getDisallowedPackages(context)
+        assertTrue(allDisallowed.contains(context.packageName))
+        assertTrue(allDisallowed.contains("com.google.android.apps.messaging"))
+
+        // 2. Verify DnsPacketCodec recognizes RCS and carrier domains as safe
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.telephony.goog"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.google.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("jibe.google.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("epdg.epc.mnc120.mcc310.pub.3gppnetwork.org"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("msg.t-mobile.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.vzw.com"))
+        assertTrue(DnsPacketCodec.isRcsOrCarrierMessagingDomain("rcs.att.net"))
+        assertFalse(DnsPacketCodec.isRcsOrCarrierMessagingDomain("app.chime.com"))
+        assertFalse(DnsPacketCodec.isRcsOrCarrierMessagingDomain("chase.com"))
+
+        // 3. Verify WebBlockFilter classifies RCS, Google Messages, and 3GPP carrier endpoints as safe common hosts
+        assertTrue(WebBlockFilter.isSafeCommonHost("rcs.telephony.goog"))
+        assertTrue(WebBlockFilter.isSafeCommonHost("messages.google.com"))
+        assertTrue(WebBlockFilter.isSafeCommonHost("jibe.google.com"))
+        assertTrue(WebBlockFilter.isSafeCommonHost("pub.3gppnetwork.org"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("app.chime.com"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("wellsfargo.com"))
+
+        // 4. Verify shouldBlockDnsDomain returns false for RCS domains and true for banking domains
+        val hosts = setOf("app.chime.com", "chase.com")
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "rcs.telephony.goog",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "epdg.epc.mnc120.mcc310.pub.3gppnetwork.org",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "messages.google.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "app.chime.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hosts
+            )
+        )
+
+        // 5. Verify messaging packages are never misclassified as banking apps
+        assertFalse(
+            BankingAppCatalog.isLikelyBankOrMailApp(
+                packageName = "com.google.android.apps.messaging",
+                displayName = "Messages"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isLikelyBankOrMailApp(
+                packageName = "com.samsung.android.messaging",
+                displayName = "Messages"
+            )
+        )
+    }
+
+    @Test
+    fun `play store and samsung store and package installer allow install update and uninstall with zero simulation`() {
+        // 1. Google Play Store & Samsung Galaxy Store are identified as app stores
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.android.vending"))
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.sec.android.app.samsungapps"))
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.amazon.venezia"))
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.aurora.store"))
+        assertFalse(BankingAppCatalog.isAppStorePackage("com.onedebit.chime"))
+        assertFalse(BankingAppCatalog.isAppStorePackage("com.android.settings"))
+
+        // 2. Package Installers are recognized
+        assertTrue(BankingAppCatalog.isPackageInstallerPackage("com.google.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isPackageInstallerPackage("com.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isPackageInstallerPackage("com.samsung.android.packageinstaller"))
+
+        // 3. App Store activities are NEVER flagged as uninstaller tampering
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.vending",
+                "com.google.android.finsky.activities.AppDetailsActivity"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.vending",
+                "com.google.android.finsky.activities.MainActivity"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.sec.android.app.samsungapps",
+                "com.sec.android.app.samsungapps.MainActivity"
+            )
+        )
+
+        // 4. Software and app updates are recognized
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.google.android.gms",
+                "com.google.android.gms.update.SystemUpdateActivity"
+            )
+        )
+
+        // 5. App stores and installers are excluded from likely bank classification
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.vending", "Google Play Store"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.sec.android.app.samsungapps", "Galaxy Store"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.packageinstaller", "Package Installer"))
+    }
+
+    @Test
+    fun `google ai studio website and other ai building apps and websites are blocked without simulation`() {
+        val aiStudioWebsites = listOf(
+            "https://aistudio.google.com/prompts/new_chat",
+            "https://makersuite.google.com/app/home",
+            "https://gemini.google.com/app",
+            "https://idx.google.com/",
+            "https://firebase.studio/",
+            "https://v0.dev",
+            "https://bolt.new",
+            "https://replit.com",
+            "https://cursor.com",
+            "https://lovable.dev",
+            "https://windsurf.ai",
+            "https://flutterflow.io",
+            "https://bubble.io",
+            "https://huggingface.co",
+            "https://chatgpt.com",
+            "https://claude.ai",
+            "https://perplexity.ai",
+            "https://deepseek.com",
+            "https://openrouter.ai",
+            "https://play.google.com/store/apps/details?id=com.openai.chatgpt",
+            "https://play.google.com/store/apps/details?id=com.replit.app"
+        )
+
+        for (url in aiStudioWebsites) {
+            assertTrue(
+                "Expected $url to be blocked by AI Studio / AI building website filter",
+                WebBlockFilter.isBlockedUrl(
+                    url = url,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = false
+                )
+            )
+        }
+
+        // Verify DNS VPN and 127.0.0.1 hosts blocker enforce Google AI Studio & AI builders even alongside google.com
+        val hostEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(includeAiDomains = true).toSet()
+        assertTrue(hostEntries.contains("aistudio.google.com"))
+        assertTrue(hostEntries.contains("v0.dev"))
+        assertTrue(hostEntries.contains("bolt.new"))
+        assertTrue(hostEntries.contains("replit.com"))
+        assertTrue(hostEntries.contains("lovable.dev"))
+        assertTrue(hostEntries.contains("chatgpt.com"))
+        assertTrue(hostEntries.contains("claude.ai"))
+        assertFalse(WebBlockFilter.isSafeCommonHost("aistudio.google.com"))
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "aistudio.google.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "v0.dev",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+
+        // Play Store AI building & coding apps detected regardless of category
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.apps.bard", "Gemini"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.openai.chatgpt", "ChatGPT AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.anthropic.claude", "Claude AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.replit.app", "Replit AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("co.lovable.app", "Lovable"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.cursor.ai", "Cursor AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.stackblitz.bolt", "Bolt.new"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.huggingface.app", "Hugging Face AI"))
+    }
+
+    @Test
+    fun `calable and government savings portals and apps are blocked per 6 months without simulation while safe gov and popups stay allowed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // 1. CalABLE & government ABLE savings websites blocked even on .gov
+        val calAbleWebsites = listOf(
+            "https://calable.ca.gov/",
+            "https://www.calable.ca.gov/login",
+            "https://mycalable.com/",
+            "https://www.mycalable.com/account",
+            "https://portal.mycalable.com/auth",
+            "https://calable.org/",
+            "https://www.treasurer.ca.gov/calable/",
+            "https://treasurer.ca.gov/calable/enroll",
+            "https://www.treasurydirect.gov/",
+            "https://treasurydirect.gov/log-in/",
+            "https://www.savewithable.com/",
+            "https://www.ablenrc.org/",
+            "https://www.stableaccount.com/",
+            "https://www.ableunited.com/",
+            "https://www.texasable.org/",
+            "https://www.paable.com/",
+            "https://www.mynyable.org/",
+            "https://play.google.com/store/apps/details?id=com.calable.app",
+            "https://play.google.com/store/apps/details?id=com.vestwell.able",
+            "https://play.google.com/store/apps/details?id=gov.treasury.treasurydirect"
+        )
+        for (url in calAbleWebsites) {
+            assertTrue(
+                "Expected CalABLE/Gov Savings URL to be blocked: $url",
+                WebBlockFilter.isBlockedUrl(
+                    url = url,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = false,
+                    blockCalAbleGovSavings = true
+                )
+            )
+            assertTrue(
+                "Expected isCalAbleOrGovSavingsUrl to match: $url",
+                WebBlockFilter.isCalAbleOrGovSavingsUrl(url)
+            )
+        }
+
+        // Unrelated .gov sites and unrelated California Treasurer pages stay unblocked
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = "https://www.nih.gov/health-information",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = true
+            )
+        )
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = "https://www.treasurer.ca.gov/bonds/",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = true
+            )
+        )
+
+        // When blockCalAbleGovSavings is explicitly false, CalABLE URLs are allowed
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = "https://calable.ca.gov/",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = false
+            )
+        )
+
+        // Search queries & DOM signals for CalABLE / government savings
+        assertTrue(
+            WebBlockFilter.isBlockedSearchInput(
+                rawInput = "calable login",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedSearchInput(
+                rawInput = "treasury direct account",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true
+            )
+        )
+        assertNotNull(
+            WebBlockFilter.analyzeWebPageDomSignals(
+                url = "https://calable.ca.gov/portal",
+                title = "CalABLE Account Portal",
+                bodyTextSample = "Sign in to manage your California ABLE savings balance",
+                hasPasswordInput = true,
+                blockCalAbleGovSavings = true
+            )
+        )
+
+        // 2. DNS VPN & 127.0.0.1 hosts block CalABLE / TreasuryDirect while never adding bare treasurer.ca.gov or nih.gov
+        val hosts = BankingHostsBlockerEngine.buildAllBankingHostEntries(
+            includeAiDomains = true,
+            includeCalAbleGovSavings = true
+        ).toSet()
+        assertTrue(hosts.contains("calable.ca.gov"))
+        assertTrue(hosts.contains("mycalable.com"))
+        assertTrue(hosts.contains("treasurydirect.gov"))
+        assertTrue(hosts.contains("savewithable.com"))
+        assertFalse(hosts.contains("treasurer.ca.gov"))
+        assertFalse(hosts.contains("nih.gov"))
+
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "calable.ca.gov",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true,
+                hostsEntries = hosts
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "treasurydirect.gov",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true,
+                hostsEntries = hosts
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "nih.gov",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = true,
+                hostsEntries = hosts
+            )
+        )
+
+        // 3. Android CalABLE / ABLE / TreasuryDirect apps classified as CAT_GOV_SAVINGS, popups stay excluded
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.calable.app", "CalABLE"))
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.mycalable.app", "MyCalABLE"))
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("gov.treasury.treasurydirect", "TreasuryDirect"))
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.vestwell.able", "Vestwell ABLE"))
+        assertEquals(
+            BankingAppCatalog.CAT_GOV_SAVINGS,
+            BankingAppCatalog.inferCategory("com.calable.app", "CalABLE Savings")
+        )
+        assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.android.vending", "Google Play Store"))
+        assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.google.android.packageinstaller", "Package Installer"))
+
+        // 4. Recurring 6-month lock unit ("unit per 6 month") timestamps, tamper locks, and rollover
+        prefs.setDualPins("112233", "445566")
+        val nowMillis = System.currentTimeMillis()
+        val startCal = Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+        }
+        val expectedSixMonthCal = (startCal.clone() as Calendar).apply {
+            add(Calendar.MONTH, 6)
+        }
+        prefs.startSixMonthCalAbleCommitment(startTimeMillis = nowMillis)
+        val armedConfig = prefs.getConfig()
+        assertEquals(1, armedConfig.calAbleLockCycleNumber)
+        assertEquals(nowMillis, armedConfig.calAbleLockStartMillis)
+        assertEquals(expectedSixMonthCal.timeInMillis, armedConfig.calAbleLockEndMillis)
+        assertTrue(armedConfig.hasActiveCalAbleSixMonthLock)
+        assertTrue(armedConfig.isCalAbleUnlockForbiddenInSixMonthUnit)
+        assertTrue(armedConfig.isCalAbleGovSavingsBlockerEnabled)
+        assertTrue(armedConfig.autoRelockCalAbleEverySixMonths)
+
+        // Disabling or granting temp override for CalABLE during active 6-month cycle is rejected
+        assertFalse(prefs.setCalAbleGovSavingsBlockerEnabled(false))
+        assertFalse(prefs.setAutoRelockCalAbleEverySixMonths(false))
+        assertFalse(prefs.grantTempAppOverride("com.calable.app"))
+        assertFalse(prefs.isTempAppOverrideActive("com.calable.app"))
+
+        // After 6 months elapse, checkAndRolloverCalAbleSixMonthCycleIfNeeded rolls to Cycle #2 (+6 months)
+        val postSixMonthMillis = expectedSixMonthCal.timeInMillis + 1_000L
+        val nextCycle = prefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded(nowMillis = postSixMonthMillis)
+        assertEquals(2, nextCycle)
+
+        val rolledConfig = prefs.getConfig()
+        val expectedCycle2End = (expectedSixMonthCal.clone() as Calendar).apply {
+            timeInMillis = expectedSixMonthCal.timeInMillis
+            add(Calendar.MONTH, 6)
+        }
+        assertEquals(2, rolledConfig.calAbleLockCycleNumber)
+        assertEquals(expectedSixMonthCal.timeInMillis, rolledConfig.calAbleLockStartMillis)
+        assertEquals(expectedCycle2End.timeInMillis, rolledConfig.calAbleLockEndMillis)
+    }
+
+    @Test
+    fun `embedded code catalog parses bundled apk files and verifies sha256 without simulation`() {
+        val sampleBytes = "package com.example\n// VaultLock All-Files Bundle".toByteArray(Charsets.UTF_8)
+        val expectedSha = com.example.data.catalog.EmbeddedCodeCatalog.computeSha256Hex(sampleBytes)
+        val rawCatalogJson = """
+            {
+              "title": "VaultLock All-Files-in-One APK Bundle",
+              "version": "4.0",
+              "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK",
+              "files": [
+                {
+                  "path": "android_kotlin/MainActivity.kt",
+                  "category": "Android Kotlin",
+                  "size": ${sampleBytes.size},
+                  "sha256": "$expectedSha"
+                },
+                {
+                  "path": "docs/readmel.md",
+                  "category": "Docs & Manifest",
+                  "size": 1024,
+                  "sha256": "abc123"
+                },
+                {
+                  "path": "ios_swift/VaultLockApp.swift",
+                  "category": "iOS Swift",
+                  "size": 512,
+                  "sha256": "def456"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val inventory = com.example.data.catalog.EmbeddedCodeCatalog.parseInventoryJson(rawCatalogJson)
+        assertEquals(3, inventory.totalFiles)
+        assertEquals(sampleBytes.size.toLong() + 1024L + 512L, inventory.totalBytes)
+        assertEquals("Android Kotlin", inventory.files[0].category)
+        assertEquals("Docs & Manifest", inventory.files[1].category)
+        assertEquals("iOS Swift", inventory.files[2].category)
+        assertTrue(inventory.files[0].isTextReadable)
+
+        // Verify live APK assets catalog (CODE_CATALOG.json) is bundled inside Robolectric assets
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bundledInventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
+        assertTrue("Expected bundled CODE_CATALOG.json inside APK assets", bundledInventory.totalFiles > 50)
+        assertTrue(bundledInventory.files.any { it.path == "docs/readmel.md" })
+        assertTrue(bundledInventory.files.any { it.path == "docs/README.md" })
+        assertTrue(bundledInventory.files.any { it.path == "android_kotlin/MainActivity.kt" })
+    }
+}

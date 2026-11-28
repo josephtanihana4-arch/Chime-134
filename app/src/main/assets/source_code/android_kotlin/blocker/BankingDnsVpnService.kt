@@ -95,12 +95,13 @@ class BankingDnsVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         val cfg = repository.securityPrefs.getConfig()
-        if (action == ACTION_STOP && !cfg.hasActiveTwoYearLock) {
+        val hasAnyLock = cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock
+        if (action == ACTION_STOP && !hasAnyLock) {
             stopVpnAndSelf()
             return START_NOT_STICKY
         }
 
-        if (!cfg.isVpnDnsBlockerEnabled && !cfg.hasActiveTwoYearLock) {
+        if (!cfg.isVpnDnsBlockerEnabled && !hasAnyLock) {
             stopVpnAndSelf()
             return START_NOT_STICKY
         }
@@ -132,7 +133,7 @@ class BankingDnsVpnService : VpnService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val cfg = repository.securityPrefs.getConfig()
-        if ((cfg.isProtectionActive || cfg.hasActiveTwoYearLock) &&
+        if ((cfg.isProtectionActive || cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock) &&
             cfg.isVpnDnsBlockerEnabled &&
             prepare(this) == null
         ) {
@@ -177,9 +178,11 @@ class BankingDnsVpnService : VpnService() {
 
     private fun rebuildHostsSnapshot(cfg: VaultSecurityConfig, forbiddenRules: Set<String>) {
         val combined = forbiddenRules + cfg.customBlockedUrls + cfg.learnedBankPortals
+        val includeCalAble = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
         cachedHostsEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
             extraRules = combined,
-            includeAiDomains = cfg.isAiStudioWebBlockerEnabled
+            includeAiDomains = cfg.isAiStudioWebBlockerEnabled,
+            includeCalAbleGovSavings = includeCalAble
         ).toSet()
     }
 
@@ -298,6 +301,7 @@ class BankingDnsVpnService : VpnService() {
                 val question = DnsPacketCodec.parseDnsQuery(parsedPacket.dnsPayload) ?: continue
 
                 val cfg = cachedConfig
+                val calAbleBlocked = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
                 val totalHandled = handledCounter.incrementAndGet()
                 val shouldBlock = BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
                     cfg.isVpnDnsBlockerEnabled &&
@@ -307,7 +311,8 @@ class BankingDnsVpnService : VpnService() {
                         blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
                         customAndForbiddenRules = cachedForbiddenRules + cfg.customBlockedUrls + cfg.learnedBankPortals,
                         hostsEntries = cachedHostsEntries,
-                        learnedHabitTerms = cfg.learnedHabitTerms
+                        learnedHabitTerms = cfg.learnedHabitTerms,
+                        blockCalAbleGovSavings = calAbleBlocked
                     )
 
                 if (shouldBlock) {

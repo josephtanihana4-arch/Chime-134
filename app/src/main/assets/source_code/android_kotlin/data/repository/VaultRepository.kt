@@ -214,6 +214,8 @@ class VaultRepository(
         )
         val canonical = learnedPortal ?: return@withContext null
         val pattern = (habitTermHint?.takeIf { it.isNotBlank() } ?: learnedHabit ?: canonical).lowercase()
+        val isCalAble = com.example.blocker.WebBlockFilter.isCalAbleOrGovSavingsUrl(url) ||
+            com.example.blocker.WebBlockFilter.isForbiddenCalAbleQueryText(pattern)
         val resolvedCategory = if (canonical.contains("chime") || pattern.contains("chime")) {
             HabitCategory.PREPAID_LOGIN
         } else {
@@ -224,10 +226,10 @@ class VaultRepository(
                 ForbiddenSiteEntity(
                     rule = canonical,
                     institutionName = habitTermHint?.takeIf { it.isNotBlank() }?.take(64) ?: canonical,
-                    category = if (resolvedCategory == HabitCategory.PREPAID_LOGIN) {
-                        GlobalBankDirectory.CAT_PREPAID_LOGIN
-                    } else {
-                        GlobalBankDirectory.CAT_US_BANK
+                    category = when {
+                        isCalAble -> GlobalBankDirectory.CAT_GOV_SAVINGS
+                        resolvedCategory == HabitCategory.PREPAID_LOGIN -> GlobalBankDirectory.CAT_PREPAID_LOGIN
+                        else -> GlobalBankDirectory.CAT_US_BANK
                     },
                     source = sourceOverride,
                     region = "LEARNED",
@@ -259,16 +261,18 @@ class VaultRepository(
         )
         val pattern = (learnedHabit ?: targetLabel.lowercase()).take(120)
         val portal = (learnedPortal ?: com.example.blocker.WebBlockFilter.extractHostFromUrl(urlOrPortal).ifBlank { pattern }).take(256)
+        val isCalAble = com.example.blocker.WebBlockFilter.isCalAbleOrGovSavingsUrl(urlOrPortal) ||
+            com.example.blocker.WebBlockFilter.isForbiddenCalAbleQueryText(targetLabel)
         if (!isSearchQuery && portal.contains('.')) {
             dao.insertForbiddenSitesIfMissing(
                 listOf(
                     ForbiddenSiteEntity(
                         rule = portal,
                         institutionName = targetLabel.take(64).ifBlank { portal },
-                        category = if (habitCategory == HabitCategory.PREPAID_LOGIN) {
-                            GlobalBankDirectory.CAT_PREPAID_LOGIN
-                        } else {
-                            GlobalBankDirectory.CAT_US_BANK
+                        category = when {
+                            isCalAble -> GlobalBankDirectory.CAT_GOV_SAVINGS
+                            habitCategory == HabitCategory.PREPAID_LOGIN -> GlobalBankDirectory.CAT_PREPAID_LOGIN
+                            else -> GlobalBankDirectory.CAT_US_BANK
                         },
                         source = GlobalBankDirectory.SRC_LINK_GUARD_LEARNED,
                         region = "LEARNED",

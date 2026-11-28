@@ -1,287 +1,583 @@
 {
-  "title": "VaultLock All-in-One Codebase",
+  "title": "VaultLock All-Files-in-One APK Bundle",
   "version": "4.0",
-  "architecture": "Dual Native Android (Kotlin + Room) & iOS (SwiftUI + Xcode)",
+  "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK",
   "files": [
     {
       "path": "AndroidManifest.xml",
-      "size": 12762,
-      "sha256": "a8efe423c8b6199af0d7d19773ab5ba28368400a4774bb7fbc00465bdd442e3c"
-    },
-    {
-      "path": "metadata.json",
-      "size": 291,
-      "sha256": "d71a3905f3d860009b3261c8c7f6990fa3f85054fea45bb7315869dc99649118"
+      "category": "Docs & Manifest",
+      "size": 13832,
+      "sha256": "a7158e9126cfe8057c03c5e16ffc38817fa552022816d42c7b7edd275ecc85c2"
     },
     {
       "path": "android_kotlin/MainActivity.kt",
-      "size": 37142,
-      "sha256": "156d87ad3ed96dfa034d918ceb274a9b4fba64a254ad4eab04395830a8725e66"
+      "category": "Android Kotlin",
+      "size": 38338,
+      "sha256": "f2187e5e50de08524589f0dee3e4bbabffbd201a61036db2e93c99f5544119f3"
     },
     {
       "path": "android_kotlin/blocker/BankingDnsVpnService.kt",
-      "size": 26156,
-      "sha256": "8ec5926dff26c306d8ffc081a2f8707b7f0b53dcb98d8d5d61938647ee43176e"
-    },
-    {
-      "path": "android_kotlin/blocker/BlockerMonitorService.kt",
-      "size": 40195,
-      "sha256": "9c4133dd0a8d83922e4c946aff644d852683831e87d0d56993dab89faea09c3c"
-    },
-    {
-      "path": "android_kotlin/blocker/DnsPacketCodec.kt",
-      "size": 15440,
-      "sha256": "0e99dd1f8df513c6eb3a3ded8541b19b5616c42f7f91bf53a6e42c50928606fb"
-    },
-    {
-      "path": "android_kotlin/blocker/PackageInstallReceiver.kt",
-      "size": 1598,
-      "sha256": "463af09692ca223a33e14fccaef56a4173ae4f0333ce39733836a44e2bb466e2"
-    },
-    {
-      "path": "android_kotlin/blocker/BootCompletedReceiver.kt",
-      "size": 1419,
-      "sha256": "c5dc90f7810838988d854f736518cf95f365daf4b2796880bcd054d37150ce14"
+      "category": "Android Kotlin",
+      "size": 26584,
+      "sha256": "6814abc873e89424ffd982dee172cd2db6662dbed66840382d53efcaf25ce495"
     },
     {
       "path": "android_kotlin/blocker/BankingHostsBlockerEngine.kt",
-      "size": 7382,
-      "sha256": "da2efc82ff0ec7a69b6b011c5ff0af10b47dc9fb284cca107b023bbe42f6182d"
+      "category": "Android Kotlin",
+      "size": 8647,
+      "sha256": "af4e8560ad28ffe65ace6547a59460fe03fb02590c14011718a6265fac468c6f"
     },
     {
-      "path": "android_kotlin/blocker/LinkGuardActivity.kt",
-      "size": 9215,
-      "sha256": "7249b591cf4989ea999c37967d2900958305e29066771f8779d0f096a567edbd"
+      "path": "android_kotlin/blocker/BlockedOverlayActivity.kt",
+      "category": "Android Kotlin",
+      "size": 27072,
+      "sha256": "76cea9e48152e21dcb20cb6b5d34277723d238ec63c0175ce0743876ca515849"
+    },
+    {
+      "path": "android_kotlin/blocker/BlockerMonitorService.kt",
+      "category": "Android Kotlin",
+      "size": 45647,
+      "sha256": "fab92e40fe29b088a50eae32f3c6751b85ee7779f0f8f3446c717eac175b71cb"
     },
     {
       "path": "android_kotlin/blocker/BlockerWatchdogJobService.kt",
+      "category": "Android Kotlin",
       "size": 5086,
       "sha256": "04bb79ed27cc58ac0563ad1cbb4c0878bea85103003c7697836250091e2a61e4"
     },
     {
-      "path": "android_kotlin/blocker/WebBlockFilter.kt",
-      "size": 38318,
-      "sha256": "9e28da3edf3ca72cc7fb9828b5fdf4a17df78511841c2bba126d9a46b30c7af3"
+      "path": "android_kotlin/blocker/BootCompletedReceiver.kt",
+      "category": "Android Kotlin",
+      "size": 1419,
+      "sha256": "c5dc90f7810838988d854f736518cf95f365daf4b2796880bcd054d37150ce14"
+    },
+    {
+      "path": "android_kotlin/blocker/DnsPacketCodec.kt",
+      "category": "Android Kotlin",
+      "size": 15776,
+      "sha256": "d21a2c76eee980be6f1687201e42783291af5044fd90aff2c34f3c1f736c5e6a"
+    },
+    {
+      "path": "android_kotlin/blocker/LinkGuardActivity.kt",
+      "category": "Android Kotlin",
+      "size": 10687,
+      "sha256": "477ae9d917484ab3232a88551982f0575ff0f669e07847ddc3a62e0d7c8bdb0e"
     },
     {
       "path": "android_kotlin/blocker/OverlayShieldWindow.kt",
-      "size": 12337,
-      "sha256": "cbaa6ea249517bc49f1fc78fa00787632e4449acb9c8ed4e18fad6f13d69c646"
+      "category": "Android Kotlin",
+      "size": 13348,
+      "sha256": "0a920eab4b73c16dff87a3ad5bbd4de75f1a9618f7a2a855f286a407ccc80bb9"
     },
     {
-      "path": "android_kotlin/blocker/BlockedOverlayActivity.kt",
-      "size": 25124,
-      "sha256": "0171e233f97ac0f51205f51a6549fc3c2f6884dd9281138aeb5889b2513f8926"
+      "path": "android_kotlin/blocker/PackageInstallReceiver.kt",
+      "category": "Android Kotlin",
+      "size": 1598,
+      "sha256": "463af09692ca223a33e14fccaef56a4173ae4f0333ce39733836a44e2bb466e2"
+    },
+    {
+      "path": "android_kotlin/blocker/WebBlockFilter.kt",
+      "category": "Android Kotlin",
+      "size": 43973,
+      "sha256": "25d44aad30e6c3544f630f0eb3d7c5ae5ad3b2d83c79136baac4485f29d36200"
+    },
+    {
+      "path": "android_kotlin/data/catalog/BankingAppCatalog.kt",
+      "category": "Android Kotlin",
+      "size": 40934,
+      "sha256": "7caff60dcdbfdbb8e7297dad5342a76c1fb5850c1d2981e0e31eae6edf53f91f"
+    },
+    {
+      "path": "android_kotlin/data/catalog/EmbeddedCodeCatalog.kt",
+      "category": "Android Kotlin",
+      "size": 5518,
+      "sha256": "7095b6e28bebdba3cb04968de619a1f95697b722b773cdc5673cbe65282cbe4c"
+    },
+    {
+      "path": "android_kotlin/data/catalog/GlobalBankDirectory.kt",
+      "category": "Android Kotlin",
+      "size": 33949,
+      "sha256": "ca8dfb934768e45d657a7ded2d35646a5c366b13896fb75e85a587e32ff6f61b"
     },
     {
       "path": "android_kotlin/data/db/VaultDao.kt",
+      "category": "Android Kotlin",
       "size": 3594,
       "sha256": "c68cb17c5a5bb846bc633c8eb839c866771ce597ef8a86ee46ab824e4109dd34"
     },
     {
-      "path": "android_kotlin/data/db/VaultEntities.kt",
-      "size": 1261,
-      "sha256": "5aaf18093b8c959e4c68459a3e4bd9fe3bb85482da397e40ab686e82d2148e93"
-    },
-    {
       "path": "android_kotlin/data/db/VaultDatabase.kt",
+      "category": "Android Kotlin",
       "size": 1898,
       "sha256": "abcfdc3983eee1cbbe3f99cc5132e7bd4eb4b9ba6eee11cfad99f1f79e50c8ff"
     },
     {
+      "path": "android_kotlin/data/db/VaultEntities.kt",
+      "category": "Android Kotlin",
+      "size": 1261,
+      "sha256": "5aaf18093b8c959e4c68459a3e4bd9fe3bb85482da397e40ab686e82d2148e93"
+    },
+    {
       "path": "android_kotlin/data/network/InternetBankExplorer.kt",
+      "category": "Android Kotlin",
       "size": 22997,
       "sha256": "b1bfca58488b6a30a0c4aadcfed0534d2fae2e10da45280a628dc8d8bc50b3a9"
     },
     {
-      "path": "android_kotlin/data/catalog/BankingAppCatalog.kt",
-      "size": 35715,
-      "sha256": "06969db087b9654275434eebc4274fcd6f784a7f1d6f708b3c83ba71f6727416"
-    },
-    {
-      "path": "android_kotlin/data/catalog/GlobalBankDirectory.kt",
-      "size": 32037,
-      "sha256": "8a69806d0c78f63aeeaa890bf5c5a73ccf71dbf62af6a324465e1ad179304e52"
-    },
-    {
       "path": "android_kotlin/data/repository/VaultRepository.kt",
-      "size": 20185,
-      "sha256": "0040da034a7b0ffb6e0a460cc3243951060687298da99cd65f90b9fea8c3a458"
+      "category": "Android Kotlin",
+      "size": 20659,
+      "sha256": "a3997f91fff8fcadd273d2780e3bdc060be49fa26d39177aa6cf4d9440136632"
     },
     {
-      "path": "android_kotlin/ui/VaultViewModel.kt",
-      "size": 59101,
-      "sha256": "bc4e0987b602d7bcd3984aa947a2fdc1d3dfef96196e71ba7356bf097fdffe22"
-    },
-    {
-      "path": "android_kotlin/ui/theme/Type.kt",
-      "size": 3508,
-      "sha256": "2fe1bf05de0769cdd4af1c9c8e5387d7d331c5daa597ff88fae346eac71121ae"
-    },
-    {
-      "path": "android_kotlin/ui/theme/Theme.kt",
-      "size": 2560,
-      "sha256": "e6924cfba69de797361fd146b4e37266411afd7426d50a374b8b196bbb5e0b52"
-    },
-    {
-      "path": "android_kotlin/ui/theme/Color.kt",
-      "size": 1016,
-      "sha256": "784644e6f85f3d8317938267d48e3a41c2eea5e681fc137ecdb54dfd011fd2ff"
-    },
-    {
-      "path": "android_kotlin/ui/screens/OnboardingSetupScreen.kt",
-      "size": 28447,
-      "sha256": "61d4eda36a1b53812e8fedd55322482a376eb1c4fddaad05a2c1ef1c33352abf"
-    },
-    {
-      "path": "android_kotlin/ui/screens/VaultDashboardScreen.kt",
-      "size": 57157,
-      "sha256": "b8b454846f2e3db2adbd6a090d9fe9f4cacfabbf39d7d746667abccc32ea3bc3"
-    },
-    {
-      "path": "android_kotlin/ui/screens/SecurityCenterScreen.kt",
-      "size": 32464,
-      "sha256": "89896ca36058d005155b4f94ae6f466cdb0760963f1cc3f880667d91266982b4"
-    },
-    {
-      "path": "android_kotlin/ui/screens/GamesAndGeminiHubScreen.kt",
-      "size": 18618,
-      "sha256": "d26d8cd311cbb36fa5f6e03d2e73d878d3d4b8bd736e277dc9df8bc581003631"
-    },
-    {
-      "path": "android_kotlin/ui/screens/BlockedAppsScreen.kt",
-      "size": 87305,
-      "sha256": "30cd2ee7f19bd01cc622295d794832b1008c71aff07bfb10545f0313ec78c99e"
-    },
-    {
-      "path": "android_kotlin/ui/components/PinComponents.kt",
-      "size": 14096,
-      "sha256": "fabe525d1c29dc91e248d6296946b8a215dd8e479a540f20e11b0b328232bb4c"
-    },
-    {
-      "path": "android_kotlin/security/SecurityPrefs.kt",
-      "size": 33695,
-      "sha256": "ba2d255e70ba57f77306ce946ada110fd568e4c3e28d6cbedcc50ccd829e67d8"
-    },
-    {
-      "path": "android_kotlin/security/SystemPermissionsHelper.kt",
-      "size": 10927,
-      "sha256": "1a7bb702100e65d433d5beb200d9273ba2001ee6c1a7706ad2eabdb44974ed3f"
+      "path": "android_kotlin/security/BlockerDeviceAdminReceiver.kt",
+      "category": "Android Kotlin",
+      "size": 4151,
+      "sha256": "64f168bafaa71b92c4d652c2761e978630bef5c73994e28f1aac8eb462a9bb23"
     },
     {
       "path": "android_kotlin/security/PinHasher.kt",
+      "category": "Android Kotlin",
       "size": 1823,
       "sha256": "a88a4d99167a1c05133a82a8988271b134e3fc2ddd2926f16f388a5c3443f085"
     },
     {
-      "path": "android_kotlin/security/BlockerDeviceAdminReceiver.kt",
-      "size": 4100,
-      "sha256": "60e13015af24bd17c15502c8945771e405fe31c02733465ed6fa200880caf881"
+      "path": "android_kotlin/security/SecurityPrefs.kt",
+      "category": "Android Kotlin",
+      "size": 40163,
+      "sha256": "55673bc4c61890915a18ed3020427e6f52ed8bc016c94a22138927ad2042d6b5"
     },
     {
-      "path": "ios_swift/Info.plist",
-      "size": 1301,
-      "sha256": "f45e9e771eb0865922169e58c4ec6eade02049b43fc3e6c355d3960ebfea0b95"
+      "path": "android_kotlin/security/SystemPermissionsHelper.kt",
+      "category": "Android Kotlin",
+      "size": 10927,
+      "sha256": "1a7bb702100e65d433d5beb200d9273ba2001ee6c1a7706ad2eabdb44974ed3f"
     },
     {
-      "path": "ios_swift/VaultLockApp.swift",
-      "size": 429,
-      "sha256": "e9ceaebf30fc47c2048c4a575ddf0bff7d88aaf6b649259af72deb6a3363c084"
+      "path": "android_kotlin/ui/VaultViewModel.kt",
+      "category": "Android Kotlin",
+      "size": 74457,
+      "sha256": "eaf4cf0866934ce38e1edc04e3e51864845b5eb3fe41309848a02d43d11dfe44"
     },
     {
-      "path": "ios_swift/SecurityManager.swift",
-      "size": 5603,
-      "sha256": "25a5ca448563d21df23f398d421677ba00c50981c2853ffe8aa2ec07d20642ba"
+      "path": "android_kotlin/ui/components/PinComponents.kt",
+      "category": "Android Kotlin",
+      "size": 14096,
+      "sha256": "fabe525d1c29dc91e248d6296946b8a215dd8e479a540f20e11b0b328232bb4c"
     },
     {
-      "path": "ios_swift/CapitalManager.swift",
-      "size": 2621,
-      "sha256": "82e19718f27a86be72f44b0957a93910943e5c0fe100d4dd48c177899de98341"
+      "path": "android_kotlin/ui/screens/BlockedAppsScreen.kt",
+      "category": "Android Kotlin",
+      "size": 87477,
+      "sha256": "cb95e06be19967e8d94616974b82ccea2ff203b87c4aa4a8ddadddb2953cc08c"
     },
     {
-      "path": "ios_swift/WebBlockFilter.swift",
-      "size": 3738,
-      "sha256": "f8048ad6e0605d58b71517ef47ad88b1709c36b78fba0555f42d1563b9599626"
+      "path": "android_kotlin/ui/screens/EmbeddedCodeExplorerDialog.kt",
+      "category": "Android Kotlin",
+      "size": 16966,
+      "sha256": "dde65a86bc5758e7a13c321201d408d1ae1d6f10da21efbcd2e7e4e25bd3d21c"
     },
     {
-      "path": "ios_swift/CapitalVaultView.swift",
-      "size": 10266,
-      "sha256": "7616cfa77175784e373465b9890850060ca094c8e8e829c6f8422910c107076a"
+      "path": "android_kotlin/ui/screens/GamesAndGeminiHubScreen.kt",
+      "category": "Android Kotlin",
+      "size": 18618,
+      "sha256": "d26d8cd311cbb36fa5f6e03d2e73d878d3d4b8bd736e277dc9df8bc581003631"
     },
     {
-      "path": "ios_swift/BlockedAppsView.swift",
-      "size": 5592,
-      "sha256": "1648d88db6f3d0f8297830038640925e491da06f6a04e7a71ea0b05d9bb7dc83"
+      "path": "android_kotlin/ui/screens/OnboardingSetupScreen.kt",
+      "category": "Android Kotlin",
+      "size": 28447,
+      "sha256": "61d4eda36a1b53812e8fedd55322482a376eb1c4fddaad05a2c1ef1c33352abf"
     },
     {
-      "path": "ios_swift/SecurityCenterView.swift",
-      "size": 7146,
-      "sha256": "a4243a57d09b7370798dce5595011552cbd8f18e6c6702b8bed3a47b6be81c34"
+      "path": "android_kotlin/ui/screens/SecurityCenterScreen.kt",
+      "category": "Android Kotlin",
+      "size": 41033,
+      "sha256": "1a40e53459b7c62371f943e88354fab0c40f422f190903b01c10eefa8da4f971"
     },
     {
-      "path": "ios_swift/ContentView.swift",
-      "size": 1045,
-      "sha256": "c97a3769a126bc94eecf959fa01371b20f41233c9a07e83e77d6a2d18beb2009"
+      "path": "android_kotlin/ui/screens/VaultDashboardScreen.kt",
+      "category": "Android Kotlin",
+      "size": 64146,
+      "sha256": "3f28877664fdbbe54b934656dc141ab34780e3b8fd3ad6122499ff1c3b986980"
     },
     {
-      "path": "xcode_project/VaultLock.xcodeproj/project.pbxproj",
-      "size": 9818,
-      "sha256": "decfdd8e72821dc9828456a6680a8919ee62c667179e588c58a99337a602e61e"
+      "path": "android_kotlin/ui/theme/Color.kt",
+      "category": "Android Kotlin",
+      "size": 1016,
+      "sha256": "784644e6f85f3d8317938267d48e3a41c2eea5e681fc137ecdb54dfd011fd2ff"
     },
     {
-      "path": "android_res/values/themes.xml",
-      "size": 155,
-      "sha256": "e8288b65767f4f28854d168c7b19c308579d3703bdf3fc26c2b266e19148f465"
+      "path": "android_kotlin/ui/theme/Theme.kt",
+      "category": "Android Kotlin",
+      "size": 2560,
+      "sha256": "e6924cfba69de797361fd146b4e37266411afd7426d50a374b8b196bbb5e0b52"
+    },
+    {
+      "path": "android_kotlin/ui/theme/Type.kt",
+      "category": "Android Kotlin",
+      "size": 3508,
+      "sha256": "2fe1bf05de0769cdd4af1c9c8e5387d7d331c5daa597ff88fae346eac71121ae"
+    },
+    {
+      "path": "android_res/drawable/app_icon_vault.jpg",
+      "category": "Android Resources",
+      "size": 402115,
+      "sha256": "740bc9702f9a7bd1fe42bc2e4ba04e544afd9f8e9eac335f340956d536c9b8dd"
+    },
+    {
+      "path": "android_res/drawable/ic_launcher_background.xml",
+      "category": "Android Resources",
+      "size": 183,
+      "sha256": "01aa011529d54a9a2c9c3a9d471e994c09d54c24f2e44b8872147ea8bb230a80"
+    },
+    {
+      "path": "android_res/drawable/ic_launcher_foreground.xml",
+      "category": "Android Resources",
+      "size": 282,
+      "sha256": "077d8f1d6c8b5085581ccf84d4841b66184c4277c5632fcbe82af7d6c04bfcfc"
+    },
+    {
+      "path": "android_res/drawable/img_guide_habit_learning.jpg",
+      "category": "Android Resources",
+      "size": 464764,
+      "sha256": "27826fbb40f21309658a0e0ecbd4b6f7f67f8d6757e5070ef5a8845237c8b2e2"
+    },
+    {
+      "path": "android_res/drawable/img_guide_internet_explorer.jpg",
+      "category": "Android Resources",
+      "size": 502498,
+      "sha256": "fe69805963fce0e553bc140a00e90ecdc21b0a7e2c64599670387cc3534eb0b2"
+    },
+    {
+      "path": "android_res/drawable/img_guide_setup_shield.jpg",
+      "category": "Android Resources",
+      "size": 484208,
+      "sha256": "514bef3dca5bf7a4c0014e6a8fcee05370bf31b1c8e0f97c9285ff89ff2e7343"
+    },
+    {
+      "path": "android_res/drawable/img_vault_banner.jpg",
+      "category": "Android Resources",
+      "size": 702116,
+      "sha256": "a7b980b0b2f3308a051677d88cc066c53a5e8408c05289ce8874b87659fc6292"
+    },
+    {
+      "path": "android_res/font/jetbrains_mono.ttf",
+      "category": "Android Resources",
+      "size": 57404,
+      "sha256": "a187c78346862e42584d87a3b9d681b4f76860e8ccf0227ac970b1ccdc9df25c"
+    },
+    {
+      "path": "android_res/font/plus_jakarta_sans.ttf",
+      "category": "Android Resources",
+      "size": 29468,
+      "sha256": "3632e5fe3fbece3917f7347ba91fbb6fa06d120af55b387f1e2067c170f92faf"
+    },
+    {
+      "path": "android_res/font/space_grotesk.ttf",
+      "category": "Android Resources",
+      "size": 31964,
+      "sha256": "fb761573c86732cc6a62fbdb7ac2134d532e683df3c9f969c50dee586aea834d"
+    },
+    {
+      "path": "android_res/mipmap-anydpi-v26/ic_launcher.xml",
+      "category": "Android Resources",
+      "size": 273,
+      "sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb"
+    },
+    {
+      "path": "android_res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "category": "Android Resources",
+      "size": 273,
+      "sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb"
+    },
+    {
+      "path": "android_res/mipmap-hdpi/ic_launcher.png",
+      "category": "Android Resources",
+      "size": 13148,
+      "sha256": "9f832dd61d1718bfbf212af4967a727826e07d272f0d1bdeb4436f8857c762bc"
+    },
+    {
+      "path": "android_res/mipmap-hdpi/ic_launcher_round.png",
+      "category": "Android Resources",
+      "size": 13478,
+      "sha256": "731194d8f061f0d8a7214de29d3d84477f0196df5ba3f486bf012ba1dcac335a"
+    },
+    {
+      "path": "android_res/mipmap-mdpi/ic_launcher.png",
+      "category": "Android Resources",
+      "size": 10192,
+      "sha256": "48ce67eb12ab96669299d52a6a6ec5be0a6e2a3aa7670a8618b95c3c442a3d84"
+    },
+    {
+      "path": "android_res/mipmap-mdpi/ic_launcher_round.png",
+      "category": "Android Resources",
+      "size": 10413,
+      "sha256": "6636fbb8ff7af9edc4b69f660a390a35ffbb3ffc100b3b96382b2978c43d0130"
+    },
+    {
+      "path": "android_res/mipmap-xhdpi/ic_launcher.png",
+      "category": "Android Resources",
+      "size": 16900,
+      "sha256": "3627cb7b5e2b57739b1b4a5f9c7933ded4a6792d33f0b3f9e90f6fc85330ac8d"
+    },
+    {
+      "path": "android_res/mipmap-xhdpi/ic_launcher_round.png",
+      "category": "Android Resources",
+      "size": 17330,
+      "sha256": "a8ce767fda26c8106859ab052dcae516c6b0066f6ee7b2f71bf9361a486cfb27"
+    },
+    {
+      "path": "android_res/mipmap-xxhdpi/ic_launcher.png",
+      "category": "Android Resources",
+      "size": 26488,
+      "sha256": "0c69c90f49b188babb7855841937e9c5a4a21c5f444d1cb2d919b75dd532567a"
+    },
+    {
+      "path": "android_res/mipmap-xxhdpi/ic_launcher_round.png",
+      "category": "Android Resources",
+      "size": 26641,
+      "sha256": "7e435cbe26e5f17d19e001fabc5f057bb2aa4380984ec16ef4fcfc0e9683d986"
+    },
+    {
+      "path": "android_res/mipmap-xxxhdpi/ic_launcher.png",
+      "category": "Android Resources",
+      "size": 39753,
+      "sha256": "438ef661ec2655ae8b879dee2ec7693ea8d269c68ed9bca3764e410c931c566d"
+    },
+    {
+      "path": "android_res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "category": "Android Resources",
+      "size": 39192,
+      "sha256": "02e1e8270724e6615510618b19cc3e2e1447954fdcef0eaca638bfb5044a1851"
     },
     {
       "path": "android_res/values/colors.xml",
+      "category": "Android Resources",
       "size": 379,
       "sha256": "57681038afd005dcd260eabdd6d16619709c4a3fe20324362ea00e093e85b5fd"
     },
     {
       "path": "android_res/values/firebase_applet_config.xml",
+      "category": "Android Resources",
       "size": 214,
       "sha256": "dc6c2dab6d8e52d89b0bfff499622e4e0af2b3eb4dddf3fb19abcb03228d8947"
     },
     {
       "path": "android_res/values/strings.xml",
+      "category": "Android Resources",
       "size": 563,
       "sha256": "598c91011c9da265f21aae2e2a7d30c78cf83cc36f163ac3bc2d04aee5a36946"
     },
     {
+      "path": "android_res/values/themes.xml",
+      "category": "Android Resources",
+      "size": 155,
+      "sha256": "e8288b65767f4f28854d168c7b19c308579d3703bdf3fc26c2b266e19148f465"
+    },
+    {
       "path": "android_res/xml/backup_rules.xml",
+      "category": "Android Resources",
       "size": 479,
       "sha256": "173c90cbeb773e6a65b430581a85720dc5c7ddba17d543cfefe3d2aed9b9a7a4"
     },
     {
       "path": "android_res/xml/data_extraction_rules.xml",
+      "category": "Android Resources",
       "size": 552,
       "sha256": "30ae995624fd57d839bf0d638900f8d2c17c703d6e7d6c8640708a8a7cac2402"
     },
     {
       "path": "android_res/xml/device_admin_policies.xml",
+      "category": "Android Resources",
       "size": 151,
       "sha256": "cb421177f92d1d4d86a3909f80315396ff317aa801522507661c5ae71ef5ff6c"
     },
     {
-      "path": "build_configs/root_build.gradle.kts",
-      "size": 311,
-      "sha256": "fd4c80c2c580de61e2692fc64843d1f9037b8dd8a256adc73a46ee653dd7a816"
+      "path": "android_tests/java/com/example/ExampleRobolectricTest.kt",
+      "category": "Unit Tests",
+      "size": 79520,
+      "sha256": "fd60fa2e2cb7ab5be7ed8db631a2d43cca73ca5b7787641ac2710922f4ebb781"
+    },
+    {
+      "path": "android_tests/java/com/example/ExampleUnitTest.kt",
+      "category": "Unit Tests",
+      "size": 325,
+      "sha256": "23f42e47e120caa28734bae3302e7277bbd805e597302f7cb79354641d441cdb"
     },
     {
       "path": "build_configs/app_build.gradle.kts",
+      "category": "Build Configs",
       "size": 5120,
       "sha256": "120b2ed9f39839a95b22056893ba0f3e4fcb598574d42ed33a1651483eda2cdb"
     },
     {
+      "path": "build_configs/gradle.properties",
+      "category": "Build Configs",
+      "size": 1546,
+      "sha256": "f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5"
+    },
+    {
+      "path": "build_configs/gradle_wrapper/gradle-wrapper.properties",
+      "category": "Build Configs",
+      "size": 252,
+      "sha256": "a180163249c7252412ddaee1c7adcf59f6494b1183136f690fbd9a3b8aaed00e"
+    },
+    {
+      "path": "build_configs/libs.versions.toml",
+      "category": "Build Configs",
+      "size": 6978,
+      "sha256": "27ae251b3d1545c8b8c6825d6b2796197931fd8a8c34012936a0c970206ec179"
+    },
+    {
+      "path": "build_configs/proguard-rules.pro",
+      "category": "Build Configs",
+      "size": 751,
+      "sha256": "1cf8c57e8f79c250b0af9c1a5a4edad71a5c348a79ab70243b6bae086c150ad2"
+    },
+    {
+      "path": "build_configs/root_build.gradle.kts",
+      "category": "Build Configs",
+      "size": 311,
+      "sha256": "fd4c80c2c580de61e2692fc64843d1f9037b8dd8a256adc73a46ee653dd7a816"
+    },
+    {
       "path": "build_configs/settings.gradle.kts",
+      "category": "Build Configs",
       "size": 549,
       "sha256": "8fadacfa92f61888ad7766a75c0c32ddebc25cac78239a71b6e274f80fbabf0f"
     },
     {
-      "path": "build_configs/libs.versions.toml",
-      "size": 6978,
-      "sha256": "27ae251b3d1545c8b8c6825d6b2796197931fd8a8c34012936a0c970206ec179"
+      "path": "docs/README.md",
+      "category": "Docs & Manifest",
+      "size": 14931,
+      "sha256": "a933050f2e044c1d02f78259d6cd7444975f60a3e31880331f961b0a4333d51f"
+    },
+    {
+      "path": "docs/app.gitignore",
+      "category": "Docs & Manifest",
+      "size": 7,
+      "sha256": "5b46eb48d96e8571e8c93e4ef4f6ffbe6807b6d7350664a36a064e1167a32718"
+    },
+    {
+      "path": "docs/env.example",
+      "category": "Docs & Manifest",
+      "size": 33,
+      "sha256": "35ff224374119fcf1db20cb19f0731aef161c53881efafaa62046850a50bc6b9"
+    },
+    {
+      "path": "docs/readmel.md",
+      "category": "Docs & Manifest",
+      "size": 14931,
+      "sha256": "6208fe6831c687836f0521e90304228ed2ef03aaad0df1a9d15779735b1da812"
+    },
+    {
+      "path": "docs/root.gitignore",
+      "category": "Docs & Manifest",
+      "size": 292,
+      "sha256": "8acf6eed121bf999c823ad0931a42205eeee7550b22ae1dae54b4986d068af47"
+    },
+    {
+      "path": "firebase_configs/firebase-blueprint.json",
+      "category": "Firebase Configs",
+      "size": 503,
+      "sha256": "3fd8413881c8f06769cd4e3c196a830e1da4d32f541ce819588261944d49b43b"
+    },
+    {
+      "path": "firebase_configs/firebase.json",
+      "category": "Firebase Configs",
+      "size": 139,
+      "sha256": "1c8c910d2516bf78af2be6f374b3029b7e1737599f50dba92e9aaecba8d9ef46"
+    },
+    {
+      "path": "firebase_configs/firestore.rules",
+      "category": "Firebase Configs",
+      "size": 233,
+      "sha256": "720cd4a6728344504059d84f48ab8a0160a9a576d32de219f184c40ec50449cf"
+    },
+    {
+      "path": "ios_swift/BlockedAppsView.swift",
+      "category": "iOS Swift",
+      "size": 5592,
+      "sha256": "1648d88db6f3d0f8297830038640925e491da06f6a04e7a71ea0b05d9bb7dc83"
+    },
+    {
+      "path": "ios_swift/CapitalManager.swift",
+      "category": "iOS Swift",
+      "size": 2621,
+      "sha256": "82e19718f27a86be72f44b0957a93910943e5c0fe100d4dd48c177899de98341"
+    },
+    {
+      "path": "ios_swift/CapitalVaultView.swift",
+      "category": "iOS Swift",
+      "size": 10266,
+      "sha256": "7616cfa77175784e373465b9890850060ca094c8e8e829c6f8422910c107076a"
+    },
+    {
+      "path": "ios_swift/ContentView.swift",
+      "category": "iOS Swift",
+      "size": 1045,
+      "sha256": "c97a3769a126bc94eecf959fa01371b20f41233c9a07e83e77d6a2d18beb2009"
+    },
+    {
+      "path": "ios_swift/Info.plist",
+      "category": "iOS Swift",
+      "size": 1301,
+      "sha256": "f45e9e771eb0865922169e58c4ec6eade02049b43fc3e6c355d3960ebfea0b95"
+    },
+    {
+      "path": "ios_swift/SecurityCenterView.swift",
+      "category": "iOS Swift",
+      "size": 7146,
+      "sha256": "a4243a57d09b7370798dce5595011552cbd8f18e6c6702b8bed3a47b6be81c34"
+    },
+    {
+      "path": "ios_swift/SecurityManager.swift",
+      "category": "iOS Swift",
+      "size": 5603,
+      "sha256": "25a5ca448563d21df23f398d421677ba00c50981c2853ffe8aa2ec07d20642ba"
+    },
+    {
+      "path": "ios_swift/VaultLockApp.swift",
+      "category": "iOS Swift",
+      "size": 429,
+      "sha256": "e9ceaebf30fc47c2048c4a575ddf0bff7d88aaf6b649259af72deb6a3363c084"
+    },
+    {
+      "path": "ios_swift/WebBlockFilter.swift",
+      "category": "iOS Swift",
+      "size": 3738,
+      "sha256": "f8048ad6e0605d58b71517ef47ad88b1709c36b78fba0555f42d1563b9599626"
+    },
+    {
+      "path": "metadata.json",
+      "category": "Docs & Manifest",
+      "size": 291,
+      "sha256": "d71a3905f3d860009b3261c8c7f6990fa3f85054fea45bb7315869dc99649118"
+    },
+    {
+      "path": "scripts/embed_all_code_in_apk.py",
+      "category": "Build & Deploy Scripts",
+      "size": 6211,
+      "sha256": "d377e7a1a4f3a1772fbf6f3a270cdc3f658d634dd6f9216fa5a3c9cea8135079"
+    },
+    {
+      "path": "scripts/installer_server.py",
+      "category": "Build & Deploy Scripts",
+      "size": 10011,
+      "sha256": "d936d433ccc6102bbd64353b56097d60c20dfff7c71d8e721d5b846c6d3e33e3"
+    },
+    {
+      "path": "scripts/pack_all_code_into_ipa.py",
+      "category": "Build & Deploy Scripts",
+      "size": 9252,
+      "sha256": "5ed042203c170517091fa3af00e165a794b2f5192dd8d9ce70c943581b63e228"
+    },
+    {
+      "path": "xcode_project/VaultLock.xcodeproj/project.pbxproj",
+      "category": "Xcode Project",
+      "size": 9818,
+      "sha256": "decfdd8e72821dc9828456a6680a8919ee62c667179e588c58a99337a602e61e"
     }
   ]
 }

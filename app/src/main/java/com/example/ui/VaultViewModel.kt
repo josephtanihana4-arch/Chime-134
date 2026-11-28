@@ -12,6 +12,8 @@ import com.example.blocker.HabitCategory
 import com.example.blocker.WatchdogScheduler
 import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
+import com.example.data.catalog.EmbeddedCodeCatalog
+import com.example.data.catalog.EmbeddedCodeInventory
 import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
@@ -174,6 +176,37 @@ sealed interface PendingAdminAction {
             "Enter your Separate In-App PIN to lock in an additional 2 years."
     }
 
+    data class SetCalAbleGovSavingsBlocker(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Block CalABLE & Gov Savings (6-Month Unit)" else "Allow CalABLE & Gov Savings"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN to lock CalABLE & government ABLE savings apps and websites on a recurring 6-month unit."
+            } else {
+                "Disabling CalABLE & Gov Savings blocking is sealed until the active 6-month lock unit completes."
+            }
+    }
+
+    data class SetAutoRelockCalAbleSixMonths(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Enable Auto-Lock CalABLE Per 6 Months" else "Disable 6-Month CalABLE Auto-Lock"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN so CalABLE & government savings accounts auto-relock every 6 months."
+            } else {
+                "Disabling 6-month CalABLE auto-relock is sealed during the active 6-month unit."
+            }
+    }
+
+    data object ExtendCalAbleLockSixMonths : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val promptTitle: String = "Extend CalABLE Lock +6 Months"
+        override val promptSubtitle: String =
+            "Enter your Separate In-App PIN to add 6 months to your CalABLE & government savings account lock."
+    }
+
     data object DeactivateDeviceAdmin : PendingAdminAction {
         override val isSealedDuringTwoYearUnit: Boolean = true
         override val promptTitle: String = "Uninstall / Remove VaultLock"
@@ -211,6 +244,8 @@ data class VaultUiState(
     val isVpnDnsRunning: Boolean = false,
     val hostsFilePreview: String = "",
     val hostsFilePath: String = "",
+    val hostsFileSha256: String = "",
+    val embeddedCodeInventory: EmbeddedCodeInventory = EmbeddedCodeInventory(),
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -252,15 +287,25 @@ class VaultViewModel(
     private val _isVpnDnsRunning = MutableStateFlow(BankingDnsVpnService.isRunning)
     private val _hostsFilePreview = MutableStateFlow("")
     private val _hostsFilePath = MutableStateFlow(BankingHostsBlockerEngine.getHostsFile(appContext).absolutePath)
+    private val _hostsFileSha256 = MutableStateFlow("")
+    private val _embeddedCodeInventory = MutableStateFlow(EmbeddedCodeCatalog.loadInventory(appContext))
 
     private val hostsDaemonSnapshotFlow = combine(
         _isWatchdogScheduled,
         _isMonitorServiceRunning,
         _isVpnDnsRunning,
         _hostsFilePreview,
-        _hostsFilePath
-    ) { watchdog, running, vpnRunning, preview, path ->
-        HostsDaemonSnapshot(watchdog, running, vpnRunning, preview, path)
+        _hostsFilePath,
+        _hostsFileSha256
+    ) { values ->
+        HostsDaemonSnapshot(
+            isWatchdogScheduled = values[0] as Boolean,
+            isMonitorServiceRunning = values[1] as Boolean,
+            isVpnDnsRunning = values[2] as Boolean,
+            hostsFilePreview = values[3] as String,
+            hostsFilePath = values[4] as String,
+            hostsFileSha256 = values[5] as String
+        )
     }
 
     private val browserSnapshotFlow = combine(
@@ -325,8 +370,9 @@ class VaultViewModel(
     val uiState: StateFlow<VaultUiState> = combine(
         vaultDataFlow,
         deviceSnapshotFlow,
-        internetExplorerSnapshotFlow
-    ) { data, dev, explorer ->
+        internetExplorerSnapshotFlow,
+        _embeddedCodeInventory
+    ) { data, dev, explorer, codeInventory ->
         VaultUiState(
             config = data.config,
             systemStatus = dev.systemStatus,
@@ -348,6 +394,8 @@ class VaultViewModel(
             isVpnDnsRunning = dev.hostsDaemon.isVpnDnsRunning,
             hostsFilePreview = dev.hostsDaemon.hostsFilePreview,
             hostsFilePath = dev.hostsDaemon.hostsFilePath,
+            hostsFileSha256 = dev.hostsDaemon.hostsFileSha256,
+            embeddedCodeInventory = codeInventory,
             nowMillis = dev.nowMillis
         )
     }.stateIn(
@@ -363,12 +411,14 @@ class VaultViewModel(
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+            repository.securityPrefs.ensureSixMonthCalAbleCycleInitializedIfArmed()
             val cfg = repository.securityPrefs.getConfig()
-            if (cfg.hasActiveTwoYearLock && !cfg.isProtectionActive) {
+            val hasAnyActiveLock = cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock
+            if (hasAnyActiveLock && !cfg.isProtectionActive) {
                 repository.securityPrefs.setProtectionActive(true)
             }
             refreshDeviceState()
-            if (repository.securityPrefs.getConfig().isProtectionActive || cfg.hasActiveTwoYearLock) {
+            if (repository.securityPrefs.getConfig().isProtectionActive || hasAnyActiveLock) {
                 WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                 BlockerMonitorService.start(appContext)
                 if (cfg.isVpnDnsBlockerEnabled && BankingDnsVpnService.isPrepared(appContext)) {
@@ -393,6 +443,7 @@ class VaultViewModel(
         viewModelScope.launch {
             while (true) {
                 val now = System.currentTimeMillis()
+                repository.securityPrefs.ensureSixMonthCalAbleCycleInitializedIfArmed(now)
                 val rolledCycle = repository.securityPrefs.checkAndRolloverTwoYearCycleIfNeeded(now)
                 if (rolledCycle != null) {
                     repository.logSecurityEvent(
@@ -403,12 +454,23 @@ class VaultViewModel(
                     WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                     BlockerMonitorService.start(appContext)
                 }
-                val cfg = repository.securityPrefs.getConfig()
-                if (cfg.hasActiveTwoYearLock && !BlockerMonitorService.isRunning) {
+                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded(now)
+                if (rolledCalAbleCycle != null) {
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_LOCK_STARTED,
+                        title = "Auto-Locked CalABLE 6-Month Cycle #$rolledCalAbleCycle",
+                        detail = "VaultLock automatically re-locked CalABLE & Government Savings for the next 6-month unit."
+                    )
                     WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                     BlockerMonitorService.start(appContext)
                 }
-                if (cfg.hasActiveTwoYearLock &&
+                val cfg = repository.securityPrefs.getConfig()
+                val hasAnyActiveLock = cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock
+                if (hasAnyActiveLock && !BlockerMonitorService.isRunning) {
+                    WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
+                    BlockerMonitorService.start(appContext)
+                }
+                if (hasAnyActiveLock &&
                     cfg.isVpnDnsBlockerEnabled &&
                     BankingDnsVpnService.isPrepared(appContext) &&
                     !BankingDnsVpnService.isRunning
@@ -431,14 +493,15 @@ class VaultViewModel(
         _isWatchdogScheduled.value = WatchdogScheduler.is24x7WatchdogScheduled(appContext)
         _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
         val config = repository.securityPrefs.getConfig()
-        if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
+        val hasAnyActiveLock = config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
+        if (hasAnyActiveLock && !config.isProtectionActive) {
             repository.securityPrefs.setProtectionActive(true)
         }
-        if ((config.isProtectionActive || config.hasActiveTwoYearLock) && !BlockerMonitorService.isRunning) {
+        if ((config.isProtectionActive || hasAnyActiveLock) && !BlockerMonitorService.isRunning) {
             WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
             BlockerMonitorService.start(appContext)
         }
-        if ((config.isProtectionActive || config.hasActiveTwoYearLock) &&
+        if ((config.isProtectionActive || hasAnyActiveLock) &&
             config.isVpnDnsBlockerEnabled &&
             BankingDnsVpnService.isPrepared(appContext) &&
             !BankingDnsVpnService.isRunning
@@ -595,21 +658,23 @@ class VaultViewModel(
 
     private suspend fun syncAllBankingHostsInternal(showBanner: Boolean) {
         val cfg = repository.securityPrefs.getConfig()
+        val calAbleEnabled = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
         val rawRules = repository.getAllForbiddenSiteRules() +
             cfg.customBlockedUrls +
             cfg.learnedBankPortals
-        val rules = if (cfg.isAiStudioWebBlockerEnabled) {
-            rawRules
-        } else {
-            rawRules.filterNot { rule ->
-                val rHost = WebBlockFilter.extractHostFromUrl(rule)
+        val rules = rawRules.filterNot { rule ->
+            val rHost = WebBlockFilter.extractHostFromUrl(rule)
+            val skipAi = !cfg.isAiStudioWebBlockerEnabled &&
                 rHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(rHost)
-            }.toSet()
-        }
+            val skipCalAble = !calAbleEnabled &&
+                (WebBlockFilter.isCalAbleOrGovSavingsHost(rHost) || WebBlockFilter.isCalAbleOrGovSavingsUrl(rule))
+            skipAi || skipCalAble
+        }.toSet()
         val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
             context = appContext,
             extraRules = rules,
-            includeAiDomains = cfg.isAiStudioWebBlockerEnabled
+            includeAiDomains = cfg.isAiStudioWebBlockerEnabled,
+            includeCalAbleGovSavings = calAbleEnabled
         )
         repository.securityPrefs.recordHostsSyncStats(
             domainCount = syncStatus.uniqueDomainCount,
@@ -618,7 +683,11 @@ class VaultViewModel(
         )
         _hostsFilePath.value = syncStatus.filePath
         _hostsFilePreview.value = BankingHostsBlockerEngine.readHostsPreview(appContext)
-        if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock) {
+        _hostsFileSha256.value = runCatching {
+            val file = BankingHostsBlockerEngine.getHostsFile(appContext)
+            if (file.exists()) EmbeddedCodeCatalog.computeSha256Hex(file.readBytes()) else ""
+        }.getOrDefault("")
+        if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock) {
             _isWatchdogScheduled.value = WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
             BlockerMonitorService.start(appContext)
         }
@@ -691,17 +760,24 @@ class VaultViewModel(
 
         viewModelScope.launch {
             val cfg = repository.securityPrefs.getConfig()
+            val calAbleEnabled = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
             val forbiddenRules = repository.getAllForbiddenSiteRules()
             val rawBlockedRules = cfg.customBlockedUrls + cfg.learnedBankPortals + forbiddenRules
-            val allBlockedRules = if (cfg.isAiStudioWebBlockerEnabled) {
-                rawBlockedRules
-            } else {
-                rawBlockedRules.filterNot { rule ->
-                    val rHost = WebBlockFilter.extractHostFromUrl(rule)
+            val allBlockedRules = rawBlockedRules.filterNot { rule ->
+                val rHost = WebBlockFilter.extractHostFromUrl(rule)
+                val skipAi = !cfg.isAiStudioWebBlockerEnabled &&
                     rHost.isNotBlank() && WebBlockFilter.isAiStudioOrGoogleResearchHost(rHost)
-                }.toSet()
-            }
+                val skipCalAble = !calAbleEnabled &&
+                    (WebBlockFilter.isCalAbleOrGovSavingsHost(rHost) || WebBlockFilter.isCalAbleOrGovSavingsUrl(rule))
+                skipAi || skipCalAble
+            }.toSet()
             val host = WebBlockFilter.extractHostFromUrl(targetUrl)
+
+            val isCalAbleBlocked = calAbleEnabled && (
+                WebBlockFilter.isForbiddenCalAbleQueryText(trimmed) ||
+                    WebBlockFilter.isCalAbleOrGovSavingsUrl(targetUrl) ||
+                    WebBlockFilter.isCalAbleOrGovSavingsHost(host)
+                )
 
             val isAiBlocked = cfg.isAiStudioWebBlockerEnabled && (
                 WebBlockFilter.isForbiddenAiBuilderQueryText(trimmed) ||
@@ -709,18 +785,20 @@ class VaultViewModel(
                     WebBlockFilter.isAiStudioOrGoogleResearchHost(host)
                 )
 
-            var isBlocked = isAiBlocked || WebBlockFilter.isBlockedSearchInput(
+            var isBlocked = isCalAbleBlocked || isAiBlocked || WebBlockFilter.isBlockedSearchInput(
                 rawInput = trimmed,
                 blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
                 blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
                 customBlockedUrls = allBlockedRules,
-                learnedHabitTerms = cfg.learnedHabitTerms
+                learnedHabitTerms = cfg.learnedHabitTerms,
+                blockCalAbleGovSavings = calAbleEnabled
             ) || WebBlockFilter.isBlockedUrl(
                 url = targetUrl,
                 blockAiStudio = cfg.isAiStudioWebBlockerEnabled,
                 blockOnlineAndPrepaidBanks = cfg.isOnlineBankingWebBlockerEnabled,
                 customBlockedUrls = allBlockedRules,
-                learnedHabitTerms = cfg.learnedHabitTerms
+                learnedHabitTerms = cfg.learnedHabitTerms,
+                blockCalAbleGovSavings = calAbleEnabled
             )
 
             var probedInstitution: String? = null
@@ -735,6 +813,33 @@ class VaultViewModel(
             }
 
             if (isBlocked) {
+                if (isCalAbleBlocked) {
+                    repository.incrementForbiddenSiteBlockedCount(targetUrl)
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_WEB_BLOCKED,
+                        title = "Blocked CalABLE / Gov Savings: ${host.ifBlank { trimmed }}",
+                        detail = "Blocked CalABLE or government ABLE savings portal/query under recurring 6-month lock cycle #${cfg.calAbleLockCycleNumber} ($targetUrl).",
+                        packageName = host.ifBlank { trimmed }
+                    )
+                    _statusBanner.value = "Blocked CalABLE & Gov Savings (6-month lock): \"$trimmed\"."
+                    val shieldIntent = Intent(appContext, BlockedOverlayActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, host.ifBlank { trimmed })
+                        putExtra(
+                            BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME,
+                            "CalABLE & Gov Savings (${host.ifBlank { trimmed }})"
+                        )
+                        putExtra(BlockedOverlayActivity.EXTRA_IS_WEB_SHIELD, true)
+                        putExtra(BlockedOverlayActivity.EXTRA_IS_CALABLE_SHIELD, true)
+                    }
+                    appContext.startActivity(shieldIntent)
+                    return@launch
+                }
+
                 if (isAiBlocked) {
                     repository.incrementForbiddenSiteBlockedCount(targetUrl)
                     repository.logSecurityEvent(
@@ -761,7 +866,7 @@ class VaultViewModel(
                     return@launch
                 }
 
-                val isSearch = !looksLikeUrl || WebBlockFilter.isBlockedSearchQuery(targetUrl, cfg.learnedHabitTerms)
+                val isSearch = !looksLikeUrl || WebBlockFilter.isBlockedSearchQuery(targetUrl, cfg.learnedHabitTerms, calAbleEnabled)
                 val isChime = trimmed.contains("chime", ignoreCase = true) || host.contains("chime")
                 val isBankPortal = !isSearch && (
                     probedInstitution != null ||
@@ -827,7 +932,8 @@ class VaultViewModel(
         masterPin: String,
         separateAppPin: String,
         includeChimeBanksAndYahoo: Boolean,
-        enableOnlineBankingWebBlocker: Boolean = true
+        enableOnlineBankingWebBlocker: Boolean = true,
+        enableCalAbleGovSavingsSixMonthLock: Boolean = true
     ) {
         viewModelScope.launch {
             repository.ensureSeeded()
@@ -837,6 +943,7 @@ class VaultViewModel(
             }
             repository.securityPrefs.startTwoYearCommitment(savingsGoalCents = 0L)
             repository.securityPrefs.setOnlineBankingWebBlockerEnabled(enableOnlineBankingWebBlocker)
+            repository.securityPrefs.setCalAbleGovSavingsBlockerEnabled(enableCalAbleGovSavingsSixMonthLock)
             if (includeChimeBanksAndYahoo) {
                 BankingAppCatalog.knownBankingApps.forEach { app ->
                     if (app.defaultBlocked) {
@@ -846,8 +953,8 @@ class VaultViewModel(
             }
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_LOCK_STARTED,
-                title = "2-Year Bank & Self-Uninstall Lock Armed",
-                detail = "Dual separate PINs armed for 2-year banking lock; VaultLock cannot uninstall itself and auto-locks per 2 years while app installs remain allowed."
+                title = "2-Year Bank & 6-Month CalABLE Locks Armed",
+                detail = "Dual separate PINs armed for 2-year banking lock and recurring 6-month CalABLE & government savings account lock across apps & websites; VaultLock cannot uninstall itself while other app installs/uninstalls stay allowed."
             )
             BlockerMonitorService.start(appContext)
             refreshDeviceState()
@@ -887,6 +994,23 @@ class VaultViewModel(
         if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
             _statusBanner.value =
                 "Blocked in 2-year lock unit (until $dateStr): unlocking banking apps and uninstalling VaultLock are blocked (auto-locks per 2 years)."
+            return
+        }
+
+        val isCalAbleDisableAction = (action is PendingAdminAction.SetCalAbleGovSavingsBlocker && !action.enabled) ||
+            (action is PendingAdminAction.SetAutoRelockCalAbleSixMonths && !action.enabled) ||
+            (action is PendingAdminAction.ToggleAppBlock && !action.targetBlocked &&
+                BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.packageName, action.displayName)) ||
+            (action is PendingAdminAction.RemoveCustomApp &&
+                BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.app.packageName, action.app.displayName))
+        if (config.isCalAbleUnlockForbiddenInSixMonthUnit && isCalAbleDisableAction) {
+            val calAbleDateStr = if (config.calAbleLockEndMillis > 0L) {
+                SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(config.calAbleLockEndMillis))
+            } else {
+                "6-month cycle completion"
+            }
+            _statusBanner.value =
+                "Blocked in CalABLE 6-month lock unit (until $calAbleDateStr): CalABLE & government savings apps and websites auto-lock per 6 months."
             return
         }
 
@@ -937,6 +1061,18 @@ class VaultViewModel(
             if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
                 _statusBanner.value =
                     "Blocked: unlocking banking apps and uninstalling VaultLock are locked during the 2-year lock unit (auto-locks per 2 years)."
+                return@launch
+            }
+
+            val isCalAbleDisableAction = (action is PendingAdminAction.SetCalAbleGovSavingsBlocker && !action.enabled) ||
+                (action is PendingAdminAction.SetAutoRelockCalAbleSixMonths && !action.enabled) ||
+                (action is PendingAdminAction.ToggleAppBlock && !action.targetBlocked &&
+                    BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.packageName, action.displayName)) ||
+                (action is PendingAdminAction.RemoveCustomApp &&
+                    BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.app.packageName, action.app.displayName))
+            if (config.isCalAbleUnlockForbiddenInSixMonthUnit && isCalAbleDisableAction) {
+                _statusBanner.value =
+                    "Blocked: CalABLE & government savings accounts are locked in the active 6-month unit (auto-locks per 6 months)."
                 return@launch
             }
 
@@ -1110,6 +1246,55 @@ class VaultViewModel(
                     _statusBanner.value = "Lock extended by 2 years."
                 }
 
+                is PendingAdminAction.SetCalAbleGovSavingsBlocker -> {
+                    if (!repository.securityPrefs.setCalAbleGovSavingsBlockerEnabled(action.enabled)) {
+                        _statusBanner.value =
+                            "CalABLE & Gov Savings Blocker cannot be disabled during an active 6-month lock unit."
+                        return@launch
+                    }
+                    syncAllBankingHostsInternal(showBanner = false)
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "CalABLE & Gov Savings Blocker Enabled (6-Month Unit)" else "CalABLE & Gov Savings Blocker Paused Post-Term",
+                        detail = "CalABLE and government ABLE savings portal & app blocking updated across DNS VPN, 127.0.0.1 hosts, Link Guard & Usage Access."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "CalABLE & government savings accounts blocked per 6 months across apps & websites."
+                    } else {
+                        "CalABLE & government savings blocker paused post-term."
+                    }
+                }
+
+                is PendingAdminAction.SetAutoRelockCalAbleSixMonths -> {
+                    if (!repository.securityPrefs.setAutoRelockCalAbleEverySixMonths(action.enabled)) {
+                        _statusBanner.value =
+                            "Per-6-month CalABLE auto-relock cannot be disabled during an active 6-month lock unit."
+                        return@launch
+                    }
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_LOCK_STARTED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "Per-6-Month CalABLE Auto-Lock Enabled" else "Per-6-Month CalABLE Auto-Lock Disabled",
+                        detail = "Recurring 6-month CalABLE & government savings lock setting updated."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "CalABLE & Gov Savings will auto-lock every 6 months."
+                    } else {
+                        "Per-6-month CalABLE auto-relock disabled post-term."
+                    }
+                }
+
+                PendingAdminAction.ExtendCalAbleLockSixMonths -> {
+                    repository.securityPrefs.extendCalAbleLockBySixMonths()
+                    syncAllBankingHostsInternal(showBanner = false)
+                    BlockerMonitorService.start(appContext)
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_LOCK_STARTED,
+                        title = "Extended CalABLE Lock +6 Months",
+                        detail = "CalABLE & government savings account lock extended by 6 additional months using Separate In-App PIN."
+                    )
+                    _statusBanner.value = "CalABLE & Gov Savings lock extended by 6 months."
+                }
+
                 PendingAdminAction.DeactivateDeviceAdmin -> {
                     if (config.hasActiveTwoYearLock || config.isUnlockForbiddenInTwoYearUnit) {
                         _statusBanner.value =
@@ -1206,6 +1391,66 @@ class VaultViewModel(
         _statusBanner.value = null
     }
 
+    fun buildLiveDiagnosticReportJson(): String {
+        val cfg = repository.securityPrefs.getConfig()
+        val sys = SystemPermissionsHelper.getStatus(appContext)
+        val hostsFile = BankingHostsBlockerEngine.getHostsFile(appContext)
+        val hostsSha = runCatching {
+            if (hostsFile.exists()) EmbeddedCodeCatalog.computeSha256Hex(hostsFile.readBytes()) else ""
+        }.getOrDefault("")
+        val inventory = _embeddedCodeInventory.value
+        val root = org.json.JSONObject().apply {
+            put("appPackage", appContext.packageName)
+            put("generatedAtMillis", System.currentTimeMillis())
+            put("twoYearLockUnit", org.json.JSONObject().apply {
+                put("cycleNumber", cfg.lockCycleNumber)
+                put("startMillis", cfg.lockStartMillis)
+                put("endMillis", cfg.lockEndMillis)
+                put("isActive", cfg.hasActiveTwoYearLock)
+                put("isSealed", cfg.isUnlockForbiddenInTwoYearUnit)
+                put("autoRelockEveryTwoYears", cfg.autoRelockEveryTwoYears)
+            })
+            put("calAbleSixMonthLockUnit", org.json.JSONObject().apply {
+                put("cycleNumber", cfg.calAbleLockCycleNumber)
+                put("startMillis", cfg.calAbleLockStartMillis)
+                put("endMillis", cfg.calAbleLockEndMillis)
+                put("isActive", cfg.hasActiveCalAbleSixMonthLock)
+                put("isSealed", cfg.isCalAbleUnlockForbiddenInSixMonthUnit)
+                put("blockerEnabled", cfg.isCalAbleGovSavingsBlockerEnabled)
+                put("autoRelockEverySixMonths", cfg.autoRelockCalAbleEverySixMonths)
+            })
+            put("enforcementLayers", org.json.JSONObject().apply {
+                put("usageStatsGranted", sys.usageStatsGranted)
+                put("overlayGranted", sys.overlayGranted)
+                put("deviceAdminActive", sys.deviceAdminActive)
+                put("defaultLinkGuardActive", SystemPermissionsHelper.isDefaultLinkGuard(appContext))
+                put("vpnDnsRunning", BankingDnsVpnService.isRunning)
+                put("monitorServiceRunning", BlockerMonitorService.isRunning)
+                put("watchdogScheduled", WatchdogScheduler.is24x7WatchdogScheduled(appContext))
+            })
+            put("hostsBlocklist", org.json.JSONObject().apply {
+                put("path", hostsFile.absolutePath)
+                put("exists", hostsFile.exists())
+                put("domainCount", cfg.hostsDomainCount)
+                put("entryCount", cfg.hostsEntryCount)
+                put("lastSyncedMillis", cfg.hostsLastSyncedMillis)
+                put("sha256", hostsSha)
+            })
+            put("deviceFreedomPolicy", org.json.JSONObject().apply {
+                put("selfUninstallBlocked", cfg.isUnlockForbiddenInTwoYearUnit)
+                put("thirdPartyAppInstallsAllowed", true)
+                put("thirdPartyAppUninstallsAllowed", true)
+                put("systemPopupWindowsAllowed", true)
+            })
+            put("embeddedCodeBundle", org.json.JSONObject().apply {
+                put("totalFiles", inventory.totalFiles)
+                put("totalBytes", inventory.totalBytes)
+                put("version", inventory.version)
+            })
+        }
+        return root.toString(2)
+    }
+
     private data class InternetExplorerSnapshot(
         val forbiddenSites: List<ForbiddenSiteEntity>,
         val isExploringInternet: Boolean,
@@ -1218,7 +1463,8 @@ class VaultViewModel(
         val isMonitorServiceRunning: Boolean,
         val isVpnDnsRunning: Boolean,
         val hostsFilePreview: String,
-        val hostsFilePath: String
+        val hostsFilePath: String,
+        val hostsFileSha256: String
     )
 
     private data class BrowserSnapshot(

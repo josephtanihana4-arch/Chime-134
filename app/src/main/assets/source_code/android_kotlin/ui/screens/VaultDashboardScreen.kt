@@ -294,6 +294,139 @@ fun VaultDashboardScreen(
             }
         }
 
+        // CalABLE & Government Savings 6-Month Lock Unit Card
+        item {
+            val calAbleTotalWindowMs = (config.calAbleLockEndMillis - config.calAbleLockStartMillis).coerceAtLeast(1L)
+            val calAbleElapsedMs = (uiState.nowMillis - config.calAbleLockStartMillis).coerceIn(0L, calAbleTotalWindowMs)
+            val calAbleRemainingMs = (config.calAbleLockEndMillis - uiState.nowMillis).coerceAtLeast(0L)
+            val calAbleProgress = (calAbleElapsedMs.toFloat() / calAbleTotalWindowMs.toFloat()).coerceIn(0f, 1f)
+            val calAbleDays = calAbleRemainingMs / (1000L * 60 * 60 * 24)
+            val calAbleHours = (calAbleRemainingMs / (1000L * 60 * 60)) % 24
+            val calAbleMins = (calAbleRemainingMs / (1000L * 60)) % 60
+            val calAbleAppsCount = uiState.blockedApps.count {
+                it.isBlocked && it.category == BankingAppCatalog.CAT_GOV_SAVINGS
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock) {
+                        CrimsonLock.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calable_6_month_lock_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountBalance,
+                                contentDescription = null,
+                                tint = CrimsonLock
+                            )
+                            Column {
+                                Text(
+                                    text = "CalABLE & Gov Savings Portal Lock",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Unit Per 6 Months • Auto-renews every 6 months",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = CrimsonLock.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "6M Cycle #${config.calAbleLockCycleNumber}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CrimsonLock,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (calAbleRemainingMs > 0L) {
+                            "${calAbleDays}d  ${"%02d".format(calAbleHours)}h  ${"%02d".format(calAbleMins)}m left in 6-month unit"
+                        } else if (config.calAbleLockEndMillis > 0L) {
+                            "6-Month CalABLE Unit Complete"
+                        } else {
+                            "6-Month Unit Armed (${calAbleAppsCount} ABLE apps + gov portals)"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White
+                    )
+
+                    if (config.calAbleLockEndMillis > 0L) {
+                        LinearProgressIndicator(
+                            progress = { calAbleProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = CrimsonLock,
+                            trackColor = Color.White.copy(alpha = 0.12f),
+                            strokeCap = StrokeCap.Round
+                        )
+                        Text(
+                            text = if (config.autoRelockCalAbleEverySixMonths) {
+                                "6M Cycle #${config.calAbleLockCycleNumber} ends ${dateFormatter.format(Date(config.calAbleLockEndMillis))} (auto-relocks 6m)"
+                            } else {
+                                "Locked until ${dateFormatter.format(Date(config.calAbleLockEndMillis))}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text = "Blocked portals & apps: calable.ca.gov, mycalable.com, treasurer.ca.gov/calable, treasurydirect.gov, savewithable.com, stableaccount.com & ${calAbleAppsCount} ABLE apps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StatMiniPill(
+                            label = "ABLE Apps",
+                            value = "$calAbleAppsCount locked",
+                            accent = CrimsonLock,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatMiniPill(
+                            label = "6-Month Seal",
+                            value = if (config.isCalAbleUnlockForbiddenInSixMonthUnit) "NO UNLOCK (6M)" else "ARMED",
+                            accent = if (config.isCalAbleUnlockForbiddenInSixMonthUnit) CrimsonLock else EmeraldShield,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
         // Real Android OS Enforcement Readiness Card
         item {
             Surface(

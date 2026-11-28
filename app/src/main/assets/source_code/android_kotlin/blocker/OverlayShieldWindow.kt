@@ -24,6 +24,7 @@ import com.example.security.SystemPermissionsHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Projects a real Android WindowManager TYPE_APPLICATION_OVERLAY shield window over
@@ -34,13 +35,16 @@ class OverlayShieldWindow(context: Context) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    private val generation = AtomicLong(0L)
 
+    @Volatile
     private var rootView: FrameLayout? = null
     private var badgeText: TextView? = null
     private var titleText: TextView? = null
     private var detailText: TextView? = null
     private var countdownText: TextView? = null
     private var packageText: TextView? = null
+    @Volatile
     private var isCurrentlyShowing: Boolean = false
 
     fun isShowing(): Boolean = isCurrentlyShowing
@@ -49,11 +53,14 @@ class OverlayShieldWindow(context: Context) {
         blockedAppName: String,
         blockedPackage: String,
         isTamperShield: Boolean,
-        lockEndMillis: Long
+        lockEndMillis: Long,
+        isCalAbleShield: Boolean = false
     ) {
         if (!Settings.canDrawOverlays(appContext) || windowManager == null) return
+        val expectedGen = generation.incrementAndGet()
 
         mainHandler.post {
+            if (generation.get() != expectedGen) return@post
             try {
                 if (rootView == null) {
                     buildOverlayView()
@@ -65,7 +72,8 @@ class OverlayShieldWindow(context: Context) {
                     blockedAppName = blockedAppName,
                     blockedPackage = blockedPackage,
                     isTamperShield = isTamperShield,
-                    lockEndMillis = lockEndMillis
+                    lockEndMillis = lockEndMillis,
+                    isCalAbleShield = isCalAbleShield
                 )
             } catch (_: Exception) {
                 isCurrentlyShowing = false
@@ -75,8 +83,14 @@ class OverlayShieldWindow(context: Context) {
     }
 
     fun dismiss() {
+        generation.incrementAndGet()
+        if (!isCurrentlyShowing && rootView == null) return
+
         mainHandler.post {
-            val view = rootView ?: return@post
+            val view = rootView ?: run {
+                isCurrentlyShowing = false
+                return@post
+            }
             try {
                 windowManager?.removeViewImmediate(view)
             } catch (_: Exception) {
@@ -300,33 +314,39 @@ class OverlayShieldWindow(context: Context) {
         blockedAppName: String,
         blockedPackage: String,
         isTamperShield: Boolean,
-        lockEndMillis: Long
+        lockEndMillis: Long,
+        isCalAbleShield: Boolean = false
     ) {
         val now = System.currentTimeMillis()
         val remainingMs = (lockEndMillis - now).coerceAtLeast(0L)
         val daysLeft = remainingMs / (1000L * 60 * 60 * 24)
         val hoursLeft = (remainingMs / (1000L * 60 * 60)) % 24
+        val unitLabel = if (isCalAbleShield) "6-Month Lock" else "2-Year Lock"
         val dateStr = if (lockEndMillis > 0L) {
             SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(lockEndMillis))
         } else {
-            "2-Year Lock Active"
+            "$unitLabel Active"
         }
 
-        badgeText?.text = if (isTamperShield) {
-            "VAULTLOCK SELF-UNINSTALL GUARD"
-        } else {
-            "VAULTLOCK 2-YEAR SHIELD ACTIVE"
+        badgeText?.text = when {
+            isTamperShield -> "VAULTLOCK SELF-UNINSTALL GUARD"
+            isCalAbleShield -> "CALABLE & GOV SAVINGS 6-MONTH SHIELD"
+            else -> "VAULTLOCK 2-YEAR SHIELD ACTIVE"
         }
         titleText?.text = blockedAppName
-        detailText?.text = if (isTamperShield) {
-            "VaultLock cannot be uninstalled, force-stopped, or deactivated during your active 2-year lock term (auto-locks per 2 years)."
-        } else {
-            "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
+        detailText?.text = when {
+            isTamperShield ->
+                "VaultLock cannot be uninstalled, force-stopped, or deactivated during your active 2-year lock term (auto-locks per 2 years)."
+            isCalAbleShield ->
+                "Access to CalABLE and government ABLE savings account apps and web portals is blocked under your recurring 6-month lock unit (auto-locks per 6 months)."
+            else ->
+                "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
         }
         countdownText?.text = if (remainingMs > 0L) {
-            "${daysLeft}d ${hoursLeft}h remaining • Auto-locks per 2 years ($dateStr)"
+            val cycleRate = if (isCalAbleShield) "Auto-locks per 6 months" else "Auto-locks per 2 years"
+            "${daysLeft}d ${hoursLeft}h remaining • $cycleRate ($dateStr)"
         } else {
-            "2-Year Lock Term Complete"
+            "$unitLabel Term Complete"
         }
         packageText?.text = blockedPackage.ifBlank { "Protected App Guard" }
     }

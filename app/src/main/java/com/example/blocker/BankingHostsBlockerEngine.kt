@@ -51,17 +51,26 @@ object BankingHostsBlockerEngine {
      */
     fun buildAllBankingHostEntries(
         extraRules: Collection<String> = emptyList(),
-        includeAiDomains: Boolean = true
+        includeAiDomains: Boolean = true,
+        includeCalAbleGovSavings: Boolean = true
     ): List<String> {
         val rawRules = LinkedHashSet<String>()
         rawRules.addAll(WebBlockFilter.onlineBankingAndPrepaidDomains)
         rawRules.addAll(WebBlockFilter.explicitBlockedLoginPrefixes)
+        if (includeCalAbleGovSavings) {
+            rawRules.addAll(WebBlockFilter.calAbleAndGovSavingsDomains)
+        }
         if (includeAiDomains) {
             rawRules.addAll(WebBlockFilter.aiStudioDomains)
             rawRules.addAll(WebBlockFilter.googleResearchEngineeringDomains)
         }
         GlobalBankDirectory.seedSites.forEach { seed ->
-            if (includeAiDomains || seed.category != GlobalBankDirectory.CAT_AI_BUILDER) {
+            val aiAllowed = includeAiDomains || seed.category != GlobalBankDirectory.CAT_AI_BUILDER
+            val calAbleAllowed = includeCalAbleGovSavings || seed.category != GlobalBankDirectory.CAT_GOV_SAVINGS
+            // treasurer.ca.gov/calable is enforced at path level via LinkGuard/WebBlockFilter;
+            // keep bare treasurer.ca.gov out of domain-wide hosts sinkhole.
+            val isBareTreasurerRule = seed.rule.startsWith("treasurer.ca.gov", ignoreCase = true)
+            if (aiAllowed && calAbleAllowed && !isBareTreasurerRule) {
                 rawRules.add(seed.rule)
             }
         }
@@ -69,12 +78,19 @@ object BankingHostsBlockerEngine {
 
         val entries = TreeSet<String>()
         for (rule in rawRules) {
+            if (rule.startsWith("treasurer.ca.gov", ignoreCase = true) ||
+                rule.startsWith("www.treasurer.ca.gov", ignoreCase = true)
+            ) {
+                continue
+            }
             val host = WebBlockFilter.extractHostFromUrl(rule)
             if (host.isBlank() || !host.contains('.')) continue
             val isAiDomain = includeAiDomains && WebBlockFilter.isAiStudioOrGoogleResearchHost(host)
-            if (!isAiDomain && WebBlockFilter.isSafeCommonHost(host)) continue
+            val isCalAbleGovDomain = includeCalAbleGovSavings && WebBlockFilter.isCalAbleOrGovSavingsHost(host)
+            if (!isAiDomain && !isCalAbleGovDomain && WebBlockFilter.isSafeCommonHost(host)) continue
             if (!includeAiDomains && WebBlockFilter.isAiStudioOrGoogleResearchHost(host)) continue
-            if (host.endsWith(".edu") || host.endsWith(".gov") || host.endsWith(".ac.uk")) continue
+            if (!includeCalAbleGovSavings && WebBlockFilter.isCalAbleOrGovSavingsHost(host)) continue
+            if (host.endsWith(".edu") || (host.endsWith(".gov") && !isCalAbleGovDomain) || host.endsWith(".ac.uk")) continue
 
             entries.add(host)
             if (!host.startsWith("www.")) {
@@ -112,9 +128,14 @@ object BankingHostsBlockerEngine {
     suspend fun syncHostsBlocklistFile(
         context: Context,
         extraRules: Collection<String> = emptyList(),
-        includeAiDomains: Boolean = true
+        includeAiDomains: Boolean = true,
+        includeCalAbleGovSavings: Boolean = true
     ): BankingHostsSyncStatus = withContext(Dispatchers.IO) {
-        val entries = buildAllBankingHostEntries(extraRules, includeAiDomains = includeAiDomains)
+        val entries = buildAllBankingHostEntries(
+            extraRules = extraRules,
+            includeAiDomains = includeAiDomains,
+            includeCalAbleGovSavings = includeCalAbleGovSavings
+        )
         val now = System.currentTimeMillis()
         val content = generateHostsFileContent(entries, now)
         val targetFile = File(context.filesDir, HOSTS_FILENAME)

@@ -109,6 +109,7 @@ fun BlockedAppsScreen(
     val filters = listOf(
         "All",
         "Installed",
+        BankingAppCatalog.CAT_GOV_SAVINGS,
         BankingAppCatalog.CAT_AI_BUILDER,
         BankingAppCatalog.CAT_PREPAID,
         BankingAppCatalog.CAT_NEOBANK,
@@ -135,6 +136,7 @@ fun BlockedAppsScreen(
 
     val siteFilters = listOf(
         "All",
+        "CalABLE & Gov Savings",
         "AI Studio & Builders",
         "Prepaid & Chime",
         "FDIC Internet",
@@ -151,6 +153,7 @@ fun BlockedAppsScreen(
 
             val matchesFilter = when (selectedSiteFilter) {
                 "All" -> true
+                "CalABLE & Gov Savings" -> site.category == GlobalBankDirectory.CAT_GOV_SAVINGS
                 "AI Studio & Builders" -> site.category == GlobalBankDirectory.CAT_AI_BUILDER
                 "Prepaid & Chime" -> site.category == GlobalBankDirectory.CAT_PREPAID_LOGIN ||
                     site.rule.contains("chime", ignoreCase = true) ||

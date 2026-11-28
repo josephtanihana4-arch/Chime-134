@@ -35,6 +35,7 @@ object GlobalBankDirectory {
     const val CAT_FINTECH_NEOBANK = "Neobank & P2P"
     const val CAT_BROKERAGE_CRYPTO = "Brokerage & Crypto"
     const val CAT_EMAIL_RECOVERY = "Email & Recovery"
+    const val CAT_GOV_SAVINGS = "CalABLE & Gov Savings"
     const val CAT_AI_BUILDER = "AI Studio & Builders"
 
     val seedSites: List<SeedForbiddenBankSite> = listOf(
@@ -339,6 +340,25 @@ object GlobalBankDirectory {
         SeedForbiddenBankSite("mail.yahoo.com", "Yahoo Mail", CAT_EMAIL_RECOVERY, "GLOBAL"),
         SeedForbiddenBankSite("login.yahoo.com", "Yahoo Login", CAT_EMAIL_RECOVERY, "GLOBAL"),
 
+        // CalABLE & Government / ABLE Savings Account Portals (6-Month Unit Lock)
+        SeedForbiddenBankSite("calable.ca.gov", "CalABLE Account Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("www.calable.ca.gov", "CalABLE Official Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("mycalable.com", "MyCalABLE Savings Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("www.mycalable.com", "MyCalABLE Web Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("portal.mycalable.com", "CalABLE Account Login Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("calable.org", "CalABLE Savings Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("treasurer.ca.gov/calable", "California Treasurer CalABLE Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("treasurydirect.gov", "TreasuryDirect Gov Savings", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("www.treasurydirect.gov", "TreasuryDirect Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("savewithable.com", "SaveWithABLE Account Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("ablenrc.org", "ABLE National Resource Center", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("ableforalla.com", "ABLE Savings Plan Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("stableaccount.com", "STABLE Account Gov Savings", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("ableunited.com", "ABLE United Gov Savings", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("texasable.org", "Texas ABLE Savings Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("paable.com", "PA ABLE Savings Portal", CAT_GOV_SAVINGS, "US"),
+        SeedForbiddenBankSite("mynyable.org", "NY ABLE Savings Portal", CAT_GOV_SAVINGS, "US"),
+
         // Google AI Studio, Research Builders & Play Store / Web AI Builders
         SeedForbiddenBankSite("aistudio.google.com", "Google AI Studio", CAT_AI_BUILDER, "GLOBAL"),
         SeedForbiddenBankSite("makersuite.google.com", "Google MakerSuite / AI Studio", CAT_AI_BUILDER, "GLOBAL"),
@@ -385,7 +405,7 @@ object GlobalBankDirectory {
     )
 
     val allSeedDomainHosts: Set<String> = seedSites
-        .filter { it.category != CAT_AI_BUILDER }
+        .filter { it.category != CAT_AI_BUILDER && it.category != CAT_GOV_SAVINGS }
         .map { it.rule.substringBefore('/').lowercase() }
         .filter { it.contains('.') }
         .toSet()

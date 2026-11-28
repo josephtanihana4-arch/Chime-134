@@ -270,6 +270,27 @@ object WebBlockFilter {
         "login.yahoo.com"
     )
 
+    val calAbleAndGovSavingsDomains: Set<String> = setOf(
+        "calable.ca.gov",
+        "mycalable.com",
+        "portal.mycalable.com",
+        "calable.org",
+        "treasurydirect.gov",
+        "savewithable.com",
+        "ablenrc.org",
+        "ableforalla.com",
+        "stableaccount.com",
+        "ableunited.com",
+        "texasable.org",
+        "paable.com",
+        "mynyable.org"
+    )
+
+    val calAbleGovSavingsPathPrefixes: List<String> = listOf(
+        "treasurer.ca.gov/calable",
+        "www.treasurer.ca.gov/calable"
+    )
+
     val explicitBlockedLoginPrefixes: List<String> = listOf(
         "app.chime.com/login",
         "app.chime.com/signin",
@@ -379,6 +400,7 @@ object WebBlockFilter {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
         if (isAiStudioOrGoogleResearchHost(clean)) return false
+        if (isCalAbleOrGovSavingsHost(clean)) return false
         return researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") } ||
             clean.endsWith(".edu") ||
             clean.endsWith(".gov") ||
@@ -605,6 +627,84 @@ object WebBlockFilter {
         return isAiStudioHost(host) || isGoogleResearchEngineeringHost(host)
     }
 
+    private val calAbleGovSavingsSearchTerms: List<String> = listOf(
+        "calable",
+        "mycalable",
+        "cal able",
+        "cal-able",
+        "calable account",
+        "calable portal",
+        "calable login",
+        "treasurer.ca.gov/calable",
+        "treasurydirect",
+        "treasury direct",
+        "savewithable",
+        "save with able",
+        "able savings account",
+        "able account login",
+        "able account portal",
+        "stableaccount",
+        "ableunited",
+        "texasable",
+        "paable",
+        "mynyable",
+        "government savings account",
+        "gov savings portal",
+        "federal savings bond"
+    )
+
+    private val calAblePlayStorePackageIds: List<String> = listOf(
+        "com.calable.app",
+        "com.mycalable.app",
+        "com.vestwell.able",
+        "com.sumday.able",
+        "com.ascensus.able",
+        "gov.treasury.treasurydirect"
+    )
+
+    fun isForbiddenCalAbleQueryText(rawText: String?): Boolean {
+        val decoded = rawText?.trim()?.lowercase()?.replace('+', ' ').orEmpty()
+        if (decoded.isBlank()) return false
+        return calAbleGovSavingsSearchTerms.any { decoded.contains(it) }
+    }
+
+    fun isCalAbleOrGovSavingsHost(host: String): Boolean {
+        val clean = normalizeHost(host)
+        if (clean.isEmpty()) return false
+        if (calAbleAndGovSavingsDomains.any { target -> clean == target || clean.endsWith(".$target") }) {
+            return true
+        }
+        return clean.contains("calable") ||
+            clean.contains("mycalable") ||
+            clean.contains("treasurydirect") ||
+            clean.contains("savewithable") ||
+            clean.contains("stableaccount")
+    }
+
+    fun isCalAbleOrGovSavingsUrl(url: String?): Boolean {
+        val raw = url?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val effective = unwrapIntentUrl(raw).lowercase()
+        val host = extractHostFromUrl(effective)
+        if (isCalAbleOrGovSavingsHost(host)) return true
+        val normalized = normalizeUrlRule(effective)
+        if (calAbleGovSavingsPathPrefixes.any { prefix ->
+                normalized == prefix || normalized.startsWith("$prefix/")
+            }
+        ) {
+            return true
+        }
+        if (host == "play.google.com") {
+            if (calAblePlayStorePackageIds.any { effective.contains(it) }) return true
+            if (effective.contains("/store/search") && isForbiddenCalAbleQueryText(effective)) return true
+        }
+        val query = extractSearchQueryFromUrl(effective)
+        if (query != null && isForbiddenCalAbleQueryText(query)) {
+            return true
+        }
+        return false
+    }
+
     fun isOnlineBankingOrPrepaidHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
@@ -706,7 +806,13 @@ object WebBlockFilter {
             return null
         }
         val normalized = normalizeUrlRule(effective)
-        val matchedPrefix = explicitBlockedLoginPrefixes.firstOrNull { prefix ->
+        val canonicalPrefixes = explicitBlockedLoginPrefixes + calAbleGovSavingsPathPrefixes + listOf(
+            "portal.mycalable.com",
+            "calable.ca.gov",
+            "mycalable.com",
+            "treasurydirect.gov"
+        )
+        val matchedPrefix = canonicalPrefixes.firstOrNull { prefix ->
             normalized == prefix || normalized.startsWith("$prefix/")
         }
         if (matchedPrefix != null) {
@@ -1039,9 +1145,21 @@ object WebBlockFilter {
         }
     }
 
+    private val calAbleDomSignals: List<String> = listOf(
+        "calable",
+        "mycalable",
+        "treasurydirect",
+        "treasury direct",
+        "savewithable",
+        "able savings",
+        "able account",
+        "stable account",
+        "government savings"
+    )
+
     /**
      * Evaluates live DOM signals from WebView when a user opens a login form on any website.
-     * Returns the matched habit signal description if the page is a banking/prepaid/Yahoo login portal
+     * Returns the matched habit signal description if the page is a banking/prepaid/CalABLE login portal
      * or matches any of the person's previously learned banking habit terms.
      */
     fun analyzeWebPageDomSignals(
@@ -1049,23 +1167,38 @@ object WebBlockFilter {
         title: String?,
         bodyTextSample: String?,
         hasPasswordInput: Boolean,
-        learnedHabitTerms: Set<String> = emptySet()
+        learnedHabitTerms: Set<String> = emptySet(),
+        blockCalAbleGovSavings: Boolean = true
     ): String? {
         val host = extractHostFromUrl(url)
         if (host.isBlank()) return null
         if (researchAndVideoSafeDomains.any { safe -> host == safe || host.endsWith(".$safe") }) {
             return null
         }
-        if (host.endsWith(".edu") || host.endsWith(".gov") || host.endsWith(".ac.uk")) {
+        val isCalAbleGovTarget = blockCalAbleGovSavings &&
+            (isCalAbleOrGovSavingsHost(host) || isCalAbleOrGovSavingsUrl(url))
+        if (!isCalAbleGovTarget &&
+            (host.endsWith(".edu") || host.endsWith(".gov") || host.endsWith(".ac.uk"))
+        ) {
             return null
         }
 
-        if (isSuspiciousBankPageTitle(title, url)) {
+        if (isCalAbleGovTarget) {
+            return "CalABLE & Gov Savings portal"
+        }
+
+        if (isSuspiciousBankPageTitle(title, url, blockCalAbleGovSavings)) {
             return "Bank portal page title"
         }
 
         val combined = "${title.orEmpty()} ${bodyTextSample.orEmpty()}".lowercase()
         if (combined.isBlank()) return null
+
+        if (blockCalAbleGovSavings && calAbleDomSignals.any { combined.contains(it) } &&
+            (hasPasswordInput || domLoginFormSignals.any { combined.contains(it) })
+        ) {
+            return "CalABLE & Gov Savings login form"
+        }
 
         val matchedBankSignal = domBankFormSignals.firstOrNull { combined.contains(it) }
         val hasLoginContext = hasPasswordInput || domLoginFormSignals.any { combined.contains(it) }
@@ -1093,8 +1226,13 @@ object WebBlockFilter {
         return null
     }
 
-    fun isBlockedSearchQuery(url: String?, learnedHabitTerms: Set<String> = emptySet()): Boolean {
+    fun isBlockedSearchQuery(
+        url: String?,
+        learnedHabitTerms: Set<String> = emptySet(),
+        blockCalAbleGovSavings: Boolean = true
+    ): Boolean {
         val queryText = extractSearchQueryFromUrl(url) ?: return false
+        if (blockCalAbleGovSavings && isForbiddenCalAbleQueryText(queryText)) return true
         return isForbiddenBankQueryText(queryText) || matchesLearnedHabitTerms(queryText, learnedHabitTerms)
     }
 
@@ -1103,10 +1241,14 @@ object WebBlockFilter {
         blockAiStudio: Boolean = false,
         blockOnlineAndPrepaidBanks: Boolean = true,
         customBlockedUrls: Set<String> = emptySet(),
-        learnedHabitTerms: Set<String> = emptySet()
+        learnedHabitTerms: Set<String> = emptySet(),
+        blockCalAbleGovSavings: Boolean = true
     ): Boolean {
         val trimmed = rawInput?.trim().orEmpty()
         if (trimmed.isBlank()) return false
+        if (blockCalAbleGovSavings && isForbiddenCalAbleQueryText(trimmed)) {
+            return true
+        }
         if (blockAiStudio && isForbiddenAiBuilderQueryText(trimmed)) {
             return true
         }
@@ -1121,7 +1263,8 @@ object WebBlockFilter {
                 blockAiStudio = blockAiStudio,
                 blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks,
                 customBlockedUrls = customBlockedUrls,
-                learnedHabitTerms = learnedHabitTerms
+                learnedHabitTerms = learnedHabitTerms,
+                blockCalAbleGovSavings = blockCalAbleGovSavings
             )
         }
         val encoded = try {
@@ -1134,11 +1277,16 @@ object WebBlockFilter {
             blockAiStudio = blockAiStudio,
             blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks,
             customBlockedUrls = customBlockedUrls,
-            learnedHabitTerms = learnedHabitTerms
+            learnedHabitTerms = learnedHabitTerms,
+            blockCalAbleGovSavings = blockCalAbleGovSavings
         )
     }
 
-    fun isSuspiciousBankPageTitle(title: String?, url: String?): Boolean {
+    fun isSuspiciousBankPageTitle(
+        title: String?,
+        url: String?,
+        blockCalAbleGovSavings: Boolean = true
+    ): Boolean {
         val cleanTitle = title?.trim()?.lowercase().orEmpty()
         if (cleanTitle.isBlank()) return false
         val host = extractHostFromUrl(url)
@@ -1146,8 +1294,15 @@ object WebBlockFilter {
         if (researchAndVideoSafeDomains.any { safe -> host == safe || host.endsWith(".$safe") }) {
             return false
         }
-        if (host.endsWith(".edu") || host.endsWith(".gov") || host.endsWith(".ac.uk")) {
+        val isCalAbleGovTarget = blockCalAbleGovSavings &&
+            (isCalAbleOrGovSavingsHost(host) || isCalAbleOrGovSavingsUrl(url))
+        if (!isCalAbleGovTarget &&
+            (host.endsWith(".edu") || host.endsWith(".gov") || host.endsWith(".ac.uk"))
+        ) {
             return false
+        }
+        if (blockCalAbleGovSavings && calAbleDomSignals.any { cleanTitle.contains(it) }) {
+            return true
         }
         val hasLoginSignal = loginPathKeywords.any { cleanTitle.contains(it) } ||
             cleanTitle.contains("sign in") ||
@@ -1162,10 +1317,12 @@ object WebBlockFilter {
     fun isBlockedHost(
         host: String,
         blockAiStudio: Boolean = false,
-        blockOnlineAndPrepaidBanks: Boolean = true
+        blockOnlineAndPrepaidBanks: Boolean = true,
+        blockCalAbleGovSavings: Boolean = true
     ): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
+        if (blockCalAbleGovSavings && isCalAbleOrGovSavingsHost(clean)) return true
         if (blockAiStudio && (isAiStudioHost(clean) || isGoogleResearchEngineeringHost(clean))) return true
         if (blockOnlineAndPrepaidBanks && isOnlineBankingOrPrepaidHost(clean)) return true
         return false
@@ -1176,7 +1333,8 @@ object WebBlockFilter {
         blockAiStudio: Boolean = false,
         blockOnlineAndPrepaidBanks: Boolean = true,
         customBlockedUrls: Set<String> = emptySet(),
-        learnedHabitTerms: Set<String> = emptySet()
+        learnedHabitTerms: Set<String> = emptySet(),
+        blockCalAbleGovSavings: Boolean = true
     ): Boolean {
         if (url.isNullOrBlank()) return false
         val effective = unwrapIntentUrl(url)
@@ -1184,14 +1342,16 @@ object WebBlockFilter {
 
         val host = extractHostFromUrl(effective)
         if (host.isEmpty()) return false
-        if (blockOnlineAndPrepaidBanks && (isBankingLoginUrl(effective) || isBlockedSearchQuery(effective, learnedHabitTerms))) {
+        if (blockCalAbleGovSavings && isCalAbleOrGovSavingsUrl(effective)) return true
+        if (blockOnlineAndPrepaidBanks && (isBankingLoginUrl(effective) || isBlockedSearchQuery(effective, learnedHabitTerms, blockCalAbleGovSavings))) {
             return true
         }
         if (blockAiStudio && isAiStudioOrAiBuilderUrl(effective)) return true
         if (isBlockedHost(
                 host = host,
                 blockAiStudio = blockAiStudio,
-                blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks
+                blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks,
+                blockCalAbleGovSavings = blockCalAbleGovSavings
             )
         ) {
             return true
@@ -1210,7 +1370,8 @@ object WebBlockFilter {
                 blockAiStudio = blockAiStudio,
                 blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks,
                 customBlockedUrls = customBlockedUrls,
-                learnedHabitTerms = learnedHabitTerms
+                learnedHabitTerms = learnedHabitTerms,
+                blockCalAbleGovSavings = blockCalAbleGovSavings
             )
         }
     }

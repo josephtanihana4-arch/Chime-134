@@ -21,10 +21,15 @@ data class VaultSecurityConfig(
     val isInstallBlockerEnabled: Boolean = false,
     val isAiStudioWebBlockerEnabled: Boolean = true,
     val isOnlineBankingWebBlockerEnabled: Boolean = true,
+    val isCalAbleGovSavingsBlockerEnabled: Boolean = true,
     val autoRelockEveryTwoYears: Boolean = true,
+    val autoRelockCalAbleEverySixMonths: Boolean = true,
     val lockCycleNumber: Int = 1,
     val lockStartMillis: Long = 0L,
     val lockEndMillis: Long = 0L,
+    val calAbleLockCycleNumber: Int = 1,
+    val calAbleLockStartMillis: Long = 0L,
+    val calAbleLockEndMillis: Long = 0L,
     val savingsGoalCents: Long = 0L,
     val failedPinAttempts: Int = 0,
     val lockoutUntilMillis: Long = 0L,
@@ -66,6 +71,19 @@ data class VaultSecurityConfig(
      */
     val isUnlockForbiddenInTwoYearUnit: Boolean
         get() = isPinConfigured && !isTwoYearTermComplete
+
+    val hasActiveCalAbleSixMonthLock: Boolean
+        get() = calAbleLockStartMillis > 0L && calAbleLockEndMillis > System.currentTimeMillis()
+
+    val isCalAbleSixMonthTermComplete: Boolean
+        get() = calAbleLockEndMillis > 0L && System.currentTimeMillis() >= calAbleLockEndMillis
+
+    /**
+     * During an active 6-month lock unit, CalABLE & government savings apps and websites
+     * remain locked and auto-renew every 6 months when [autoRelockCalAbleEverySixMonths] is enabled.
+     */
+    val isCalAbleUnlockForbiddenInSixMonthUnit: Boolean
+        get() = isPinConfigured && !isCalAbleSixMonthTermComplete
 
     val isOneTimePinConsumed: Boolean
         get() = isUnlockForbiddenInTwoYearUnit ||
@@ -277,6 +295,7 @@ class SecurityPrefs(context: Context) {
             timeInMillis = startTimeMillis
             add(Calendar.YEAR, 2)
         }
+        val sixMonthEnd = addSixMonths(startTimeMillis)
         prefs.edit()
             .putLong(KEY_LOCK_START, startTimeMillis)
             .putLong(KEY_LOCK_END, cal.timeInMillis)
@@ -286,11 +305,67 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_INSTALL_BLOCKER, false)
             .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
+            .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
             .putBoolean(KEY_AUTO_RELOCK_2Y, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
             .putInt(KEY_LOCK_CYCLE_NUMBER, 1)
+            .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1)
+            .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
+            .putLong(KEY_CALABLE_LOCK_END, sixMonthEnd)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
             .apply()
         emitUpdate()
+    }
+
+    fun startSixMonthCalAbleCommitment(startTimeMillis: Long = System.currentTimeMillis()) {
+        val calAbleEnd = addSixMonths(startTimeMillis)
+        prefs.edit()
+            .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
+            .putLong(KEY_CALABLE_LOCK_END, calAbleEnd)
+            .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1)
+            .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
+            .putBoolean(KEY_PROTECTION_ACTIVE, true)
+            .apply()
+        emitUpdate()
+    }
+
+    fun ensureSixMonthCalAbleCycleInitializedIfArmed(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val config = readConfig()
+        if (!config.isPinConfigured || !config.isCalAbleGovSavingsBlockerEnabled) return false
+        if (config.calAbleLockStartMillis > 0L && config.calAbleLockEndMillis > 0L) return false
+        startSixMonthCalAbleCommitment(startTimeMillis = nowMillis)
+        return true
+    }
+
+    /**
+     * Automatically re-locks CalABLE & Government Savings portals/apps into the next 6-month
+     * cycle unit when the current 6-month term expires and [autoRelockCalAbleEverySixMonths] is enabled.
+     */
+    fun checkAndRolloverCalAbleSixMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
+        val config = readConfig()
+        if (!config.isPinConfigured || !config.autoRelockCalAbleEverySixMonths) return null
+        if (config.calAbleLockEndMillis <= 0L || nowMillis < config.calAbleLockEndMillis) return null
+
+        var cycleStart = config.calAbleLockEndMillis
+        var cycleEnd = addSixMonths(cycleStart)
+        var cycleNum = config.calAbleLockCycleNumber + 1
+        while (cycleEnd <= nowMillis) {
+            cycleStart = cycleEnd
+            cycleEnd = addSixMonths(cycleStart)
+            cycleNum += 1
+        }
+
+        prefs.edit()
+            .putLong(KEY_CALABLE_LOCK_START, cycleStart)
+            .putLong(KEY_CALABLE_LOCK_END, cycleEnd)
+            .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, cycleNum)
+            .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
+            .putBoolean(KEY_PROTECTION_ACTIVE, true)
+            .apply()
+        emitUpdate()
+        return cycleNum
     }
 
     /**
@@ -433,6 +508,26 @@ class SecurityPrefs(context: Context) {
         return true
     }
 
+    fun setCalAbleGovSavingsBlockerEnabled(enabled: Boolean): Boolean {
+        val cfg = readConfig()
+        if (!enabled && (cfg.hasActiveCalAbleSixMonthLock || cfg.hasActiveTwoYearLock)) {
+            return false
+        }
+        prefs.edit().putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, enabled).apply()
+        emitUpdate()
+        return true
+    }
+
+    fun setAutoRelockCalAbleEverySixMonths(enabled: Boolean): Boolean {
+        val cfg = readConfig()
+        if (!enabled && (cfg.hasActiveCalAbleSixMonthLock || cfg.hasActiveTwoYearLock)) {
+            return false
+        }
+        prefs.edit().putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, enabled).apply()
+        emitUpdate()
+        return true
+    }
+
     fun extendLockByTwoYears() {
         val now = System.currentTimeMillis()
         val base = maxOf(now, prefs.getLong(KEY_LOCK_END, now))
@@ -442,6 +537,22 @@ class SecurityPrefs(context: Context) {
         }
         prefs.edit()
             .putLong(KEY_LOCK_END, newEnd)
+            .putBoolean(KEY_PROTECTION_ACTIVE, true)
+            .apply()
+        emitUpdate()
+    }
+
+    fun extendCalAbleLockBySixMonths() {
+        val now = System.currentTimeMillis()
+        val base = maxOf(now, prefs.getLong(KEY_CALABLE_LOCK_END, now))
+        val newEnd = addSixMonths(base)
+        if (prefs.getLong(KEY_CALABLE_LOCK_START, 0L) == 0L) {
+            prefs.edit().putLong(KEY_CALABLE_LOCK_START, now).apply()
+        }
+        prefs.edit()
+            .putLong(KEY_CALABLE_LOCK_END, newEnd)
+            .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .apply()
         emitUpdate()
@@ -550,10 +661,17 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Temporary app overrides are strictly blocked during the 2-year lock unit.
+     * Temporary app overrides are strictly blocked during the 2-year lock unit
+     * and during the 6-month CalABLE & government savings lock unit.
      */
     fun grantTempAppOverride(packageName: String, durationMillis: Long = 90_000L): Boolean {
-        if (readConfig().hasActiveTwoYearLock) {
+        val cfg = readConfig()
+        if (cfg.hasActiveTwoYearLock) {
+            return false
+        }
+        if (cfg.hasActiveCalAbleSixMonthLock &&
+            com.example.data.catalog.BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(packageName, packageName)
+        ) {
             return false
         }
         prefs.edit()
@@ -564,7 +682,13 @@ class SecurityPrefs(context: Context) {
     }
 
     fun isTempAppOverrideActive(packageName: String): Boolean {
-        if (readConfig().hasActiveTwoYearLock) return false
+        val cfg = readConfig()
+        if (cfg.hasActiveTwoYearLock) return false
+        if (cfg.hasActiveCalAbleSixMonthLock &&
+            com.example.data.catalog.BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(packageName, packageName)
+        ) {
+            return false
+        }
         val savedPkg = prefs.getString(KEY_TEMP_OVERRIDE_PKG, null) ?: return false
         val until = prefs.getLong(KEY_TEMP_OVERRIDE_UNTIL, 0L)
         return savedPkg == packageName && until > System.currentTimeMillis()
@@ -721,6 +845,13 @@ class SecurityPrefs(context: Context) {
         }.timeInMillis
     }
 
+    private fun addSixMonths(timeMillis: Long): Long {
+        return Calendar.getInstance().apply {
+            this.timeInMillis = timeMillis
+            add(Calendar.MONTH, 6)
+        }.timeInMillis
+    }
+
     private fun emitUpdate() {
         _configFlow.value = readConfig()
     }
@@ -734,10 +865,15 @@ class SecurityPrefs(context: Context) {
             isInstallBlockerEnabled = prefs.getBoolean(KEY_INSTALL_BLOCKER, false),
             isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true),
             isOnlineBankingWebBlockerEnabled = prefs.getBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true),
+            isCalAbleGovSavingsBlockerEnabled = prefs.getBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true),
             autoRelockEveryTwoYears = prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true),
+            autoRelockCalAbleEverySixMonths = prefs.getBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true),
             lockCycleNumber = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1),
             lockStartMillis = prefs.getLong(KEY_LOCK_START, 0L),
             lockEndMillis = prefs.getLong(KEY_LOCK_END, 0L),
+            calAbleLockCycleNumber = prefs.getInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1),
+            calAbleLockStartMillis = prefs.getLong(KEY_CALABLE_LOCK_START, 0L),
+            calAbleLockEndMillis = prefs.getLong(KEY_CALABLE_LOCK_END, 0L),
             savingsGoalCents = prefs.getLong(KEY_SAVINGS_GOAL_CENTS, 0L),
             failedPinAttempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0),
             lockoutUntilMillis = prefs.getLong(KEY_LOCKOUT_UNTIL, 0L),
@@ -771,10 +907,15 @@ class SecurityPrefs(context: Context) {
         private const val KEY_INSTALL_BLOCKER = "install_blocker_enabled"
         private const val KEY_AI_STUDIO_WEB_BLOCKER = "ai_studio_web_blocker_enabled"
         private const val KEY_ONLINE_BANKING_WEB_BLOCKER = "online_banking_web_blocker_enabled"
+        private const val KEY_CALABLE_GOV_SAVINGS_BLOCKER = "calable_gov_savings_blocker_enabled"
         private const val KEY_AUTO_RELOCK_2Y = "auto_relock_every_2_years"
+        private const val KEY_AUTO_RELOCK_CALABLE_6M = "auto_relock_calable_every_6_months"
         private const val KEY_LOCK_CYCLE_NUMBER = "lock_cycle_number"
         private const val KEY_LOCK_START = "lock_start_millis"
         private const val KEY_LOCK_END = "lock_end_millis"
+        private const val KEY_CALABLE_LOCK_CYCLE_NUMBER = "calable_lock_cycle_number"
+        private const val KEY_CALABLE_LOCK_START = "calable_lock_start_millis"
+        private const val KEY_CALABLE_LOCK_END = "calable_lock_end_millis"
         private const val KEY_SAVINGS_GOAL_CENTS = "savings_goal_cents"
         private const val KEY_FAILED_ATTEMPTS = "failed_pin_attempts"
         private const val KEY_LOCKOUT_UNTIL = "lockout_until_millis"

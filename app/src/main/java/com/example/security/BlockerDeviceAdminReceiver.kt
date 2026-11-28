@@ -17,7 +17,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
 
     override fun onEnabled(context: Context, intent: Intent) {
         super.onEnabled(context, intent)
-        val pendingResult = goAsync()
+        val pendingResult: PendingResult? = goAsync()
         scope.launch {
             try {
                 val repo = VaultRepository.getInstance(context)
@@ -32,13 +32,13 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                     BlockerMonitorService.start(context)
                 }
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
-        val pendingResult = goAsync()
+        val pendingResult: PendingResult? = goAsync()
         scope.launch {
             try {
                 val repo = VaultRepository.getInstance(context)
@@ -48,7 +48,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                     detail = "Blocked attempt to deactivate Device Admin or uninstall VaultLock during the 2-year lock term."
                 )
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
 
@@ -81,7 +81,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
 
     override fun onDisabled(context: Context, intent: Intent) {
         super.onDisabled(context, intent)
-        val pendingResult = goAsync()
+        val pendingResult: PendingResult? = goAsync()
         scope.launch {
             try {
                 val repo = VaultRepository.getInstance(context)
@@ -91,7 +91,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                     detail = "Device Administrator was disabled; VaultLock 2-year self-lock remains armed and requires Device Admin re-activation."
                 )
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }

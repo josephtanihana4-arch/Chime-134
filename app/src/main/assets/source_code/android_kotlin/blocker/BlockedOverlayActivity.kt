@@ -84,6 +84,7 @@ class BlockedOverlayActivity : ComponentActivity() {
         val isTamperShield = intent.getBooleanExtra(EXTRA_IS_TAMPER_SHIELD, false)
         val isInstallGuard = intent.getBooleanExtra(EXTRA_IS_INSTALL_GUARD, false)
         val isWebShield = intent.getBooleanExtra(EXTRA_IS_WEB_SHIELD, false)
+        val isCalAbleShield = intent.getBooleanExtra(EXTRA_IS_CALABLE_SHIELD, false)
 
         val repository = VaultRepository.getInstance(this)
 
@@ -98,6 +99,7 @@ class BlockedOverlayActivity : ComponentActivity() {
                     isTamperShield = isTamperShield,
                     isInstallGuard = isInstallGuard,
                     isWebShield = isWebShield,
+                    isCalAbleShield = isCalAbleShield,
                     repository = repository,
                     onGoHome = { navigateToDeviceHome() },
                     onOpenAndroidUpdate = {
@@ -162,6 +164,7 @@ class BlockedOverlayActivity : ComponentActivity() {
         const val EXTRA_IS_TAMPER_SHIELD = "extra_is_tamper_shield"
         const val EXTRA_IS_INSTALL_GUARD = "extra_is_install_guard"
         const val EXTRA_IS_WEB_SHIELD = "extra_is_web_shield"
+        const val EXTRA_IS_CALABLE_SHIELD = "extra_is_calable_shield"
     }
 }
 
@@ -172,6 +175,7 @@ private fun BlockedShieldScreen(
     isTamperShield: Boolean,
     isInstallGuard: Boolean,
     isWebShield: Boolean,
+    isCalAbleShield: Boolean,
     repository: VaultRepository,
     onGoHome: () -> Unit,
     onOpenAndroidUpdate: () -> Unit,
@@ -194,14 +198,21 @@ private fun BlockedShieldScreen(
         }
     }
 
-    val remainingMs = (config.lockEndMillis - nowMillis).coerceAtLeast(0L)
+    val targetEndMillis = if (isCalAbleShield && config.calAbleLockEndMillis > 0L) {
+        config.calAbleLockEndMillis
+    } else {
+        config.lockEndMillis
+    }
+    val remainingMs = (targetEndMillis - nowMillis).coerceAtLeast(0L)
     val daysLeft = remainingMs / (1000L * 60 * 60 * 24)
     val hoursLeft = (remainingMs / (1000L * 60 * 60)) % 24
     val minsLeft = (remainingMs / (1000L * 60)) % 60
 
-    val isHighAlert = isTamperShield || isInstallGuard || isWebShield
+    val isHighAlert = isTamperShield || isInstallGuard || isWebShield || isCalAbleShield
     val accentColor = if (isHighAlert) CrimsonLock else SovereignGold
     val isPinUsedUp = config.isOneTimePinConsumed
+    val isSealed = config.isUnlockForbiddenInTwoYearUnit ||
+        (isCalAbleShield && config.isCalAbleUnlockForbiddenInSixMonthUnit)
 
     Box(
         modifier = Modifier
@@ -248,6 +259,7 @@ private fun BlockedShieldScreen(
             ) {
                 Text(
                     text = when {
+                        isCalAbleShield -> "CALABLE & GOV SAVINGS 6-MONTH SHIELD"
                         isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
                             blockedAppName.contains("AI Studio", ignoreCase = true)) -> "GOOGLE RESEARCH & AI ENGINEERING SHIELD"
                         isWebShield -> "ONLINE & PREPAID BANKING WEB SHIELD"
@@ -266,6 +278,8 @@ private fun BlockedShieldScreen(
                 )
                 Text(
                     text = when {
+                        isCalAbleShield ->
+                            "CalABLE and government ABLE savings account apps and portals (calable.ca.gov, mycalable.com, treasurer.ca.gov/calable, treasurydirect.gov, savewithable.com) are enforced in a recurring 6-month lock unit across DNS VPN, Link Guard, and Usage Access."
                         isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
                             blockedAppName.contains("AI Studio", ignoreCase = true)) ->
                             "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 2-year savings lock. General research and video websites remain open."
@@ -304,7 +318,11 @@ private fun BlockedShieldScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "2-YEAR BANK & PREPAID LOCK",
+                            text = if (isCalAbleShield) {
+                                "6-MONTH CALABLE & GOV SAVINGS UNIT • CYCLE #${config.calAbleLockCycleNumber}"
+                            } else {
+                                "2-YEAR BANK & PREPAID LOCK"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = EmeraldShield
                         )
@@ -312,15 +330,21 @@ private fun BlockedShieldScreen(
                     Text(
                         text = if (remainingMs > 0L) {
                             "${daysLeft}d ${hoursLeft}h ${minsLeft}m remaining"
+                        } else if (isCalAbleShield) {
+                            "6-Month CalABLE Unit Complete"
                         } else {
                             "2-Year Lock Term Complete"
                         },
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (config.lockEndMillis > 0L) {
+                    if (targetEndMillis > 0L) {
                         Text(
-                            text = "Locked until ${dateFormatter.format(Date(config.lockEndMillis))}",
+                            text = if (isCalAbleShield) {
+                                "Auto-locks per 6 months until ${dateFormatter.format(Date(targetEndMillis))}"
+                            } else {
+                                "Locked until ${dateFormatter.format(Date(targetEndMillis))}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -464,9 +488,7 @@ private fun BlockedShieldScreen(
                 }
             }
 
-            val isSealedInTwoYearUnit = config.isUnlockForbiddenInTwoYearUnit
-
-            if (isSealedInTwoYearUnit) {
+            if (isSealed) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = CrimsonLock.copy(alpha = 0.14f),
@@ -474,10 +496,15 @@ private fun BlockedShieldScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (config.lockEndMillis > 0L) {
-                            "2-YEAR LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked until ${dateFormatter.format(Date(config.lockEndMillis))} (auto-locks per 2 years)."
-                        } else {
-                            "2-YEAR LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked for the full 2-year unit (auto-locks per 2 years)."
+                        text = when {
+                            isCalAbleShield && targetEndMillis > 0L ->
+                                "6-MONTH CALABLE LOCK SEALED: Access to CalABLE & government savings portals/apps is blocked until ${dateFormatter.format(Date(targetEndMillis))} (auto-locks per 6 months)."
+                            isCalAbleShield ->
+                                "6-MONTH CALABLE LOCK SEALED: Access to CalABLE & government savings portals/apps is blocked for the full 6-month unit (auto-locks per 6 months)."
+                            targetEndMillis > 0L ->
+                                "2-YEAR LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked until ${dateFormatter.format(Date(targetEndMillis))} (auto-locks per 2 years)."
+                            else ->
+                                "2-YEAR LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked for the full 2-year unit (auto-locks per 2 years)."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = CrimsonLock,
@@ -515,7 +542,7 @@ private fun BlockedShieldScreen(
         }
     }
 
-    if (showPinDialog && !config.isUnlockForbiddenInTwoYearUnit) {
+    if (showPinDialog && !isSealed) {
         PinChallengeDialog(
             title = "Verify Separate In-App PIN",
             subtitle = "Enter your Separate In-App PIN (cannot match your Vault Master PIN).",

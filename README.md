@@ -1,8 +1,8 @@
-# VaultLock — All-in-One Native Android APK (All Code Files Converted)
+# VaultLock — All-Files-in-One Native Android APK (`README.md` & `readmel.md`)
 
-VaultLock is a complete, self-contained native Android application where **all source code files across the entire project (Kotlin, Compose, Room, Blocker services, iOS Swift, Xcode project, resources, and build configurations) are converted and bundled directly into one single unified APK (`apk/VaultLock.apk`)**.
+VaultLock is a complete, self-contained native Android application where **every project file across the entire repository—Android Kotlin/Compose sources, Robolectric unit tests, XML/image/font resources, iOS Swift codebase, Xcode project, Gradle build configs, Firebase config/rules, automation scripts, and documentation (`readmel.md` & `README.md`)—is converted and bundled directly into one single unified APK (`apk/VaultLock.apk`)**.
 
-It enforces a strict 2-year self-commitment lock across Capital One, Texas Capital Bank, Chime, prepaid cards, Yahoo Mail, Google AI Studio, and 100,000,000+ AI building apps and websites—with real Android OS enforcement and zero simulation.
+It enforces a strict 2-year self-commitment lock across Capital One, Texas Capital Bank, Chime, prepaid cards, Yahoo Mail, Google AI Studio, and AI building apps/websites—plus a recurring 6-month lock unit across CalABLE and government ABLE/savings apps and websites—with real Android OS enforcement and zero simulation.
 
 ---
 
@@ -21,10 +21,15 @@ It enforces a strict 2-year self-commitment lock across Capital One, Texas Capit
 | **Version** | `4.0` (`versionCode = 4`) |
 | **Target OS** | Android 7.0+ (API 24 to API 36) |
 | **APK File Location** | `apk/VaultLock.apk` |
-| **File Size** | `20,720,970 bytes` (`19.76 MiB`) |
-| **SHA-256 Checksum** | `cd66cd094cd7bd1636f0990bc42e45a60a5dc549269d8c81aa3418f568d95a8f` |
-| **Embedded Codebase** | 56 source code files embedded in `assets/source_code/` |
-| **Signature Scheme** | APK Signature Scheme v2 + v3 Verified |
+| **Embedded Codebase** | **96 project files** converted & bundled in `assets/source_code/` |
+| **Embedded Bundle Manifest** | `assets/source_code/CODE_CATALOG.json` & `CODE_MANIFEST.txt` (SHA-256 verified per file) |
+| **Signature Scheme** | APK Signature Scheme v2 Verified |
+
+Verify the APK checksum anytime from the project root:
+```bash
+sha256sum apk/VaultLock.apk
+/opt/android/sdk/build-tools/36.0.0/apksigner verify --verbose apk/VaultLock.apk
+```
 
 ---
 
@@ -67,106 +72,98 @@ adb shell monkey -p com.aistudio.vaultlock.mkrxqp -c android.intent.category.LAU
 
 ---
 
-## 🌟 All Code Files Converted in One APK
+## 🌟 All Files Converted into One APK (`assets/source_code/`)
 
-Every source file in the repository has been compiled and bundled directly inside `assets/source_code/` of `VaultLock.apk`:
+Every source file, test, resource, iOS Swift module, Xcode project file, Gradle config, Firebase configuration, Python script, and documentation file is compiled and bundled directly inside `assets/source_code/` of `VaultLock.apk`:
 
 ```text
 apk/VaultLock.apk
 └── assets/source_code/
-    ├── CODE_MANIFEST.txt                               # Index of all 56 source files with SHA-256
-    ├── CODE_CATALOG.json                               # Structured JSON inventory of code components
-    ├── AndroidManifest.xml                             # Full Android Manifest with permissions
+    ├── CODE_MANIFEST.txt                               # Full file index with byte sizes & SHA-256 hashes
+    ├── CODE_CATALOG.json                               # Structured JSON catalog read inside the app
+    ├── AndroidManifest.xml                             # Full Android Manifest with permissions & link filters
     ├── metadata.json                                   # App platform metadata
-    ├── android_kotlin/                                 # Complete Android Kotlin Codebase
+    ├── android_kotlin/                                 # Complete Android Kotlin & Jetpack Compose Codebase
     │   ├── MainActivity.kt
     │   ├── blocker/
-    │   │   ├── BankingDnsVpnService.kt                 # Split-tunnel DNS VPN
+    │   │   ├── BankingDnsVpnService.kt                 # Split-tunnel DNS VPN (10.111.222.2/32)
     │   │   ├── BankingHostsBlockerEngine.kt            # 24/7 127.0.0.1 hosts blocker
-    │   │   ├── BlockedOverlayActivity.kt               # Instant overlay shield
-    │   │   ├── BlockerMonitorService.kt                # Usage & accessibility monitor
+    │   │   ├── BlockedOverlayActivity.kt               # Instant overlay shield (2Y & 6M CalABLE modes)
+    │   │   ├── BlockerMonitorService.kt                # Real-time foreground & clipboard guard
     │   │   ├── BlockerWatchdogJobService.kt            # Watchdog service
     │   │   ├── BootCompletedReceiver.kt                # Auto-start on reboot
     │   │   ├── DnsPacketCodec.kt                       # Fast DNS packet parser
     │   │   ├── LinkGuardActivity.kt                    # Intent URL interceptor
-    │   │   ├── OverlayShieldWindow.kt                  # WindowManager shield
+    │   │   ├── OverlayShieldWindow.kt                  # WindowManager system overlay shield
     │   │   ├── PackageInstallReceiver.kt               # Package install listener
-    │   │   └── WebBlockFilter.kt                       # Blocked domain & package rules
+    │   │   └── WebBlockFilter.kt                       # Domain, path, query & DOM block rules
     │   ├── data/
     │   │   ├── catalog/
-    │   │   │   ├── BankingAppCatalog.kt                # Capital One, Chime & bank catalog
-    │   │   │   └── GlobalBankDirectory.kt              # 100+ global banks
-    │   │   ├── db/
-    │   │   │   ├── VaultDao.kt                         # SQLite Room DAO
-    │   │   │   ├── VaultDatabase.kt                    # Room database definition
-    │   │   │   └── VaultEntities.kt                    # Savings & audit entities
-    │   │   ├── network/InternetBankExplorer.kt         # FDIC & Wikidata bank explorer
+    │   │   │   ├── BankingAppCatalog.kt                # Banks, AI apps, CalABLE & system popup exclusions
+    │   │   │   ├── EmbeddedCodeCatalog.kt              # In-APK AssetManager code & SHA-256 verifier
+    │   │   │   └── GlobalBankDirectory.kt              # Global bank & CalABLE portal directory
+    │   │   ├── db/                                     # Room SQLite DAO, Database & Entities
+    │   │   ├── network/InternetBankExplorer.kt         # FDIC & Wikidata live bank explorer
     │   │   └── repository/VaultRepository.kt           # Repository layer
     │   ├── security/
     │   │   ├── BlockerDeviceAdminReceiver.kt           # Anti-tamper Device Admin
     │   │   ├── PinHasher.kt                            # PBKDF2-HMAC-SHA256 salted PIN hasher
-    │   │   ├── SecurityPrefs.kt                        # Security preferences & rollover
-    │   │   └── SystemPermissionsHelper.kt              # System permissions manager
+    │   │   ├── SecurityPrefs.kt                        # 2-Year & 6-Month CalABLE lock rollover prefs
+    │   │   └── SystemPermissionsHelper.kt              # OS permissions & safe third-party browser launcher
     │   └── ui/
-    │       ├── VaultViewModel.kt                       # M3 StateFlow ViewModel
+    │       ├── VaultViewModel.kt                       # StateFlow ViewModel & live JSON diagnostics
     │       ├── components/PinComponents.kt             # PIN entry components
     │       ├── screens/
-    │       │   ├── BlockedAppsScreen.kt                # Blocked apps list & search
-    │       │   ├── GamesAndGeminiHubScreen.kt          # Safe games & Gemini hub
-    │       │   ├── OnboardingSetupScreen.kt            # Permission setup screen
-    │       │   ├── SecurityCenterScreen.kt             # Security center & PIN settings
-    │       │   └── VaultDashboardScreen.kt             # 2-Year Capital Accumulation Vault
-    │       └── theme/
-    │           ├── Color.kt
-    │           ├── Theme.kt
-    │           └── Type.kt
-    ├── ios_swift/                                      # Complete Native iOS Swift Codebase
-    │   ├── Info.plist
-    │   ├── VaultLockApp.swift
-    │   ├── SecurityManager.swift
-    │   ├── CapitalManager.swift
-    │   ├── WebBlockFilter.swift
-    │   ├── CapitalVaultView.swift
-    │   ├── BlockedAppsView.swift
-    │   ├── SecurityCenterView.swift
-    │   └── ContentView.swift
-    ├── xcode_project/                                  # Xcode 14+ Project
-    │   └── VaultLock.xcodeproj/project.pbxproj
-    ├── build_configs/                                  # Build System & Dependencies
-    │   ├── root_build.gradle.kts
-    │   ├── app_build.gradle.kts
-    │   ├── settings.gradle.kts
-    │   └── libs.versions.toml
-    └── android_res/                                    # XML Resources
-        ├── values/strings.xml
-        ├── values/colors.xml
-        ├── values/themes.xml
-        └── xml/device_admin_policies.xml
+    │       │   ├── BlockedAppsScreen.kt                # Blocked apps, CalABLE & Forbidden Sites explorer
+    │       │   ├── EmbeddedCodeExplorerDialog.kt       # In-APK source code & SHA-256 explorer UI
+    │       │   ├── GamesAndGeminiHubScreen.kt          # Focus games & safe browser hub
+    │       │   ├── OnboardingSetupScreen.kt            # Dual PIN & lock commitment onboarding
+    │       │   ├── SecurityCenterScreen.kt             # Sealed controls, APK explorer & diagnostics
+    │       │   └── VaultDashboardScreen.kt             # 2-Year Capital Vault & 6-Month CalABLE card
+    │       └── theme/                                  # Material 3 Dark/Light color, type & theme tokens
+    ├── android_tests/                                  # Full Robolectric unit & regression test suite
+    ├── android_res/                                    # Drawables, fonts, adaptive mipmap icons, values & xml
+    ├── ios_swift/                                      # Complete Native iOS SwiftUI Codebase
+    ├── xcode_project/                                  # Xcode 14+ Project (`VaultLock.xcodeproj`)
+    ├── build_configs/                                  # Root/App Gradle DSL, TOML catalog, ProGuard & wrapper
+    ├── firebase_configs/                               # `firebase.json`, `firestore.rules`, `firebase-blueprint.json`
+    ├── scripts/                                        # Python APK/IPA bundlers & installer portal scripts
+    └── docs/                                           # `readmel.md`, `README.md`, `env.example` & `.gitignore`
 ```
 
 ---
 
-## 💎 Core Features & Architecture (Zero Simulation)
+## 💎 Core & New Features (Zero Simulation)
 
-### 1. 2-Year Capital Accumulation Vault
-- **$24,000 Target Capital Roadmap**: Real-time progress bar, total accumulated capital ledger, and monthly savings milestones.
-- **Month 1 to 24 Timeline**: Full 24-month visual roadmap tracking completed deposits, current active month, and locked future months.
-- **Deposit Logging & Presets**: Quick deposit presets ($100, $250, $500, $1,000) or custom dollar amounts with timestamped transaction notes in SQLite Room DB.
+### 1. In-APK All-Files Code & SHA-256 Explorer (New)
+- **Live `AssetManager` Reader (`EmbeddedCodeCatalog.kt`)**: Reads `assets/source_code/CODE_CATALOG.json` directly from inside the installed APK on Android with zero mock data.
+- **Interactive Source Code Viewer (`EmbeddedCodeExplorerDialog.kt`)**: Filter every bundled file by category (`Android Kotlin`, `Unit Tests`, `Android Resources`, `iOS Swift`, `Xcode Project`, `Build Configs`, `Firebase Configs`, `Build & Deploy Scripts`, `Docs & Manifest`), search by filename or path, inspect full source code, and verify live SHA-256 digests against the manifest.
+
+### 2. Live Protection Diagnostics & JSON Snapshot Export (New)
+- **Real On-Device Verification (`VaultViewModel.buildLiveDiagnosticReportJson`)**: Checks live active `hosts` file integrity (existence, domain count, entry count, and SHA-256 checksum), 2-year Bank & AI lock unit status, 6-month CalABLE lock unit status, UsageStats/Overlay/DeviceAdmin/VPN/Watchdog health, and device freedom policy.
+- **One-Tap Export (`SecurityCenterScreen`)**: Exports the live JSON diagnostic report (`vaultlock_live_diagnostics.json`) directly via Android's Storage Access Framework (`CreateDocument`).
+
+### 3. 2-Year Capital Accumulation Vault
+- **$24,000 Target Capital Roadmap**: Real-time progress bar, total accumulated capital ledger, and Month 1 to 24 visual milestones backed by SQLite Room DB.
+- **Deposit Logging & Presets**: Quick deposit presets ($100, $250, $500, $1,000) or custom dollar amounts with timestamped transaction notes.
 - **Capital One Protection Badge**: Displays active 2-year lock shielding Capital One (`capitalone.com`, `com.konylabs.capitalone`) and Texas Capital Bank (`texascapitalbank.com`).
 
-### 2. Google AI Studio & AI Builder Blocker (Play Store & Web)
-- **Websites Blocked (DNS VPN + 127.0.0.1 Hosts + Link Guard)**:
-  - Google AI Studio, MakerSuite, Gemini, Vertex AI, IDX, Firebase Studio, Colab, DeepMind (`aistudio.google.com`, `makersuite.google.com`, `ai.google.dev`, `gemini.google.com`, `idx.google.com`, `colab.research.google.com`).
-  - 100M+ AI builder platforms: `v0.dev`, `bolt.new`, `replit.com`, `cursor.com`, `lovable.dev`, `gptengineer.app`, `windsurf.ai`, `bubble.io`, `flutterflow.io`, `webflow.com`, `framer.com`, `chatgpt.com`, `claude.ai`, `perplexity.ai`, `deepseek.com`, etc.
+### 4. CalABLE & Government Savings Account 6-Month Lock Unit (Apps & Websites)
+- **Recurring 6-Month Self-Lock Cycle ("Unit Per 6 Months")**: `SecurityPrefs.startSixMonthCalAbleCommitment` and `checkAndRolloverCalAbleSixMonthCycleIfNeeded` enforce a real calendar 6-month commitment cycle (`Calendar.MONTH, 6`) that automatically renews every 6 months and seals disabling or temporary overrides during an active 6-month unit.
+- **Websites Blocked Across All Enforcement Layers**: DNS-only VPN (`BankingDnsVpnService`), 127.0.0.1 hosts blocklist (`BankingHostsBlockerEngine`), `LinkGuardActivity`, and external browser/search/clipboard guards block CalABLE and government ABLE/TreasuryDirect portals (`calable.ca.gov`, `mycalable.com`, `portal.mycalable.com`, `calable.org`, `treasurer.ca.gov/calable`, `treasurydirect.gov`, `savewithable.com`, `ablenrc.org`, `stableaccount.com`, `ableunited.com`, `texasable.org`, `paable.com`, `mynyable.org`) while keeping unrelated `.gov` sites (`nih.gov`, `fdic.gov`, non-CalABLE `treasurer.ca.gov` pages) unrestricted.
+- **Android Apps Blocked Without Simulation**: `BankingAppCatalog`, `BlockerMonitorService`, and `OverlayShieldWindow` detect and shield CalABLE, Vestwell/Sumday/Ascensus ABLE, and TreasuryDirect Android apps (`com.calable.app`, `com.mycalable.app`, `com.vestwell.able`, `com.sumday.able`, `com.ascensus.able`, `gov.treasury.treasurydirect`) using real `UsageStatsManager` monitoring.
+
+### 5. Google AI Studio & AI Builder Blocker (Play Store & Web)
+- **Websites Blocked (DNS VPN + 127.0.0.1 Hosts + Link Guard)**: Blocks Google AI Studio, MakerSuite, Gemini, Vertex AI, IDX, Firebase Studio, Colab, DeepMind (`aistudio.google.com`, `makersuite.google.com`, `ai.google.dev`, `gemini.google.com`, `idx.google.com`, `colab.research.google.com`) plus AI builders (`v0.dev`, `bolt.new`, `replit.com`, `cursor.com`, `lovable.dev`, `windsurf.ai`, `flutterflow.io`, `bubble.io`, `chatgpt.com`, `claude.ai`, `perplexity.ai`, `deepseek.com`, etc.).
 - **Play Store AI Building Apps**: Real-time `UsageStatsManager` and `OverlayShieldWindow` intercepting AI assistant and builder apps (`com.google.android.apps.bard`, `com.openai.chatgpt`, `com.anthropic.claude`, `ai.perplexity.app.android`, `com.replit.app`, `com.quora.poe`, `com.microsoft.copilot`, `com.deepseek.chat`).
 
-### 3. Self-Uninstall Protection & Auto-Relock Per 2 Years
-- **Blocks VaultLock Uninstallation**: `BlockerDeviceAdminReceiver` (`DevicePolicyManager`) and `BlockerMonitorService` shield Device Admin deactivation, uninstaller popups, force-stop screens, and date/time tampering during active 2-year cycles.
-- **Auto-Locks Per 2 Years**: `SecurityPrefs.checkAndRolloverTwoYearCycleIfNeeded` automatically rolls completed 2-year commitments into the next 2-year cycle continuously (`autoRelockEveryTwoYears = true` by default).
+### 6. Self-Uninstall Protection & Unrestricted Other Apps / Popups
+- **Blocks VaultLock Self-Uninstallation**: `BlockerDeviceAdminReceiver` (`DevicePolicyManager`) and `BlockerMonitorService` shield Device Admin deactivation and VaultLock tamper screens during active lock units.
+- **Auto-Locks Per 2 Years**: `SecurityPrefs.checkAndRolloverTwoYearCycleIfNeeded` continuously rolls completed 2-year commitments into the next 2-year cycle (`autoRelockEveryTwoYears = true` by default).
 - **Dual Separate PINs**: PBKDF2-HMAC-SHA256 salted verification separates Vault Master PIN from In-App PIN with escalating cooldowns.
-- **Normal Apps & Settings Unrestricted**: Installing new apps (`PackageInstallReceiver`), Play Store browsing, OS updates, Bluetooth/Audio settings, and uninstalling *other* third-party apps remain completely unrestricted.
+- **Normal Apps, Uninstalling Other Apps & Popups Unrestricted**: Installing new apps (`PackageInstallReceiver`), Play Store browsing, OS updates, Bluetooth/Audio settings, system/permission/chooser popup windows, and uninstalling any other third-party app remain completely unrestricted.
 
-### 4. Zero-Slowdown DNS-Only `/32` Split-Tunnel VPN
+### 7. Zero-Slowdown DNS-Only `/32` Split-Tunnel VPN
 - Routes only virtual DNS IP `10.111.222.2/32` so cellular data and Wi-Fi run at 100% native hardware speed while resolving blocked domains to `127.0.0.1` / `::1`.
 - Automatically bypasses carrier RCS messaging (`com.google.android.apps.messaging`, Jibe IMS, WhatsApp, Signal) via `addDisallowedApplication`.
 
@@ -175,7 +172,7 @@ apk/VaultLock.apk
 ## 🛠️ Building from Source
 
 ```bash
-# Embed all code files into assets and build the unified APK
+# Bundle ALL project files into APK assets, run Robolectric unit tests & assemble unified APK
 python3 scripts/embed_all_code_in_apk.py
-gradle :app:assembleDebug :app:compileDebugUnitTestKotlin
+gradle :app:testDebugUnitTest :app:assembleDebug
 ```

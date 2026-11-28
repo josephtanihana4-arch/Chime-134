@@ -347,12 +347,19 @@ object DnsPacketCodec {
         blockOnlineAndPrepaidBanks: Boolean,
         customAndForbiddenRules: Set<String> = emptySet(),
         hostsEntries: Set<String> = emptySet(),
-        learnedHabitTerms: Set<String> = emptySet()
+        learnedHabitTerms: Set<String> = emptySet(),
+        blockCalAbleGovSavings: Boolean = true
     ): Boolean {
         if (!BankingHostsBlockerEngine.is24x7BlockingActiveForHour()) return false
         val cleanDomain = domain.trim().lowercase().trimEnd('.')
         if (cleanDomain.isBlank() || !cleanDomain.contains('.')) return false
         if (isRcsOrCarrierMessagingDomain(cleanDomain)) return false
+
+        val isCalAbleGovDomain = WebBlockFilter.isCalAbleOrGovSavingsHost(cleanDomain)
+        if (isCalAbleGovDomain) {
+            return blockCalAbleGovSavings
+        }
+
         if (cleanDomain.endsWith(".edu") || cleanDomain.endsWith(".gov") || cleanDomain.endsWith(".ac.uk")) {
             return false
         }
@@ -360,7 +367,8 @@ object DnsPacketCodec {
         if (blockAiStudio && WebBlockFilter.isBlockedHost(
                 host = cleanDomain,
                 blockAiStudio = true,
-                blockOnlineAndPrepaidBanks = false
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = false
             )
         ) {
             return true
@@ -383,7 +391,8 @@ object DnsPacketCodec {
                 blockAiStudio = blockAiStudio,
                 blockOnlineAndPrepaidBanks = true,
                 customBlockedUrls = customAndForbiddenRules,
-                learnedHabitTerms = learnedHabitTerms
+                learnedHabitTerms = learnedHabitTerms,
+                blockCalAbleGovSavings = blockCalAbleGovSavings
             )
         ) {
             return true

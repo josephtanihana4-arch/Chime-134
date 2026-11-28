@@ -268,6 +268,31 @@ fun VaultLockApp(
         }
     }
 
+    val exportDiagnosticsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val reportJson = viewModel.buildLiveDiagnosticReportJson()
+                val written = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(reportJson.toByteArray(Charsets.UTF_8))
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
+                snackbarHostState.showSnackbar(
+                    if (written) {
+                        "Exported live VaultLock protection diagnostic JSON."
+                    } else {
+                        "Could not export diagnostic report."
+                    }
+                )
+            }
+        }
+    }
+
     val openUsageAccess = {
         viewModel.grantPermissionSetupGrace(PermissionSetupTarget.USAGE_ACCESS)
         context.startActivity(SystemPermissionsHelper.createUsageAccessIntent())
@@ -583,6 +608,9 @@ fun VaultLockApp(
                                 onActivateDeviceAdmin = activateDeviceAdmin,
                                 onOpenAndroidUpdate = openAndroidSoftwareUpdate,
                                 onOpenBluetoothSettings = openBluetoothSettings,
+                                onExportDiagnosticReport = {
+                                    exportDiagnosticsLauncher.launch("vaultlock_live_diagnostics.json")
+                                },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }

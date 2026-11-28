@@ -22,8 +22,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -96,20 +98,20 @@ class ExampleRobolectricTest {
         assertTrue(prefs.getConfig().isTamperGuardEnabled)
         assertFalse(prefs.getConfig().isInstallBlockerEnabled)
 
-        // Uninstaller & APK disable detection catches uninstaller screens while allowing installs
-        assertTrue(
+        // Other-app uninstall dialogs & App Info screens remain unblocked while Device Admin stays protected
+        assertFalse(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.google.android.packageinstaller",
                 "com.android.packageinstaller.UninstallerActivity"
             )
         )
-        assertTrue(
+        assertFalse(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.android.packageinstaller",
                 "com.android.packageinstaller.UninstallAppProgress"
             )
         )
-        assertTrue(
+        assertFalse(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.android.settings",
                 "com.android.settings.applications.InstalledAppDetails"
@@ -119,6 +121,12 @@ class ExampleRobolectricTest {
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.google.android.packageinstaller",
                 "com.android.packageinstaller.PackageInstallerActivity"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.settings",
+                "com.android.settings.DeviceAdminAdd"
             )
         )
     }
@@ -344,14 +352,14 @@ class ExampleRobolectricTest {
             )
         )
 
-        // Tamper-sensitive Settings screens stay rejected even inside Settings
+        // Normal App Info stays open for uninstalling other apps; Device Admin & Factory Reset stay guarded
         assertFalse(
             BankingAppCatalog.isSoftwareUpdateActivity(
                 "com.android.settings",
                 "com.android.settings.applications.InstalledAppDetails"
             )
         )
-        assertTrue(
+        assertFalse(
             BankingAppCatalog.isTamperSensitiveSettingsClass(
                 "com.android.settings.applications.InstalledAppDetails"
             )
@@ -620,7 +628,7 @@ class ExampleRobolectricTest {
         assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.miui.securitycenter"))
         assertTrue(BankingAppCatalog.isProtectedSettingsPackage("com.android.settings.intelligence"))
         assertFalse(BankingAppCatalog.isProtectedSettingsPackage("com.google.android.packageinstaller"))
-        assertTrue(
+        assertFalse(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.google.android.packageinstaller",
                 "com.android.packageinstaller.UninstallerActivity"
@@ -628,12 +636,31 @@ class ExampleRobolectricTest {
         )
         assertFalse(BankingAppCatalog.isProtectedSettingsPackage("com.android.chrome"))
 
+        // System popup windows, permission prompts, share sheets, and package installer stay allowed
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.android.systemui"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.google.android.permissioncontroller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.permissioncontroller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.lbe.security.miui"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.oplus.securitypermission"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.android.intentresolver"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.google.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.miui.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.oplus.packageinstaller"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.multiwindow"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.samsung.android.app.sharelive"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.google.android.googlequicksearchbox"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("android"))
+        assertFalse(BankingAppCatalog.isSystemOrPopupPackage("com.onedebit.chime"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.samsung.android.permissioncontroller", "Permission Controller"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.googlequicksearchbox", "Google"))
+
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DeviceAdminAdd"))
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.applications.DeviceAdminSettings"))
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.RemoveAdminActivity"))
-        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
-        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
-        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
         assertTrue(
             BankingAppCatalog.isSoftwareUpdateActivity(
                 "com.android.settings",
@@ -1333,5 +1360,245 @@ class ExampleRobolectricTest {
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.cursor.ai", "Cursor AI"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.stackblitz.bolt", "Bolt.new"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.huggingface.app", "Hugging Face AI"))
+    }
+
+    @Test
+    fun `calable and government savings portals and apps are blocked per 6 months without simulation while safe gov and popups stay allowed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // 1. CalABLE & government ABLE savings websites blocked even on .gov
+        val calAbleWebsites = listOf(
+            "https://calable.ca.gov/",
+            "https://www.calable.ca.gov/login",
+            "https://mycalable.com/",
+            "https://www.mycalable.com/account",
+            "https://portal.mycalable.com/auth",
+            "https://calable.org/",
+            "https://www.treasurer.ca.gov/calable/",
+            "https://treasurer.ca.gov/calable/enroll",
+            "https://www.treasurydirect.gov/",
+            "https://treasurydirect.gov/log-in/",
+            "https://www.savewithable.com/",
+            "https://www.ablenrc.org/",
+            "https://www.stableaccount.com/",
+            "https://www.ableunited.com/",
+            "https://www.texasable.org/",
+            "https://www.paable.com/",
+            "https://www.mynyable.org/",
+            "https://play.google.com/store/apps/details?id=com.calable.app",
+            "https://play.google.com/store/apps/details?id=com.vestwell.able",
+            "https://play.google.com/store/apps/details?id=gov.treasury.treasurydirect"
+        )
+        for (url in calAbleWebsites) {
+            assertTrue(
+                "Expected CalABLE/Gov Savings URL to be blocked: $url",
+                WebBlockFilter.isBlockedUrl(
+                    url = url,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = false,
+                    blockCalAbleGovSavings = true
+                )
+            )
+            assertTrue(
+                "Expected isCalAbleOrGovSavingsUrl to match: $url",
+                WebBlockFilter.isCalAbleOrGovSavingsUrl(url)
+            )
+        }
+
+        // Unrelated .gov sites and unrelated California Treasurer pages stay unblocked
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = "https://www.nih.gov/health-information",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = true
+            )
+        )
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = "https://www.treasurer.ca.gov/bonds/",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = true
+            )
+        )
+
+        // When blockCalAbleGovSavings is explicitly false, CalABLE URLs are allowed
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = "https://calable.ca.gov/",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = false
+            )
+        )
+
+        // Search queries & DOM signals for CalABLE / government savings
+        assertTrue(
+            WebBlockFilter.isBlockedSearchInput(
+                rawInput = "calable login",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedSearchInput(
+                rawInput = "treasury direct account",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true
+            )
+        )
+        assertNotNull(
+            WebBlockFilter.analyzeWebPageDomSignals(
+                url = "https://calable.ca.gov/portal",
+                title = "CalABLE Account Portal",
+                bodyTextSample = "Sign in to manage your California ABLE savings balance",
+                hasPasswordInput = true,
+                blockCalAbleGovSavings = true
+            )
+        )
+
+        // 2. DNS VPN & 127.0.0.1 hosts block CalABLE / TreasuryDirect while never adding bare treasurer.ca.gov or nih.gov
+        val hosts = BankingHostsBlockerEngine.buildAllBankingHostEntries(
+            includeAiDomains = true,
+            includeCalAbleGovSavings = true
+        ).toSet()
+        assertTrue(hosts.contains("calable.ca.gov"))
+        assertTrue(hosts.contains("mycalable.com"))
+        assertTrue(hosts.contains("treasurydirect.gov"))
+        assertTrue(hosts.contains("savewithable.com"))
+        assertFalse(hosts.contains("treasurer.ca.gov"))
+        assertFalse(hosts.contains("nih.gov"))
+
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "calable.ca.gov",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true,
+                hostsEntries = hosts
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "treasurydirect.gov",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = false,
+                blockCalAbleGovSavings = true,
+                hostsEntries = hosts
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "nih.gov",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                blockCalAbleGovSavings = true,
+                hostsEntries = hosts
+            )
+        )
+
+        // 3. Android CalABLE / ABLE / TreasuryDirect apps classified as CAT_GOV_SAVINGS, popups stay excluded
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.calable.app", "CalABLE"))
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.mycalable.app", "MyCalABLE"))
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("gov.treasury.treasurydirect", "TreasuryDirect"))
+        assertTrue(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.vestwell.able", "Vestwell ABLE"))
+        assertEquals(
+            BankingAppCatalog.CAT_GOV_SAVINGS,
+            BankingAppCatalog.inferCategory("com.calable.app", "CalABLE Savings")
+        )
+        assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.android.vending", "Google Play Store"))
+        assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.google.android.packageinstaller", "Package Installer"))
+
+        // 4. Recurring 6-month lock unit ("unit per 6 month") timestamps, tamper locks, and rollover
+        prefs.setDualPins("112233", "445566")
+        val nowMillis = System.currentTimeMillis()
+        val startCal = Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+        }
+        val expectedSixMonthCal = (startCal.clone() as Calendar).apply {
+            add(Calendar.MONTH, 6)
+        }
+        prefs.startSixMonthCalAbleCommitment(startTimeMillis = nowMillis)
+        val armedConfig = prefs.getConfig()
+        assertEquals(1, armedConfig.calAbleLockCycleNumber)
+        assertEquals(nowMillis, armedConfig.calAbleLockStartMillis)
+        assertEquals(expectedSixMonthCal.timeInMillis, armedConfig.calAbleLockEndMillis)
+        assertTrue(armedConfig.hasActiveCalAbleSixMonthLock)
+        assertTrue(armedConfig.isCalAbleUnlockForbiddenInSixMonthUnit)
+        assertTrue(armedConfig.isCalAbleGovSavingsBlockerEnabled)
+        assertTrue(armedConfig.autoRelockCalAbleEverySixMonths)
+
+        // Disabling or granting temp override for CalABLE during active 6-month cycle is rejected
+        assertFalse(prefs.setCalAbleGovSavingsBlockerEnabled(false))
+        assertFalse(prefs.setAutoRelockCalAbleEverySixMonths(false))
+        assertFalse(prefs.grantTempAppOverride("com.calable.app"))
+        assertFalse(prefs.isTempAppOverrideActive("com.calable.app"))
+
+        // After 6 months elapse, checkAndRolloverCalAbleSixMonthCycleIfNeeded rolls to Cycle #2 (+6 months)
+        val postSixMonthMillis = expectedSixMonthCal.timeInMillis + 1_000L
+        val nextCycle = prefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded(nowMillis = postSixMonthMillis)
+        assertEquals(2, nextCycle)
+
+        val rolledConfig = prefs.getConfig()
+        val expectedCycle2End = (expectedSixMonthCal.clone() as Calendar).apply {
+            timeInMillis = expectedSixMonthCal.timeInMillis
+            add(Calendar.MONTH, 6)
+        }
+        assertEquals(2, rolledConfig.calAbleLockCycleNumber)
+        assertEquals(expectedSixMonthCal.timeInMillis, rolledConfig.calAbleLockStartMillis)
+        assertEquals(expectedCycle2End.timeInMillis, rolledConfig.calAbleLockEndMillis)
+    }
+
+    @Test
+    fun `embedded code catalog parses bundled apk files and verifies sha256 without simulation`() {
+        val sampleBytes = "package com.example\n// VaultLock All-Files Bundle".toByteArray(Charsets.UTF_8)
+        val expectedSha = com.example.data.catalog.EmbeddedCodeCatalog.computeSha256Hex(sampleBytes)
+        val rawCatalogJson = """
+            {
+              "title": "VaultLock All-Files-in-One APK Bundle",
+              "version": "4.0",
+              "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK",
+              "files": [
+                {
+                  "path": "android_kotlin/MainActivity.kt",
+                  "category": "Android Kotlin",
+                  "size": ${sampleBytes.size},
+                  "sha256": "$expectedSha"
+                },
+                {
+                  "path": "docs/readmel.md",
+                  "category": "Docs & Manifest",
+                  "size": 1024,
+                  "sha256": "abc123"
+                },
+                {
+                  "path": "ios_swift/VaultLockApp.swift",
+                  "category": "iOS Swift",
+                  "size": 512,
+                  "sha256": "def456"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val inventory = com.example.data.catalog.EmbeddedCodeCatalog.parseInventoryJson(rawCatalogJson)
+        assertEquals(3, inventory.totalFiles)
+        assertEquals(sampleBytes.size.toLong() + 1024L + 512L, inventory.totalBytes)
+        assertEquals("Android Kotlin", inventory.files[0].category)
+        assertEquals("Docs & Manifest", inventory.files[1].category)
+        assertEquals("iOS Swift", inventory.files[2].category)
+        assertTrue(inventory.files[0].isTextReadable)
+
+        // Verify live APK assets catalog (CODE_CATALOG.json) is bundled inside Robolectric assets
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bundledInventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
+        assertTrue("Expected bundled CODE_CATALOG.json inside APK assets", bundledInventory.totalFiles > 50)
+        assertTrue(bundledInventory.files.any { it.path == "docs/readmel.md" })
+        assertTrue(bundledInventory.files.any { it.path == "docs/README.md" })
+        assertTrue(bundledInventory.files.any { it.path == "android_kotlin/MainActivity.kt" })
     }
 }

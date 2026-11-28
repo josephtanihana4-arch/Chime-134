@@ -34,6 +34,7 @@ object BankingAppCatalog {
     const val CAT_P2P = "P2P & Wallets"
     const val CAT_MAIL = "Email & Recovery"
     const val CAT_TRADING = "Investing & Crypto"
+    const val CAT_GOV_SAVINGS = "CalABLE & Gov Savings"
     const val CAT_AI_BUILDER = "AI Studio & Builders"
     const val CAT_CUSTOM = "Custom App"
 
@@ -109,6 +110,14 @@ object BankingAppCatalog {
         CatalogBankApp("com.schwab.mobile", "Charles Schwab", CAT_TRADING, true),
         CatalogBankApp("com.fidelity.android", "Fidelity", CAT_TRADING, true),
 
+        // CalABLE & Government Savings Account Apps (6-Month Unit Lock)
+        CatalogBankApp("com.calable.app", "CalABLE Account", CAT_GOV_SAVINGS, true),
+        CatalogBankApp("com.mycalable.app", "MyCalABLE Portal", CAT_GOV_SAVINGS, true),
+        CatalogBankApp("com.vestwell.able", "Vestwell ABLE Savings", CAT_GOV_SAVINGS, true),
+        CatalogBankApp("com.sumday.able", "Sumday ABLE Savings", CAT_GOV_SAVINGS, true),
+        CatalogBankApp("com.ascensus.able", "Ascensus ABLE Savings", CAT_GOV_SAVINGS, true),
+        CatalogBankApp("gov.treasury.treasurydirect", "TreasuryDirect", CAT_GOV_SAVINGS, true),
+
         // Google AI Studio & Play Store AI Building / Coding / Assistant Apps
         CatalogBankApp("com.google.android.apps.bard", "Google Gemini", CAT_AI_BUILDER, true),
         CatalogBankApp("com.openai.chatgpt", "ChatGPT", CAT_AI_BUILDER, true),
@@ -135,7 +144,61 @@ object BankingAppCatalog {
      * Play Store, Galaxy Store, and Package Installers stay open so social, games, and
      * all non-bank apps can be installed freely.
      */
-    val protectedSystemPackages: Set<String> = emptySet()
+    val protectedSystemPackages: Set<String> = setOf(
+        "android",
+        "com.android.systemui",
+        "com.android.wm.shell",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.samsung.android.permissioncontroller",
+        "com.lbe.security.miui",
+        "com.oplus.securitypermission",
+        "com.android.intentresolver",
+        "com.android.phone",
+        "com.android.server.telecom",
+        "com.android.incallui",
+        "com.samsung.android.incallui",
+        "com.google.android.dialer",
+        "com.samsung.android.dialer",
+        "com.samsung.android.app.cocktailbarservice",
+        "com.samsung.android.mdx",
+        "com.samsung.android.app.sharelive",
+        "com.samsung.android.app.smartcapture",
+        "com.samsung.android.app.clipboardedge",
+        "com.samsung.android.app.taskbar",
+        "com.samsung.android.multiwindow",
+        "com.sec.android.desktopmode.uiservice",
+        "com.samsung.android.honeyboard",
+        "com.google.android.inputmethod.latin",
+        "com.touchtype.swiftkey",
+        "com.swiftkey.swiftkey",
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.google.android.ext.services",
+        "com.google.android.captiveportallogin",
+        "com.google.android.googlequicksearchbox",
+        "com.android.companiondevicemanager",
+        "com.google.android.as"
+    )
+
+    fun isSystemOrPopupPackage(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val lower = packageName.lowercase()
+        return protectedSystemPackages.contains(lower) ||
+            isAppStorePackage(lower) ||
+            isPackageInstallerPackage(lower) ||
+            isFileOrDownloadManager(lower) ||
+            isSoftwareUpdatePackage(lower) ||
+            bluetoothAndMediaSystemPackages.contains(lower) ||
+            isLauncherPackage(lower) ||
+            lower.contains("permissioncontroller") ||
+            lower.contains("intentresolver") ||
+            lower.contains("systemui") ||
+            lower.startsWith("com.android.providers.") ||
+            lower.startsWith("com.google.android.providers.") ||
+            lower == "com.android.externalstorage" ||
+            lower == "com.android.wallpapercropper"
+    }
 
     val protectedSettingsPackages: Set<String> = setOf(
         "com.android.settings",
@@ -281,23 +344,9 @@ object BankingAppCatalog {
         "deviceadminsettings",
         "removeadmin",
         "deactivateadmin",
-        "securitydashboard",
-        "securitysettings",
-        "privacydashboard",
-        "datetimesettings",
-        "developmentsettings",
         "masterclear",
         "factoryreset",
-        "resetdashboard",
-        "forcestop"
-    )
-
-    private val uninstallerClassKeywords = listOf(
-        "uninstaller",
-        "uninstallapp",
-        "uninstallactivity",
-        "appuninstall",
-        "packageuninstaller"
+        "resetdashboard"
     )
 
     fun isSoftwareUpdatePackage(packageName: String): Boolean {
@@ -320,19 +369,18 @@ object BankingAppCatalog {
         return tamperSensitiveSettingsKeywords.any { cls.contains(it) }
     }
 
+    /**
+     * Only guards VaultLock's own Device Admin deactivation / factory reset screens in Settings.
+     * Android PackageInstaller, Play Store, Galaxy Store, and Settings -> Apps -> Uninstall
+     * for all other apps on the phone remain completely unblocked, while DevicePolicyManager
+     * natively prevents uninstalling VaultLock itself while Device Admin is active.
+     */
     fun isUninstallerOrApkDisableActivity(packageName: String, className: String?): Boolean {
         val cls = className?.lowercase().orEmpty()
         if (cls.isBlank()) return false
-        // Google Play Store, Samsung Galaxy Store, and official app stores are NEVER uninstaller tampering
-        if (isAppStorePackage(packageName)) return false
-        val pkgLower = packageName.lowercase()
-        if (pkgLower.contains("packageinstaller") || isPackageInstallerPackage(packageName)) {
-            return uninstallerClassKeywords.any { cls.contains(it) } ||
-                cls.contains("uninstall") || cls.contains("delete") || cls.contains("disable")
-        }
+        if (isAppStorePackage(packageName) || isPackageInstallerPackage(packageName)) return false
         if (isProtectedSettingsPackage(packageName)) {
-            return isTamperSensitiveSettingsClass(cls) ||
-                cls.contains("uninstall") || cls.contains("delete") || cls.contains("disable")
+            return isTamperSensitiveSettingsClass(cls)
         }
         return false
     }
@@ -500,11 +548,22 @@ object BankingAppCatalog {
         "vibe coding", "nocode", "no-code", "gptengineer",
         "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab",
         "google.android.apps.bard", "gemini", "openai", "chatgpt", "anthropic", "claude",
-        "perplexity", "huggingface", "hugging face", "replit", "cursor", "bolt.new", "bolt ai",
-        "stackblitz", "v0.dev", "v0 ai", "lovable", "windsurf", "flutterflow", "thunkable",
-        "bubble.io", "devin.ai", "emergent", "deepseek", "openrouter", "mistral", "cohere",
-        "midjourney", "elevenlabs", "copilot", "grok", "quora.poe", "poe ai", "character.ai",
-        "civitai", "blackbox.ai", "suno ai", "runwayml"
+        "perplexity", "huggingface", "hugging face", "replit",
+        "com.cursor.ai", "cursor.com", "cursor.sh", "cursor ai", "cursor ide",
+        "bolt.new", "bolt ai", "stackblitz", "v0.dev", "v0 ai", "lovable", "windsurf",
+        "flutterflow", "thunkable", "bubble.io", "devin.ai", "emergent.sh", "emergent ai",
+        "deepseek", "openrouter", "mistral", "cohere", "midjourney", "elevenlabs",
+        "microsoft.copilot", "copilot ai", "github copilot", "grok",
+        "quora.poe", "poe ai", "character.ai", "civitai", "blackbox.ai", "suno ai", "runwayml"
+    )
+
+    private val calAbleAndGovSavingsKeywords = listOf(
+        "calable", "mycalable", "cal-able", "cal able",
+        "ableaccount", "able account", "able savings", "ablesavings",
+        "treasurydirect", "treasury direct", "savewithable", "ablenrc",
+        "ableforalla", "stableaccount", "stable account",
+        "ableunited", "able united", "texasable", "paable", "mynyable",
+        "govsavings", "gov savings", "government savings", "federal savings"
     )
 
     private val unambiguousBankOrMailKeywords = listOf(
@@ -523,7 +582,7 @@ object BankingAppCatalog {
         "vanguard.android", "vanguard group", "etrade",
         "transferwise", "wise money", "revolut", "onepay", "onefinance", "varo", "current.app",
         "com.dave", "klarna", "affirm", "afterpay"
-    ) + prepaidKeywords + p2pKeywords + portalBankApkKeywords + aiBuilderKeywords
+    ) + prepaidKeywords + p2pKeywords + portalBankApkKeywords + calAbleAndGovSavingsKeywords + aiBuilderKeywords
 
     private val bankWordBoundaryRegex = Regex("""\b(fcu|citi|pnc|bank|checking|savings|brokerage|prepaid)\b""")
 
@@ -536,9 +595,32 @@ object BankingAppCatalog {
         "com.google.android.bluetooth",
         "com.google.android.youtube",
         "com.google.android.apps.youtube",
+        "com.google.android.apps.nexuslauncher",
+        "com.google.android.googlequicksearchbox",
+        "com.google.android.dialer",
+        "com.google.android.inputmethod",
+        "com.google.android.permissioncontroller",
+        "com.google.android.packageinstaller",
+        "com.google.android.documentsui",
+        "com.google.android.as",
+        "com.google.android.captiveportallogin",
+        "com.google.android.setupwizard",
+        "com.google.android.projection.gearhead",
         "com.samsung.android.bluetooth",
+        "com.samsung.android.app.",
+        "com.samsung.android.honeyboard",
+        "com.samsung.android.incallui",
+        "com.samsung.android.dialer",
+        "com.samsung.android.multiwindow",
+        "com.samsung.android.permissioncontroller",
+        "com.samsung.android.lool",
         "com.samsung.android.app.watchmanager",
         "com.samsung.accessory.",
+        "com.sec.android.",
+        "com.miui.home",
+        "com.lbe.security.",
+        "com.oplus.packageinstaller",
+        "com.coloros.packageinstaller",
         "com.sec.android.app.music",
         "com.apple.android.music",
         "com.amazon.mp3",
@@ -630,10 +712,31 @@ object BankingAppCatalog {
         return aiBuilderKeywords.any { keyword -> combined.contains(keyword) }
     }
 
+    fun isLikelyCalAbleOrGovSavingsApp(
+        packageName: String,
+        displayName: String,
+        activeClassName: String? = null,
+        detectedBrowserPackages: Set<String> = emptySet()
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        getCatalogMatch(packageName)?.let { return it.category == CAT_GOV_SAVINGS }
+        if (isBrowserApp(packageName, detectedBrowserPackages) ||
+            isBluetoothOrMusicApp(packageName, displayName) ||
+            isSystemOrPopupPackage(packageName) ||
+            isProtectedSettingsPackage(packageName) ||
+            excludedNonBankPrefixes.any { packageName.startsWith(it, ignoreCase = true) }
+        ) {
+            return false
+        }
+        val combined = "${packageName.lowercase()} ${displayName.lowercase()} ${activeClassName?.lowercase().orEmpty()}"
+        return calAbleAndGovSavingsKeywords.any { keyword -> combined.contains(keyword) }
+    }
+
     fun inferCategory(packageName: String, displayName: String): String {
         getCatalogMatch(packageName)?.let { return it.category }
         val combined = "${packageName.lowercase()} ${displayName.lowercase()}"
         return when {
+            calAbleAndGovSavingsKeywords.any { combined.contains(it) } -> CAT_GOV_SAVINGS
             aiBuilderKeywords.any { combined.contains(it) } -> CAT_AI_BUILDER
             combined.contains("yahoo") -> CAT_MAIL
             prepaidKeywords.any { combined.contains(it) } -> CAT_PREPAID
@@ -655,6 +758,9 @@ object BankingAppCatalog {
     ): Boolean {
         if (packageName.isBlank()) return false
         if (getCatalogMatch(packageName) != null) return true
+        if (isLikelyCalAbleOrGovSavingsApp(packageName, displayName, activeClassName, detectedBrowserPackages)) {
+            return true
+        }
         if (isLikelyAiBuilderApp(packageName, displayName, activeClassName, detectedBrowserPackages)) {
             return true
         }

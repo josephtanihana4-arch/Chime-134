@@ -1,0 +1,15 @@
+{
+  "entities": {
+    "BankingHabit": {
+      "path": "users/{userId}/bankingHabits/{habitId}",
+      "properties": {
+        "userId": { "type": "string", "required": true },
+        "portalUrl": { "type": "string", "required": true },
+        "habitName": { "type": "string", "required": true },
+        "category": { "type": "string", "required": true },
+        "isBlocked": { "type": "boolean", "required": true },
+        "createdAt": { "type": "timestamp", "required": true }
+      }
+    }
+  }
+}
