@@ -111,7 +111,6 @@ def main():
     docs_dest = os.path.join(assets_dir, "docs")
     os.makedirs(docs_dest, exist_ok=True)
     copy_if_exists("README.md", os.path.join(docs_dest, "README.md"))
-    copy_if_exists("readmel.md", os.path.join(docs_dest, "readmel.md"))
     copy_if_exists(".env.example", os.path.join(docs_dest, "env.example"))
     copy_if_exists(".gitignore", os.path.join(docs_dest, "root.gitignore"))
     copy_if_exists("app/.gitignore", os.path.join(docs_dest, "app.gitignore"))

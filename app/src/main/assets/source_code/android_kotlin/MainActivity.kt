@@ -293,6 +293,13 @@ fun VaultLockApp(
         }
     }
 
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        viewModel.refreshTelemetryNow()
+        viewModel.refreshDeviceState()
+    }
+
     val openUsageAccess = {
         viewModel.grantPermissionSetupGrace(PermissionSetupTarget.USAGE_ACCESS)
         context.startActivity(SystemPermissionsHelper.createUsageAccessIntent())
@@ -611,6 +618,16 @@ fun VaultLockApp(
                                 onExportDiagnosticReport = {
                                     exportDiagnosticsLauncher.launch("vaultlock_live_diagnostics.json")
                                 },
+                                onRefreshTelemetry = { viewModel.refreshTelemetryNow() },
+                                onRequestLocationPermission = {
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                },
+                                onSync1GbCodeStore = { viewModel.sync1GbCodeStoreNow() },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }

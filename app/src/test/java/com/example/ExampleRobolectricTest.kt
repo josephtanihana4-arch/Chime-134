@@ -1597,7 +1597,6 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bundledInventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
         assertTrue("Expected bundled CODE_CATALOG.json inside APK assets", bundledInventory.totalFiles > 50)
-        assertTrue(bundledInventory.files.any { it.path == "docs/readmel.md" })
         assertTrue(bundledInventory.files.any { it.path == "docs/README.md" })
         assertTrue(bundledInventory.files.any { it.path == "android_kotlin/MainActivity.kt" })
     }

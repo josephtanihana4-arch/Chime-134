@@ -47,6 +47,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -71,9 +74,13 @@ fun SecurityCenterScreen(
     onOpenAndroidUpdate: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onExportDiagnosticReport: () -> Unit = {},
+    onRefreshTelemetry: () -> Unit = {},
+    onRequestLocationPermission: () -> Unit = {},
+    onSync1GbCodeStore: () -> Unit = {},
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val config = uiState.config
     val sys = uiState.systemStatus
     val eventDateFormatter = remember { SimpleDateFormat("MMM dd • HH:mm:ss", Locale.getDefault()) }
@@ -513,6 +520,280 @@ fun SecurityCenterScreen(
             }
         }
 
+        // Real-Time Location, Wi-Fi & Network Telemetry Card
+        item {
+            val tel = uiState.deviceTelemetry
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("location_telemetry_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            tint = SovereignGold
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Real-Time Location, Wi-Fi & Data Telemetry",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Live device GPS coordinates, connected Wi-Fi SSID & active data state.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            TelemetryRow(
+                                label = "GPS Status",
+                                value = if (tel.hasFineLocationPermission) "Permission Granted (${tel.gpsProvider})" else "Permission Required"
+                            )
+                            TelemetryRow(
+                                label = "Coordinates",
+                                value = "Lat: %.4f, Lon: %.4f".format(tel.latitude, tel.longitude)
+                            )
+                            TelemetryRow(
+                                label = "Altitude & Speed",
+                                value = "Alt: %.1fm • Speed: %.1fm/s".format(tel.altitude, tel.speed)
+                            )
+                            TelemetryRow(
+                                label = "Connected Wi-Fi",
+                                value = tel.wifiSsid
+                            )
+                            TelemetryRow(
+                                label = "Data Connection",
+                                value = tel.networkType
+                            )
+                        }
+                    }
+
+                    if (!tel.hasFineLocationPermission) {
+                        Button(
+                            onClick = onRequestLocationPermission,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SovereignGold,
+                                contentColor = ObsidianVoid
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("grant_location_permission_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Grant Real-Time Location Permission")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onRefreshTelemetry,
+                        border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("refresh_telemetry_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = SovereignGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Refresh Location & Wi-Fi Now", color = SovereignGold)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val query = if (tel.latitude != 0.0 || tel.longitude != 0.0) {
+                                    "${tel.latitude},${tel.longitude}"
+                                } else {
+                                    "Android+phone+GPS+location"
+                                }
+                                val mapUrl = "https://www.google.com/maps/search/?api=1&query=$query"
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(mapUrl))
+                                context.startActivity(intent)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SovereignGold,
+                                contentColor = ObsidianVoid
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .testTag("lookup_google_button")
+                        ) {
+                            Text("Lookup on Google", style = MaterialTheme.typography.labelMedium)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val ytUrl = "https://www.youtube.com/results?search_query=how+to+allow+location+permission+on+android+phone"
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ytUrl))
+                                context.startActivity(intent)
+                            },
+                            border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .testTag("lookup_youtube_button")
+                        ) {
+                            Text("Lookup on YouTube", color = SovereignGold, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "How to Accept Location Pop-up on Android Phone:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SovereignGold
+                            )
+                            Text(
+                                text = "1. Tap 'Grant Real-Time Location Permission' to trigger the Android system dialog.\n" +
+                                    "2. On the pop-up, tap 'While using the app' or 'Only this time'.\n" +
+                                    "3. Live GPS coordinates, Wi-Fi SSID, and connection data update instantly with 100% genuine system APIs.\n" +
+                                    "4. Tap 'Lookup on Google' to view coordinates on Google Maps, or 'Lookup on YouTube' for setup guides.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1 GB Persistent Code Storage Vault Card
+        item {
+            val store = uiState.codeStoreStatus
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, if (store.isSynced) EmeraldShield.copy(alpha = 0.6f) else SovereignGold.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("code_storage_vault_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Code,
+                            contentDescription = null,
+                            tint = if (store.isSynced) EmeraldShield else SovereignGold
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "1 GB Persistent Code Storage Vault",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Stores full project codebase in high-capacity internal app storage.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            TelemetryRow(
+                                label = "Allocated Storage Capacity",
+                                value = "1,024 MB (1.00 GB)"
+                            )
+                            TelemetryRow(
+                                label = "Stored Code Files",
+                                value = "${store.fileCount} files (${store.usedKb} KB)"
+                            )
+                            TelemetryRow(
+                                label = "Remaining Store Capacity",
+                                value = "${store.freeMb} MB free"
+                            )
+                            TelemetryRow(
+                                label = "Storage Status",
+                                value = if (store.isSynced) "100% Persisted On-Device" else "Ready to Sync (0 files stored)"
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onSync1GbCodeStore,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (store.isSynced) EmeraldShield else SovereignGold,
+                            contentColor = ObsidianVoid
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("sync_1gb_code_store_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (store.isSynced) "Re-Sync All 103 Files to 1GB Store" else "Store All 103 Files in 1GB Storage Vault")
+                    }
+                }
+            }
+        }
+
         // All Code Files in APK & Live Protection Diagnostics Card
         item {
             val inventory = uiState.embeddedCodeInventory
@@ -825,5 +1106,26 @@ private fun SecurityAuditRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TelemetryRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

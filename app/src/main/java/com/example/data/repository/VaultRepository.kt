@@ -453,6 +453,7 @@ class VaultRepository(
         const val EVENT_PORTAL_LEARNED = "PORTAL_LEARNED"
         const val EVENT_INTERNET_BANK_SYNC = "INTERNET_BANK_SYNC"
         const val EVENT_GOOGLE_RESEARCH_BLOCKED = "GOOGLE_RESEARCH_BLOCKED"
+        const val EVENT_DEVICE_AUDIT = "DEVICE_AUDIT"
 
         @Volatile
         private var INSTANCE: VaultRepository? = null

@@ -12,15 +12,19 @@ import com.example.blocker.HabitCategory
 import com.example.blocker.WatchdogScheduler
 import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
+import com.example.data.catalog.CodeStoreStatus
 import com.example.data.catalog.EmbeddedCodeCatalog
 import com.example.data.catalog.EmbeddedCodeInventory
 import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
+import com.example.data.catalog.PersistentCodeStoreManager
 import com.example.data.db.BlockedAppEntity
 import com.example.data.db.ForbiddenSiteEntity
 import com.example.data.db.SavingsDepositEntity
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
+import com.example.security.DeviceTelemetryInfo
+import com.example.security.LocationTelemetryHelper
 import com.example.security.PermissionSetupTarget
 import com.example.security.SecurityPrefs
 import com.example.security.SystemPermissionsHelper
@@ -246,6 +250,8 @@ data class VaultUiState(
     val hostsFilePath: String = "",
     val hostsFileSha256: String = "",
     val embeddedCodeInventory: EmbeddedCodeInventory = EmbeddedCodeInventory(),
+    val codeStoreStatus: CodeStoreStatus = CodeStoreStatus(),
+    val deviceTelemetry: DeviceTelemetryInfo = DeviceTelemetryInfo(),
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -282,6 +288,10 @@ class VaultViewModel(
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    fun clearStatusBanner() {
+        _statusBanner.value = null
+    }
+
     private val _isWatchdogScheduled = MutableStateFlow(WatchdogScheduler.is24x7WatchdogScheduled(appContext))
     private val _isMonitorServiceRunning = MutableStateFlow(BlockerMonitorService.isRunning)
     private val _isVpnDnsRunning = MutableStateFlow(BankingDnsVpnService.isRunning)
@@ -289,6 +299,7 @@ class VaultViewModel(
     private val _hostsFilePath = MutableStateFlow(BankingHostsBlockerEngine.getHostsFile(appContext).absolutePath)
     private val _hostsFileSha256 = MutableStateFlow("")
     private val _embeddedCodeInventory = MutableStateFlow(EmbeddedCodeCatalog.loadInventory(appContext))
+    private val _deviceTelemetry = MutableStateFlow(LocationTelemetryHelper.getTelemetry(appContext))
 
     private val hostsDaemonSnapshotFlow = combine(
         _isWatchdogScheduled,
@@ -367,12 +378,19 @@ class VaultViewModel(
         )
     }
 
+    private val _codeStoreStatus = MutableStateFlow(PersistentCodeStoreManager.getStatus(appContext))
+
+    private val codeInventoryFlow = combine(_embeddedCodeInventory, _codeStoreStatus) { inv, store ->
+        CodeInventorySnapshot(inv, store)
+    }
+
     val uiState: StateFlow<VaultUiState> = combine(
         vaultDataFlow,
         deviceSnapshotFlow,
         internetExplorerSnapshotFlow,
-        _embeddedCodeInventory
-    ) { data, dev, explorer, codeInventory ->
+        codeInventoryFlow,
+        _deviceTelemetry
+    ) { data, dev, explorer, codeSnap, telemetry ->
         VaultUiState(
             config = data.config,
             systemStatus = dev.systemStatus,
@@ -395,7 +413,9 @@ class VaultViewModel(
             hostsFilePreview = dev.hostsDaemon.hostsFilePreview,
             hostsFilePath = dev.hostsDaemon.hostsFilePath,
             hostsFileSha256 = dev.hostsDaemon.hostsFileSha256,
-            embeddedCodeInventory = codeInventory,
+            embeddedCodeInventory = codeSnap.inventory,
+            codeStoreStatus = codeSnap.storeStatus,
+            deviceTelemetry = telemetry,
             nowMillis = dev.nowMillis
         )
     }.stateIn(
@@ -492,6 +512,7 @@ class VaultViewModel(
         _isMonitorServiceRunning.value = BlockerMonitorService.isRunning
         _isWatchdogScheduled.value = WatchdogScheduler.is24x7WatchdogScheduled(appContext)
         _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
+        _deviceTelemetry.value = LocationTelemetryHelper.getTelemetry(appContext)
         val config = repository.securityPrefs.getConfig()
         val hasAnyActiveLock = config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
         if (hasAnyActiveLock && !config.isProtectionActive) {
@@ -1387,8 +1408,30 @@ class VaultViewModel(
         repository.securityPrefs.grantBluetoothGraceWindow()
     }
 
-    fun clearStatusBanner() {
-        _statusBanner.value = null
+    fun refreshTelemetryNow() {
+        _deviceTelemetry.value = LocationTelemetryHelper.getTelemetry(appContext)
+        viewModelScope.launch {
+            val t = _deviceTelemetry.value
+            repository.logSecurityEvent(
+                eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
+                title = "Live Location & Wi-Fi Telemetry Checked",
+                detail = "GPS: (${String.format(Locale.getDefault(), "%.4f", t.latitude)}, ${String.format(Locale.getDefault(), "%.4f", t.longitude)}) • Wi-Fi: ${t.wifiSsid} • Network: ${t.networkType}"
+            )
+        }
+        _statusBanner.value = "Updated real-time GPS location, Wi-Fi SSID & data telemetry."
+    }
+
+    fun sync1GbCodeStoreNow() {
+        viewModelScope.launch {
+            val updated = PersistentCodeStoreManager.syncAllAssetsTo1GbStore(appContext)
+            _codeStoreStatus.value = updated
+            repository.logSecurityEvent(
+                eventType = VaultRepository.EVENT_DEVICE_AUDIT,
+                title = "1GB Code Storage Vault Synced",
+                detail = "Stored ${updated.fileCount} codebase files (${updated.usedKb} KB) into 1GB persistent internal storage."
+            )
+            _statusBanner.value = "Synced ${updated.fileCount} files into 1GB persistent storage (${updated.freeMb} MB free)."
+        }
     }
 
     fun buildLiveDiagnosticReportJson(): String {
@@ -1450,6 +1493,11 @@ class VaultViewModel(
         }
         return root.toString(2)
     }
+
+    private data class CodeInventorySnapshot(
+        val inventory: EmbeddedCodeInventory,
+        val storeStatus: CodeStoreStatus
+    )
 
     private data class InternetExplorerSnapshot(
         val forbiddenSites: List<ForbiddenSiteEntity>,
