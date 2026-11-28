@@ -468,6 +468,8 @@ class BlockerMonitorService : Service() {
             PermissionSetupTarget.USAGE_ACCESS -> SystemPermissionsHelper.hasUsageStatsPermission(this)
             PermissionSetupTarget.OVERLAY -> SystemPermissionsHelper.hasOverlayPermission(this)
             PermissionSetupTarget.DEVICE_ADMIN -> SystemPermissionsHelper.isDeviceAdminActive(this)
+            PermissionSetupTarget.BATTERY_OPTIMIZATION -> SystemPermissionsHelper.isIgnoringBatteryOptimizations(this)
+            PermissionSetupTarget.DEFAULT_APPS -> SystemPermissionsHelper.isDefaultLinkGuard(this)
         }
         if (completed) {
             prefs.revokeSettingsGraceWindow()
@@ -483,14 +485,38 @@ class BlockerMonitorService : Service() {
         val target = prefs.getSettingsGraceTarget() ?: return false
         val cls = activeClass?.lowercase().orEmpty()
 
-        // Never allow uninstall, reset, force-stop, app-details, or date-time screens
-        if (cls.contains("uninstall") ||
+        // Never allow factory reset, app reset / clear data / force stop / uninstall,
+        // Device Admin removal, date-time, VPN, developer options, or Settings homepage
+        if (BankingAppCatalog.isSettingsRootOrDisallowedClass(cls) ||
+            cls.contains("uninstall") ||
             cls.contains("masterclear") ||
             cls.contains("factoryreset") ||
-            cls.contains("resetdashboard") ||
+            cls.contains("factorydatareset") ||
+            cls.contains("reset") ||
+            cls.contains("erase") ||
+            cls.contains("wipe") ||
+            cls.contains("recovery") ||
             cls.contains("forcestop") ||
-            cls.contains("datetimesettings") ||
-            cls.contains("developmentsettings")
+            cls.contains("cleardata") ||
+            cls.contains("clearstorage") ||
+            cls.contains("clearcache") ||
+            cls.contains("appstorage") ||
+            cls.contains("installedapp") ||
+            cls.contains("appdetails") ||
+            cls.contains("appinfo") ||
+            cls.contains("manageapplications") ||
+            cls.contains("applicationdetails") ||
+            cls.contains("applicationssettings") ||
+            cls.contains("disableapp") ||
+            cls.contains("datetime") ||
+            cls.contains("timezone") ||
+            cls.contains("vpnsettings") ||
+            cls.contains("vpndialog") ||
+            cls.contains("developmentsettings") ||
+            cls.contains("developer") ||
+            cls.contains("securitysettings") ||
+            cls.contains("removeadmin") ||
+            cls.contains("deactivate")
         ) {
             return false
         }
@@ -499,20 +525,30 @@ class BlockerMonitorService : Service() {
             PermissionSetupTarget.USAGE_ACCESS ->
                 !SystemPermissionsHelper.hasUsageStatsPermission(this) &&
                     !cls.contains("deviceadmin") &&
-                    !cls.contains("installedapp") &&
-                    !cls.contains("appdetails")
+                    !cls.contains("overlay")
 
             PermissionSetupTarget.OVERLAY ->
                 !SystemPermissionsHelper.hasOverlayPermission(this) &&
                     !cls.contains("deviceadmin") &&
-                    !cls.contains("installedapp") &&
-                    !cls.contains("appdetails")
+                    !cls.contains("usageaccess") &&
+                    !cls.contains("usagestats")
 
             PermissionSetupTarget.DEVICE_ADMIN ->
                 !SystemPermissionsHelper.isDeviceAdminActive(this) &&
                     (cls.contains("deviceadmin") || cls.contains("adddeviceadmin") || cls.isBlank()) &&
-                    !cls.contains("removeadmin") &&
-                    !cls.contains("deactivate")
+                    !cls.contains("deviceadminsettings")
+
+            PermissionSetupTarget.BATTERY_OPTIMIZATION ->
+                !SystemPermissionsHelper.isIgnoringBatteryOptimizations(this) &&
+                    !cls.contains("deviceadmin") &&
+                    !cls.contains("usageaccess") &&
+                    !cls.contains("overlay")
+
+            PermissionSetupTarget.DEFAULT_APPS ->
+                !SystemPermissionsHelper.isDefaultLinkGuard(this) &&
+                    !cls.contains("deviceadmin") &&
+                    !cls.contains("usageaccess") &&
+                    !cls.contains("overlay")
         }
     }
 
@@ -568,23 +604,31 @@ class BlockerMonitorService : Service() {
                     }
                     sawNewEvent = true
 
-                    if (BankingAppCatalog.isTamperSensitiveSettingsClass(cls)) {
+                    if (BankingAppCatalog.isTamperSensitiveSettingsClass(cls) ||
+                        BankingAppCatalog.isSettingsRootOrDisallowedClass(cls)
+                    ) {
                         repository.securityPrefs.revokeSoftwareUpdateGraceWindow()
                         repository.securityPrefs.revokeBluetoothGraceWindow()
                     } else if (BankingAppCatalog.isSoftwareUpdateActivity(pkg, cls)) {
-                        repository.securityPrefs.grantSoftwareUpdateGraceWindow(UPDATE_GRACE_WINDOW_MS)
+                        repository.securityPrefs.grantSoftwareUpdateGraceWindow()
                         val nowElapsed = System.currentTimeMillis()
                         if (nowElapsed - lastLoggedUpdateMillis >= UPDATE_LOG_DEBOUNCE_MS) {
                             lastLoggedUpdateMillis = nowElapsed
                             repository.logSecurityEvent(
                                 eventType = VaultRepository.EVENT_SYSTEM_UPDATE_ALLOWED,
-                                title = "Android Software Update Detected",
-                                detail = "Allowed Android update flow in ${if (pkg == "com.android.settings") "Settings" else pkg} ($cls).",
+                                title = "OS Software Update Settings Opened",
+                                detail = "Allowed OS software update forever in ${if (pkg == "com.android.settings") "Settings" else pkg} ($cls).",
                                 packageName = pkg
                             )
                         }
                     } else if (BankingAppCatalog.isBluetoothOrMediaSettingsActivity(pkg, cls)) {
-                        repository.securityPrefs.grantBluetoothGraceWindow(UPDATE_GRACE_WINDOW_MS)
+                        repository.securityPrefs.grantBluetoothGraceWindow()
+                    } else if (pkg != packageName &&
+                        !BankingAppCatalog.isProtectedSettingsPackage(pkg) &&
+                        !BankingAppCatalog.isSystemOrPopupPackage(pkg)
+                    ) {
+                        repository.securityPrefs.revokeSoftwareUpdateGraceWindow()
+                        repository.securityPrefs.revokeBluetoothGraceWindow()
                     }
                 } else if (isForegroundPause && currentForegroundPkg == event.packageName) {
                     lastPausedPkg = event.packageName
@@ -628,34 +672,46 @@ class BlockerMonitorService : Service() {
         val activeClass = currentForegroundClass ?: lastClassByPackage[targetPkg]
         val isProtectedSettingsPkg = BankingAppCatalog.isProtectedSettingsPackage(targetPkg)
         val isSystemUpdatePkg = BankingAppCatalog.isSoftwareUpdatePackage(targetPkg)
-        val isSettingsUpdateDetected = BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
-            (isProtectedSettingsPkg && prefs.isInSoftwareUpdateGraceWindow())
-        val isBluetoothOrMediaSettingsDetected = BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
-            (isProtectedSettingsPkg && prefs.isInBluetoothGraceWindow())
 
-        // Always allow system popups, permission dialogs, PackageInstaller uninstalls/installs,
-        // Software Updates, Bluetooth, Play Store, Galaxy Store, Launchers, and Browsers.
-        if (isSystemUpdatePkg ||
-            isSettingsUpdateDetected ||
-            isBluetoothOrMediaSettingsDetected ||
-            BankingAppCatalog.isSystemOrPopupPackage(targetPkg) ||
-            BankingAppCatalog.isPackageInstallerPackage(targetPkg) ||
-            BankingAppCatalog.installerAndStorePackages.contains(targetPkg) ||
-            BankingAppCatalog.isAppStorePackage(targetPkg) ||
-            BankingAppCatalog.isLauncherPackage(targetPkg) ||
-            BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages)
+        // Always allow non-Settings system popups, permission dialogs, PackageInstaller uninstalls/installs,
+        // dedicated Software Update packages, Bluetooth services, Play Store, Galaxy Store, Launchers, and Browsers.
+        if (!isProtectedSettingsPkg && (
+                isSystemUpdatePkg ||
+                    BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
+                    BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
+                    BankingAppCatalog.isSystemOrPopupPackage(targetPkg) ||
+                    BankingAppCatalog.isPackageInstallerPackage(targetPkg) ||
+                    BankingAppCatalog.installerAndStorePackages.contains(targetPkg) ||
+                    BankingAppCatalog.isAppStorePackage(targetPkg) ||
+                    BankingAppCatalog.isLauncherPackage(targetPkg) ||
+                    BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages)
+                )
         ) {
             overlayShieldWindow.dismiss()
             return
         }
 
-        val isAdminDeactivationTamper = isProtectedSettingsPkg &&
-            BankingAppCatalog.isTamperSensitiveSettingsClass(activeClass)
+        // Strict Phone Settings Lockdown: only Bluetooth Settings & OS Software Update Settings stay open forever
+        // (plus targeted onboarding permission setup while not yet granted). Factory reset, App Info / Clear Data /
+        // Force Stop / Uninstall / Reset App, Device Admin removal, and general Settings screens are blocked.
+        if (isProtectedSettingsPkg) {
+            val isAllowedSettingsScreen = BankingAppCatalog.isPhoneSettingsScreenAllowed(
+                packageName = targetPkg,
+                className = activeClass,
+                isBluetoothSessionActive = prefs.isBluetoothSessionActive(),
+                isSoftwareUpdateSessionActive = prefs.isSoftwareUpdateSessionActive()
+            ) || isAllowedPermissionSetupGrace(targetPkg, activeClass)
 
-        if (isTamperGuardEnabled &&
-            isAdminDeactivationTamper &&
-            !isAllowedPermissionSetupGrace(targetPkg, activeClass)
-        ) {
+            val configSnapshot = prefs.getConfig()
+            val shouldLockPhoneSettings = isTamperGuardEnabled ||
+                configSnapshot.hasActiveTwoYearLock ||
+                configSnapshot.hasActiveCalAbleSixMonthLock
+
+            if (isAllowedSettingsScreen || !shouldLockPhoneSettings) {
+                overlayShieldWindow.dismiss()
+                return
+            }
+
             val nowElapsed = System.currentTimeMillis()
             if (lastBlockedLaunchPkg == targetPkg &&
                 (nowElapsed - lastLaunchMillis) < RELAUNCH_DEBOUNCE_MS &&
@@ -671,24 +727,18 @@ class BlockerMonitorService : Service() {
                 lastLoggedLaunchMillis = nowElapsed
                 repository.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = "Blocked VaultLock Uninstall / Tamper Screen",
-                    detail = "Shielded $targetPkg (${activeClass.orEmpty()}) to prevent deactivating VaultLock during the 2-year lock.",
+                    title = "Blocked Phone Settings / Reset Attempt",
+                    detail = "Locked $targetPkg (${activeClass.orEmpty()}) to prevent factory reset, app reset/clear data, or settings tampering while Bluetooth & OS Software Update remain open forever.",
                     packageName = targetPkg
                 )
             }
             launchBlockShield(
                 blockedPackage = targetPkg,
-                blockedAppName = "VaultLock Uninstall Protection",
+                blockedAppName = "Phone Settings & Reset Guard",
                 isTamperShield = true,
                 isInstallGuard = false,
                 isWebShield = false
             )
-            return
-        }
-
-        // Allow general Android Settings screens (including Apps -> Uninstall for other apps)
-        if (isProtectedSettingsPkg) {
-            overlayShieldWindow.dismiss()
             return
         }
 
@@ -984,7 +1034,6 @@ class BlockerMonitorService : Service() {
         private const val RELAUNCH_DEBOUNCE_MS = 750L
         private const val LOG_DEBOUNCE_MS = 4_000L
         private const val UPDATE_LOG_DEBOUNCE_MS = 30_000L
-        private const val UPDATE_GRACE_WINDOW_MS = 180_000L
         private const val ACTION_STOP = "com.example.blocker.ACTION_STOP"
         private const val ACTION_SHOW_TAMPER_SHIELD = "com.example.blocker.ACTION_SHOW_TAMPER_SHIELD"
         private const val EXTRA_SHIELD_TITLE = "extra_shield_title"

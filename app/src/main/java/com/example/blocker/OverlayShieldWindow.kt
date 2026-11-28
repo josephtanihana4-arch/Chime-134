@@ -44,6 +44,8 @@ class OverlayShieldWindow(context: Context) {
     private var detailText: TextView? = null
     private var countdownText: TextView? = null
     private var packageText: TextView? = null
+    private var bluetoothButton: Button? = null
+    private var updateButton: Button? = null
     @Volatile
     private var isCurrentlyShowing: Boolean = false
 
@@ -105,6 +107,8 @@ class OverlayShieldWindow(context: Context) {
                 detailText = null
                 countdownText = null
                 packageText = null
+                bluetoothButton = null
+                updateButton = null
                 isCurrentlyShowing = false
             }
         }
@@ -255,6 +259,36 @@ class OverlayShieldWindow(context: Context) {
             setOnClickListener { openExternalPlayStoreBrowser() }
         }
 
+        val btButton = Button(appContext).apply {
+            text = "Open Bluetooth Settings (Always Allowed)"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(Color.parseColor("#10B981"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18263D"))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.parseColor("#10B981"))
+            }
+            visibility = View.GONE
+            setOnClickListener { openBluetoothSettingsForever() }
+        }
+
+        val osUpdateButton = Button(appContext).apply {
+            text = "Open OS Software Update (Always Allowed)"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(Color.parseColor("#10B981"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18263D"))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.parseColor("#10B981"))
+            }
+            visibility = View.GONE
+            setOnClickListener { openSoftwareUpdateSettingsForever() }
+        }
+
         val spacerSmall = View(appContext).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -262,6 +296,18 @@ class OverlayShieldWindow(context: Context) {
             )
         }
         val spacerTiny = View(appContext).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(10)
+            )
+        }
+        val spacerBt = View(appContext).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(10)
+            )
+        }
+        val spacerUpdate = View(appContext).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(10)
@@ -294,6 +340,22 @@ class OverlayShieldWindow(context: Context) {
                 dp(48)
             )
         )
+        card.addView(spacerBt)
+        card.addView(
+            btButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48)
+            )
+        )
+        card.addView(spacerUpdate)
+        card.addView(
+            osUpdateButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48)
+            )
+        )
 
         val cardParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -308,6 +370,8 @@ class OverlayShieldWindow(context: Context) {
         detailText = detail
         countdownText = countdown
         packageText = pkgView
+        bluetoothButton = btButton
+        updateButton = osUpdateButton
     }
 
     private fun bindContent(
@@ -329,19 +393,21 @@ class OverlayShieldWindow(context: Context) {
         }
 
         badgeText?.text = when {
-            isTamperShield -> "VAULTLOCK SELF-UNINSTALL GUARD"
+            isTamperShield -> "PHONE SETTINGS & RESET GUARD"
             isCalAbleShield -> "CALABLE & GOV SAVINGS 6-MONTH SHIELD"
             else -> "VAULTLOCK 2-YEAR SHIELD ACTIVE"
         }
         titleText?.text = blockedAppName
         detailText?.text = when {
             isTamperShield ->
-                "VaultLock cannot be uninstalled, force-stopped, or deactivated during your active 2-year lock term (auto-locks per 2 years)."
+                "Phone Settings, Factory Reset, App Reset / Clear Data / Force Stop, and Uninstall are locked. Only Bluetooth Settings and OS Software Update Settings stay open forever."
             isCalAbleShield ->
                 "Access to CalABLE and government ABLE savings account apps and web portals is blocked under your recurring 6-month lock unit (auto-locks per 6 months)."
             else ->
                 "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
         }
+        bluetoothButton?.visibility = if (isTamperShield) View.VISIBLE else View.GONE
+        updateButton?.visibility = if (isTamperShield) View.VISIBLE else View.GONE
         countdownText?.text = if (remainingMs > 0L) {
             val cycleRate = if (isCalAbleShield) "Auto-locks per 6 months" else "Auto-locks per 2 years"
             "${daysLeft}d ${hoursLeft}h remaining • $cycleRate ($dateStr)"
@@ -349,6 +415,30 @@ class OverlayShieldWindow(context: Context) {
             "$unitLabel Term Complete"
         }
         packageText?.text = blockedPackage.ifBlank { "Protected App Guard" }
+    }
+
+    private fun openBluetoothSettingsForever() {
+        dismiss()
+        try {
+            VaultRepository.getInstance(appContext).securityPrefs.grantBluetoothGraceWindow()
+        } catch (_: Exception) {
+        }
+        try {
+            appContext.startActivity(SystemPermissionsHelper.createBluetoothSettingsIntent())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun openSoftwareUpdateSettingsForever() {
+        dismiss()
+        try {
+            VaultRepository.getInstance(appContext).securityPrefs.grantSoftwareUpdateGraceWindow()
+        } catch (_: Exception) {
+        }
+        try {
+            appContext.startActivity(SystemPermissionsHelper.createSystemUpdateSettingsIntent(appContext))
+        } catch (_: Exception) {
+        }
     }
 
     private fun navigateToHome() {

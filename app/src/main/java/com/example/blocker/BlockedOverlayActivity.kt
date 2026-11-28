@@ -263,7 +263,7 @@ private fun BlockedShieldScreen(
                         isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
                             blockedAppName.contains("AI Studio", ignoreCase = true)) -> "GOOGLE RESEARCH & AI ENGINEERING SHIELD"
                         isWebShield -> "ONLINE & PREPAID BANKING WEB SHIELD"
-                        isTamperShield -> "VAULTLOCK SELF-UNINSTALL & 2-YEAR LOCK SHIELD"
+                        isTamperShield -> "PHONE SETTINGS, FACTORY RESET & APP RESET SHIELD"
                         else -> "RESTRICTED ACCESS LOCKED"
                     },
                     style = MaterialTheme.typography.labelMedium,
@@ -286,7 +286,7 @@ private fun BlockedShieldScreen(
                         isWebShield ->
                             "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked across VaultLock's Zero-Slowdown DNS-Only VPN, Link Guard, and Play Store third-party browsers (zero built-in browser). VaultLock learns banking habits in 1 try and blocks every repeat automatically."
                         isTamperShield ->
-                            "Uninstalling VaultLock, deactivating Device Admin, force-stopping, and tamper-sensitive Android Settings are blocked during your 2-year lock term (auto-locks per 2 years). Installing apps, Software Updates, and Bluetooth remain open."
+                            "Phone Settings, Factory Reset, App Info / Clear Data / Force Stop, Device Admin removal, and uninstalling VaultLock are blocked during your 2-year lock term. You can stay in Bluetooth Settings and OS Software Update Settings forever."
                         else ->
                             "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 2-year vault is locked. Installing apps remains allowed."
                     },
@@ -458,7 +458,7 @@ private fun BlockedShieldScreen(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "Open Android Software Update in Settings",
+                        text = "Open OS Software Update (Always Allowed)",
                         style = MaterialTheme.typography.labelLarge,
                         color = EmeraldShield
                     )
@@ -481,7 +481,7 @@ private fun BlockedShieldScreen(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "Open Bluetooth Settings",
+                        text = "Open Bluetooth Settings (Always Allowed)",
                         style = MaterialTheme.typography.labelLarge,
                         color = EmeraldShield
                     )

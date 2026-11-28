@@ -1381,6 +1381,8 @@ class VaultViewModel(
             PermissionSetupTarget.USAGE_ACCESS -> SystemPermissionsHelper.hasUsageStatsPermission(appContext)
             PermissionSetupTarget.OVERLAY -> SystemPermissionsHelper.hasOverlayPermission(appContext)
             PermissionSetupTarget.DEVICE_ADMIN -> SystemPermissionsHelper.isDeviceAdminActive(appContext)
+            PermissionSetupTarget.BATTERY_OPTIMIZATION -> SystemPermissionsHelper.isIgnoringBatteryOptimizations(appContext)
+            PermissionSetupTarget.DEFAULT_APPS -> SystemPermissionsHelper.isDefaultLinkGuard(appContext)
         }
         if (!alreadyGranted) {
             repository.securityPrefs.grantPermissionSetupGrace(

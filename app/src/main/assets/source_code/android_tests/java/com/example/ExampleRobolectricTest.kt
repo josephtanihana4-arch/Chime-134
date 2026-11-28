@@ -98,7 +98,7 @@ class ExampleRobolectricTest {
         assertTrue(prefs.getConfig().isTamperGuardEnabled)
         assertFalse(prefs.getConfig().isInstallBlockerEnabled)
 
-        // Other-app uninstall dialogs & App Info screens remain unblocked while Device Admin stays protected
+        // Other-app PackageInstaller uninstall dialogs remain unblocked while Settings App Info / Clear Data / Factory Reset / Device Admin stay blocked
         assertFalse(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.google.android.packageinstaller",
@@ -111,7 +111,7 @@ class ExampleRobolectricTest {
                 "com.android.packageinstaller.UninstallAppProgress"
             )
         )
-        assertFalse(
+        assertTrue(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.android.settings",
                 "com.android.settings.applications.InstalledAppDetails"
@@ -352,14 +352,14 @@ class ExampleRobolectricTest {
             )
         )
 
-        // Normal App Info stays open for uninstalling other apps; Device Admin & Factory Reset stay guarded
+        // App Info / Reset / Factory Reset / Device Admin all stay strictly guarded
         assertFalse(
             BankingAppCatalog.isSoftwareUpdateActivity(
                 "com.android.settings",
                 "com.android.settings.applications.InstalledAppDetails"
             )
         )
-        assertFalse(
+        assertTrue(
             BankingAppCatalog.isTamperSensitiveSettingsClass(
                 "com.android.settings.applications.InstalledAppDetails"
             )
@@ -375,13 +375,15 @@ class ExampleRobolectricTest {
             )
         )
 
-        // Software update grace window operates independently from full Settings PIN grace window
-        assertFalse(prefs.isInSoftwareUpdateGraceWindow())
-        prefs.grantSoftwareUpdateGraceWindow(60_000L)
+        // Software update forever session operates independently from full Settings PIN grace window
+        assertFalse(prefs.isSoftwareUpdateSessionActive())
+        prefs.grantSoftwareUpdateGraceWindow()
         assertTrue(prefs.isInSoftwareUpdateGraceWindow())
+        assertTrue(prefs.isSoftwareUpdateSessionActive())
         assertFalse(prefs.isInSettingsGraceWindow())
         prefs.revokeSoftwareUpdateGraceWindow()
         assertFalse(prefs.isInSoftwareUpdateGraceWindow())
+        assertFalse(prefs.isSoftwareUpdateSessionActive())
     }
 
     @Test
@@ -658,9 +660,9 @@ class ExampleRobolectricTest {
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DeviceAdminAdd"))
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.applications.DeviceAdminSettings"))
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.RemoveAdminActivity"))
-        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
-        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
-        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
+        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
         assertTrue(
             BankingAppCatalog.isSoftwareUpdateActivity(
                 "com.android.settings",
@@ -1625,5 +1627,125 @@ class ExampleRobolectricTest {
         assertFalse(mp4Entry!!.isTextReadable)
         assertTrue(inventory.files.any { it.path.endsWith("img_guide_calable_six_month.jpg") })
         assertTrue(inventory.files.any { it.path.endsWith("img_guide_apk_code_diagnostics.jpg") })
+    }
+
+    @Test
+    fun `phone settings locks factory reset and app reset while bluetooth and os software update stay open forever`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Default forever sessions persist without expiring cleanly
+        prefs.grantBluetoothGraceWindow()
+        assertTrue(prefs.isBluetoothSessionActive())
+        assertTrue(prefs.isInBluetoothGraceWindow())
+        prefs.grantSoftwareUpdateGraceWindow()
+        assertTrue(prefs.isSoftwareUpdateSessionActive())
+        assertTrue(prefs.isInSoftwareUpdateGraceWindow())
+        prefs.revokeBluetoothGraceWindow()
+        prefs.revokeSoftwareUpdateGraceWindow()
+        assertFalse(prefs.isBluetoothSessionActive())
+        assertFalse(prefs.isSoftwareUpdateSessionActive())
+
+        // Bluetooth Settings and Connected Devices are always allowed forever (even when sessions are false initially)
+        val btScreens = listOf(
+            "com.android.settings" to "com.android.settings.bluetooth.BluetoothSettings",
+            "com.android.settings" to "com.android.settings.Settings\$BluetoothDashboardActivity",
+            "com.android.settings" to "com.android.settings.connecteddevice.ConnectedDeviceDashboardActivity",
+            "com.samsung.android.settings" to "com.samsung.android.settings.bluetooth.BluetoothSettings",
+            "com.android.bluetooth" to null
+        )
+        for ((pkg, cls) in btScreens) {
+            assertTrue(
+                "Expected Bluetooth screen $pkg/$cls to be allowed",
+                BankingAppCatalog.isPhoneSettingsScreenAllowed(
+                    packageName = pkg,
+                    className = cls,
+                    isBluetoothSessionActive = false,
+                    isSoftwareUpdateSessionActive = false
+                )
+            )
+        }
+
+        // OS Software Update screens and OTA packages are always allowed forever
+        val updateScreens = listOf(
+            "com.android.settings" to "com.android.settings.Settings\$SystemUpdateActivity",
+            "com.android.settings" to "com.android.settings.SubSettings\$SoftwareUpdateFragment",
+            "com.samsung.android.fotaagent" to "com.wssyncmldm.ui.XUIFotaMainActivity",
+            "com.wssyncmldm" to null,
+            "com.google.android.gms" to "com.google.android.gms.update.SystemUpdateActivity"
+        )
+        for ((pkg, cls) in updateScreens) {
+            assertTrue(
+                "Expected OS update screen $pkg/$cls to be allowed",
+                BankingAppCatalog.isPhoneSettingsScreenAllowed(
+                    packageName = pkg,
+                    className = cls,
+                    isBluetoothSessionActive = false,
+                    isSoftwareUpdateSessionActive = false
+                )
+            )
+        }
+
+        // SubSettings host stays allowed ONLY while inside active Bluetooth or OS Software Update session
+        assertFalse(
+            BankingAppCatalog.isPhoneSettingsScreenAllowed(
+                packageName = "com.android.settings",
+                className = "com.android.settings.SubSettings",
+                isBluetoothSessionActive = false,
+                isSoftwareUpdateSessionActive = false
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isPhoneSettingsScreenAllowed(
+                packageName = "com.android.settings",
+                className = "com.android.settings.SubSettings",
+                isBluetoothSessionActive = true,
+                isSoftwareUpdateSessionActive = false
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isPhoneSettingsScreenAllowed(
+                packageName = "com.android.settings",
+                className = "com.android.settings.SubSettings",
+                isBluetoothSessionActive = false,
+                isSoftwareUpdateSessionActive = true
+            )
+        )
+
+        // Factory Reset, Reset This App / Clear Data / Force Stop / Uninstall, Device Admin,
+        // Date & Time, VPN, Developer Options, and Phone Settings Homepage are ALWAYS blocked —
+        // EVEN IF Bluetooth or Software Update session was active!
+        val forbiddenSettingsScreens = listOf(
+            "com.android.settings" to "com.android.settings.MasterClear",
+            "com.android.settings" to "com.android.settings.system.ResetDashboardActivity",
+            "com.android.settings" to "com.android.settings.Settings\$FactoryResetActivity",
+            "com.android.settings" to "com.android.settings.BackupAndResetSettings",
+            "com.android.settings" to "com.android.settings.applications.InstalledAppDetails",
+            "com.android.settings" to "com.android.settings.applications.appinfo.AppInfoDashboardActivity",
+            "com.android.settings" to "com.android.settings.applications.AppStorageSettings",
+            "com.android.settings" to "com.android.settings.applications.ManageApplications",
+            "com.android.settings" to "com.android.settings.spa.SpaActivity",
+            "com.android.settings" to "com.android.settings.DeviceAdminAdd",
+            "com.android.settings" to "com.android.settings.applications.DeviceAdminSettings",
+            "com.android.settings" to "com.android.settings.RemoveAdminActivity",
+            "com.android.settings" to "com.android.settings.DateTimeSettings",
+            "com.android.settings" to "com.android.settings.vpn2.VpnSettings",
+            "com.android.settings" to "com.android.settings.development.DevelopmentSettingsDashboardActivity",
+            "com.android.settings" to "com.android.settings.homepage.SettingsHomepageActivity",
+            "com.samsung.android.settings" to "com.samsung.android.settings.SecSettings",
+            "com.android.settings.intelligence" to "com.android.settings.intelligence.search.SearchActivity",
+            "com.android.settings" to null
+        )
+        for ((pkg, cls) in forbiddenSettingsScreens) {
+            assertFalse(
+                "Expected forbidden Settings screen $pkg/$cls to be BLOCKED even with BT+Update sessions",
+                BankingAppCatalog.isPhoneSettingsScreenAllowed(
+                    packageName = pkg,
+                    className = cls,
+                    isBluetoothSessionActive = true,
+                    isSoftwareUpdateSessionActive = true
+                )
+            )
+        }
     }
 }

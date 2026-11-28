@@ -202,8 +202,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.GppGood,
-                        title = "Self-Uninstall & Tamper Guard",
-                        subtitle = "Blocks uninstalling VaultLock, Device Admin deactivation, and force-stopping during the 2-year lock while keeping app installs, Software Updates, and Bluetooth open.",
+                        title = "Phone Settings, Reset & Self-Uninstall Guard",
+                        subtitle = "Blocks Phone Settings, Factory Reset, App Reset / Clear Data / Force Stop, Device Admin deactivation, and uninstalling VaultLock while keeping Bluetooth Settings and OS Software Update Settings open forever.",
                         checked = config.isTamperGuardEnabled,
                         testTag = "switch_tamper_guard",
                         onToggle = {
@@ -458,7 +458,7 @@ fun SecurityCenterScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Check Android Software Update", color = EmeraldShield)
+                        Text("OS Software Update Settings (Stay Forever)", color = EmeraldShield)
                     }
 
                     OutlinedButton(
@@ -477,7 +477,7 @@ fun SecurityCenterScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open Bluetooth Settings", color = EmeraldShield)
+                        Text("Bluetooth Settings (Stay Forever)", color = EmeraldShield)
                     }
 
                     OutlinedButton(

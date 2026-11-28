@@ -333,12 +333,12 @@ fun VaultLockApp(
     }
 
     val openBatteryOptimizationSettings = {
-        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.BATTERY_OPTIMIZATION)
         context.startActivity(SystemPermissionsHelper.createBatteryOptimizationSettingsIntent())
     }
 
     val requestDefaultLinkGuard = {
-        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.DEFAULT_APPS)
         try {
             defaultBrowserRoleLauncher.launch(
                 SystemPermissionsHelper.createDefaultBrowserRoleIntent(context)

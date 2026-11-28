@@ -48,14 +48,20 @@ NEW_FEATURES_BLOCK = """## 💎 Core & New Features (Zero Simulation)
 - **Play Store AI Building Apps**: Real-time `UsageStatsManager` and `OverlayShieldWindow` intercepting AI assistant and builder apps (`com.google.android.apps.bard`, `com.openai.chatgpt`, `com.anthropic.claude`, `ai.perplexity.app.android`, `com.replit.app`, `com.quora.poe`, `com.microsoft.copilot`, `com.deepseek.chat`).
 
 ### 10. Self-Uninstall Protection & Unrestricted Other Apps / Popups
-- **Blocks VaultLock Self-Uninstallation**: `BlockerDeviceAdminReceiver` (`DevicePolicyManager`) and `BlockerMonitorService` shield Device Admin deactivation and VaultLock tamper screens during active lock units.
+- **Blocks VaultLock Self-Uninstallation**: `BlockerDeviceAdminReceiver` (`DevicePolicyManager`) and `BlockerMonitorService` shield Device Admin deactivation, App Info/Clear Data/Force Stop, and VaultLock tamper screens during active lock units.
 - **Auto-Locks Per 2 Years**: `SecurityPrefs.checkAndRolloverTwoYearCycleIfNeeded` continuously rolls completed 2-year commitments into the next 2-year cycle (`autoRelockEveryTwoYears = true` by default).
 - **Dual Separate PINs**: PBKDF2-HMAC-SHA256 salted verification separates Vault Master PIN from In-App PIN with escalating cooldowns.
-- **Normal Apps, Uninstalling Other Apps & Popups Unrestricted**: Installing new apps (`PackageInstallReceiver`), Play Store browsing, OS updates, Bluetooth/Audio settings, system/permission/chooser popup windows, and uninstalling any other third-party app remain completely unrestricted.
+- **Normal Apps, Uninstalling Other Apps & Popups Unrestricted**: Installing new apps (`PackageInstallReceiver`), Play Store browsing, Bluetooth Settings, OS Software Updates, system/permission/chooser popup windows, and uninstalling other third-party apps via `PackageInstaller` remain completely unrestricted.
 
 ### 11. Zero-Slowdown DNS-Only `/32` Split-Tunnel VPN
 - Routes only virtual DNS IP `10.111.222.2/32` so cellular data and Wi-Fi run at 100% native hardware speed while resolving blocked domains to `127.0.0.1` / `::1`.
-- Automatically bypasses carrier RCS messaging (`com.google.android.apps.messaging`, Jibe IMS, WhatsApp, Signal) via `addDisallowedApplication`."""
+- Automatically bypasses carrier RCS messaging (`com.google.android.apps.messaging`, Jibe IMS, WhatsApp, Signal) via `addDisallowedApplication`.
+
+### 12. Strict Phone Settings Lockdown + Forever Bluetooth & OS Software Update Settings (New)
+- **Stay in Bluetooth Settings Forever (No Timeout)**: `BankingAppCatalog.isBluetoothOrMediaSettingsActivity`, `isPhoneSettingsScreenAllowed`, and `SecurityPrefs.grantBluetoothGraceWindow` keep Android Bluetooth Settings (`BluetoothSettings`, `BluetoothDashboardActivity`, `ConnectedDeviceDashboardActivity`, `com.android.bluetooth`, and nested `SubSettings` pairing flows) permanently accessible with zero expiration.
+- **Stay in OS Software Update Settings Forever (No Timeout)**: `BankingAppCatalog.isSoftwareUpdateActivity`, `systemUpdatePackages`, and `SecurityPrefs.grantSoftwareUpdateGraceWindow` keep OS & OEM Software Update Settings (`SystemUpdateActivity`, `SoftwareUpdateFragment`, `com.samsung.android.fotaagent`, `com.wssyncmldm`, `com.google.android.gms.update.SystemUpdateActivity`, and nested `SubSettings` update screens) permanently accessible with zero expiration.
+- **Blocks Factory Reset ("Factors") & Resetting This App (Zero Simulation)**: Using real `UsageStatsManager` event monitoring, `WindowManager` (`TYPE_APPLICATION_OVERLAY`), `BlockedOverlayActivity`, and `DevicePolicyManager`, `BlockerMonitorService` strictly blocks Phone Settings tampering (`com.android.settings`, `com.samsung.android.settings`, OEM Settings, Settings Search) including **Factory Reset** (`MasterClear`, `ResetDashboardActivity`, `FactoryReset`, `BackupAndReset`, `EraseAllData`, `Recovery`), **Resetting VaultLock** (`InstalledAppDetails`, `AppInfoDashboardActivity`, `AppStorageSettings`, `ManageApplications`, `ClearData`, `ClearStorage`, `ForceStop`, `Uninstall`), Device Admin removal, Date & Time tampering, VPN disabling, Developer Options, and Settings Homepage navigation—even if navigated from a Bluetooth or Software Update session.
+- **Quick-Jump Shield Controls**: When Phone Settings is shielded, `OverlayShieldWindow` and `BlockedOverlayActivity` provide direct one-tap buttons to jump straight into **Bluetooth Settings (Always Allowed)** or **OS Software Update (Always Allowed)** without exposing any other Settings screen."""
 
 def main():
     with open("README.md", "r", encoding="utf-8") as f:
@@ -68,7 +74,7 @@ def main():
     
     with open("README.md", "w", encoding="utf-8") as f:
         f.write(content)
-    print("✓ Updated README.md with comprehensive 11 features")
+    print("✓ Updated README.md with comprehensive 12 features")
 
 if __name__ == "__main__":
     main()

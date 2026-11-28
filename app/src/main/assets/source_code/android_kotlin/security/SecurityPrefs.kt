@@ -10,7 +10,9 @@ import java.util.Calendar
 enum class PermissionSetupTarget {
     USAGE_ACCESS,
     OVERLAY,
-    DEVICE_ADMIN
+    DEVICE_ADMIN,
+    BATTERY_OPTIMIZATION,
+    DEFAULT_APPS
 }
 
 data class VaultSecurityConfig(
@@ -606,15 +608,17 @@ class SecurityPrefs(context: Context) {
         return prefs.getLong(KEY_SETTINGS_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
 
-    fun grantSoftwareUpdateGraceWindow(durationMillis: Long = 180_000L) {
+    fun grantSoftwareUpdateGraceWindow(durationMillis: Long = FOREVER_SETTINGS_SESSION_MS) {
         prefs.edit()
             .putLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
+            .putBoolean(KEY_SOFTWARE_UPDATE_SESSION_ACTIVE, true)
             .apply()
     }
 
     fun revokeSoftwareUpdateGraceWindow() {
         prefs.edit()
             .putLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, 0L)
+            .putBoolean(KEY_SOFTWARE_UPDATE_SESSION_ACTIVE, false)
             .apply()
     }
 
@@ -622,20 +626,30 @@ class SecurityPrefs(context: Context) {
         return prefs.getLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
 
-    fun grantBluetoothGraceWindow(durationMillis: Long = 180_000L) {
+    fun isSoftwareUpdateSessionActive(): Boolean {
+        return prefs.getBoolean(KEY_SOFTWARE_UPDATE_SESSION_ACTIVE, false) || isInSoftwareUpdateGraceWindow()
+    }
+
+    fun grantBluetoothGraceWindow(durationMillis: Long = FOREVER_SETTINGS_SESSION_MS) {
         prefs.edit()
             .putLong(KEY_BLUETOOTH_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
+            .putBoolean(KEY_BLUETOOTH_SESSION_ACTIVE, true)
             .apply()
     }
 
     fun revokeBluetoothGraceWindow() {
         prefs.edit()
             .putLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L)
+            .putBoolean(KEY_BLUETOOTH_SESSION_ACTIVE, false)
             .apply()
     }
 
     fun isInBluetoothGraceWindow(): Boolean {
         return prefs.getLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L) > System.currentTimeMillis()
+    }
+
+    fun isBluetoothSessionActive(): Boolean {
+        return prefs.getBoolean(KEY_BLUETOOTH_SESSION_ACTIVE, false) || isInBluetoothGraceWindow()
     }
 
     /**
@@ -924,7 +938,10 @@ class SecurityPrefs(context: Context) {
         private const val KEY_SETTINGS_GRACE_UNTIL = "settings_grace_until_millis"
         private const val KEY_SETTINGS_GRACE_TARGET = "settings_grace_target"
         private const val KEY_SOFTWARE_UPDATE_GRACE_UNTIL = "software_update_grace_until_millis"
+        private const val KEY_SOFTWARE_UPDATE_SESSION_ACTIVE = "software_update_session_active"
         private const val KEY_BLUETOOTH_GRACE_UNTIL = "bluetooth_grace_until_millis"
+        private const val KEY_BLUETOOTH_SESSION_ACTIVE = "bluetooth_session_active"
+        private const val FOREVER_SETTINGS_SESSION_MS = 100L * 365L * 24L * 60L * 60L * 1000L
         private const val KEY_OTHER_APP_UNINSTALL_GRACE_UNTIL = "other_app_uninstall_grace_until_millis"
         private const val KEY_TEMP_OVERRIDE_PKG = "temp_override_pkg"
         private const val KEY_TEMP_OVERRIDE_UNTIL = "temp_override_until"
