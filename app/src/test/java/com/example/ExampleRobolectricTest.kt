@@ -1218,4 +1218,53 @@ class ExampleRobolectricTest {
             )
         )
     }
+
+    @Test
+    fun `play store and samsung store and package installer allow install update and uninstall with zero simulation`() {
+        // 1. Google Play Store & Samsung Galaxy Store are identified as app stores
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.android.vending"))
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.sec.android.app.samsungapps"))
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.amazon.venezia"))
+        assertTrue(BankingAppCatalog.isAppStorePackage("com.aurora.store"))
+        assertFalse(BankingAppCatalog.isAppStorePackage("com.onedebit.chime"))
+        assertFalse(BankingAppCatalog.isAppStorePackage("com.android.settings"))
+
+        // 2. Package Installers are recognized
+        assertTrue(BankingAppCatalog.isPackageInstallerPackage("com.google.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isPackageInstallerPackage("com.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.isPackageInstallerPackage("com.samsung.android.packageinstaller"))
+
+        // 3. App Store activities are NEVER flagged as uninstaller tampering
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.vending",
+                "com.google.android.finsky.activities.AppDetailsActivity"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.vending",
+                "com.google.android.finsky.activities.MainActivity"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.sec.android.app.samsungapps",
+                "com.sec.android.app.samsungapps.MainActivity"
+            )
+        )
+
+        // 4. Software and app updates are recognized
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.google.android.gms",
+                "com.google.android.gms.update.SystemUpdateActivity"
+            )
+        )
+
+        // 5. App stores and installers are excluded from likely bank classification
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.vending", "Google Play Store"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.sec.android.app.samsungapps", "Galaxy Store"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.packageinstaller", "Package Installer"))
+    }
 }

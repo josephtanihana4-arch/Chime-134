@@ -1,10 +1,10 @@
-# VaultLock (v4.1)
+# VaultLock (v4.2)
 
-**[⬇️ Direct Download: VaultLock.apk (v4.1 — 27.2 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
+**[⬇️ Direct Download: VaultLock.apk (v4.2 — 27.2 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
 
 **VaultLock** is a standalone Android financial self-lock, 24/7 all-banking website blocker, 2-year savings tracker, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. It integrates **Firebase Authentication (Google Sign-In via Credential Manager)** and **Cloud Firestore** to securely sync learned banking login portals and habits (such as Chime and banking portals) across devices. 
 
-VaultLock includes **no built-in browser** and enforces banking website blocks in **third-party browsers (Google Chrome, Samsung Internet, Firefox, Edge, Opera, etc.)** with zero simulation using a **Zero-Slowdown DNS-Only Local VPN (`10.111.222.2/32`)** (so mobile data and Wi-Fi run natively at full speed while blocked banking domains resolve locally to `127.0.0.1`), an **RCS & Carrier Messaging Split-Tunnel Bypass (`VpnService.Builder.addDisallowedApplication`)** ensuring Google Messages, Samsung Messages, and RCS chat never get blocked or disconnected, **Android Browser Link Guard access (`ROLE_BROWSER`)**, a real **`127.0.0.1` 24/7 all-banking hosts blocklist** (`vaultlock_24_7_banking_hosts.txt`), and a persistent **`JobScheduler` 24/7 watchdog**. All 33 Kotlin source files, Room entities, Firebase services, DNS-only VPN tunnel, Link Guard interceptors, 24/7 hosts engine, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
+VaultLock includes **no built-in browser** and enforces banking website blocks in **third-party browsers (Google Chrome, Samsung Internet, Firefox, Edge, Opera, etc.)** with zero simulation using a **Zero-Slowdown DNS-Only Local VPN (`10.111.222.2/32`)** (so mobile data and Wi-Fi run natively at full speed while blocked banking domains resolve locally to `127.0.0.1`), an **RCS & Carrier Messaging Split-Tunnel Bypass (`VpnService.Builder.addDisallowedApplication`)** ensuring Google Messages, Samsung Messages, and RCS chat never get blocked or disconnected, native uninstallation and installation support across **Google Play Store (`com.android.vending`)** and **Samsung Galaxy Store (`com.sec.android.app.samsungapps`)** allowing you to install, update, and uninstall apps freely, **Android Browser Link Guard access (`ROLE_BROWSER`)**, a real **`127.0.0.1` 24/7 all-banking hosts blocklist** (`vaultlock_24_7_banking_hosts.txt`), and a persistent **`JobScheduler` 24/7 watchdog**. All 33 Kotlin source files, Room entities, Firebase services, DNS-only VPN tunnel, Link Guard interceptors, 24/7 hosts engine, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
 
 ---
 
@@ -12,14 +12,14 @@ VaultLock includes **no built-in browser** and enforces banking website blocks i
 
 | Package | Version | Application ID | Size | Direct Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **VaultLock.apk** | `4.1` (code `5`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,503,495` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
+| **VaultLock.apk** | `4.2` (code `6`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,503,360` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
 
 - **Unified APK Path in Repository:** `apk/VaultLock.apk`
 - **Direct Repo Raw Link:** [`./apk/VaultLock.apk?raw=true`](./apk/VaultLock.apk?raw=true)
-- **SHA-256 Checksum:** `de0a202e7288e2713e3cc236c4669897ec55506c4fa8b0b76c7e8d84be77e95e`
+- **SHA-256 Checksum:** `de3dc911bd6e8af82d4def9074bf4a37d2a963c1fe81904c2cbd85edccc83622`
 - **GitHub Raw / Release URL Pattern (after pushing to GitHub):**
   - Raw File: `https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk`
-  - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.1.0/VaultLock.apk`
+  - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.2.0/VaultLock.apk`
 
 ---
 
@@ -58,15 +58,16 @@ These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`
 - **Month-Start Saving Date to Month 24 Unlock (`VaultDashboardScreen.kt` & `VaultRepository.kt`)**: Displays the exact saving start date (`lockStartMillis`), live current month (`M1/24` through `M24/24`), 8-quarter progress grid (`Y1 Q1`–`Y2 Q4`), and target **Unlock Month (Month 24)**.
 - **Real Room Monthly Savings Ledger (`SavingsDepositEntity`)**: Allows logging and managing monthly USD savings deposits tagged by month (`1..24`) while banking apps and portals remain locked until the 2-year unlock month completes.
 
-### 4. Universal Phone App Uninstaller (Banking & Non-Banking Apps, 100% Real OS)
-- **Uninstall Any Installed App (`SystemPermissionsHelper.createUninstallAppIntent`)**: Both the **Banks** locklist rows and the **Apps & Uninstall** phone-wide picker (`InstalledAppsPickerDialog` in `BlockedAppsScreen.kt`) provide a direct trash/uninstall action launching the native Android OS package uninstaller (`Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))`) for any banking or non-banking app on the device with zero simulation.
+### 4. Real OS App Uninstaller, Play Store & Samsung Galaxy Store Support (Zero Simulation)
+- **Uninstall, Install & Update in Google Play Store & Samsung Galaxy Store**: Google Play Store (`com.android.vending`) and Samsung Galaxy Store (`com.sec.android.app.samsungapps`) are fully enabled to install new apps, update existing apps, and uninstall apps directly from store pages with 100% native Android OS execution and zero simulation.
+- **Universal Native Uninstaller (`SystemPermissionsHelper.createUninstallAppIntent`)**: The system uninstaller (`com.google.android.packageinstaller`, `com.android.packageinstaller`, `com.samsung.android.packageinstaller`) is completely unobstructed, allowing you to uninstall any app from your home screen, app drawer, app store, or VaultLock's built-in **Apps & Uninstall** phone-wide picker (`InstalledAppsPickerDialog`).
 
 ### 5. Automatic Zero-Manual-Pasting Clipboard & Portal Auto-Learning
 - **Zero Manual Pasting Required:** `BlockerMonitorService` listens to system clipboard changes (`OnPrimaryClipChangedListener` + polling fallback) in the background. Whenever any banking login link, prepaid portal (such as **Chime**, **Netspend**, etc.), or bank reference is copied from any app (SMS, WhatsApp, email, or browser), VaultLock checks it against `forbidden_sites` and live internet signals, permanently learns it into Room & SecurityPrefs, and blocks it immediately without requiring manual pasting.
 - **Cross-Channel Enforcement:** Every subsequent repeat of that learned banking habit is blocked automatically across external browser link interception (`LinkGuardActivity`), browser-shared `ACTION_SEND` links, third-party browser URL checks, and foreground/newly installed portal APKs, with secure sync to Cloud Firestore when signed in via Google.
 
-### 6. Administrative Settings, Popup Window & Uninstaller Shield
-- **Overlay & Device Admin Protection:** `BlockerMonitorService`, `OverlayShieldWindow`, and `BlockerDeviceAdminReceiver` project a real `WindowManager` shield over tamper-sensitive Android Settings, Device Admin deactivation, App Info, Force Stop, and popup/uninstaller dialogs while preserving Android Software Updates and Bluetooth pairing settings.
+### 6. Administrative Settings, Popup Window & Tamper Shield
+- **Overlay & Device Admin Protection:** `BlockerMonitorService`, `OverlayShieldWindow`, and `BlockerDeviceAdminReceiver` project a real `WindowManager` shield over tamper-sensitive Android Settings (Device Admin deactivation, Force Stop, Clear Data, Time Manipulation, and Reset) while preserving Android Software Updates, Bluetooth pairing settings, and full app management in Google Play Store and Samsung Galaxy Store.
 - **Sealed 2-Year Self-Lock & Dual Separate PINs:** Enforces distinct PBKDF2-salted **Vault Master PIN** and **Separate In-App PIN**, blocking app unlocks, shield deactivation, and uninstallation for the full 24-month cycle (`autoRelockEveryTwoYears`).
 
 ### 7. 24/7 All-Banking `127.0.0.1` Hosts Blocker & Persistent Watchdog Daemon

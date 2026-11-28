@@ -541,12 +541,27 @@ class BlockerMonitorService : Service() {
             return
         }
 
-        // Allow ALL dynamically detected Play Store third-party browsers, app stores,
-        // and package installers for non-bank installs, EXCEPT never allow uninstaller / APK-disable screens.
-        if (!isUninstallerOrApkDisable &&
-            (BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages) ||
-                BankingAppCatalog.installerAndStorePackages.contains(targetPkg))
-        ) {
+        // Allow Google Play Store and Samsung Galaxy Store for installing apps, updating apps,
+        // and uninstalling apps with zero simulation (100% real Android OS).
+        if (BankingAppCatalog.isAppStorePackage(targetPkg)) {
+            overlayShieldWindow.dismiss()
+            return
+        }
+
+        // Allow Package Installers for installing apps, updating apps, and uninstalling apps on the device
+        if (BankingAppCatalog.isPackageInstallerPackage(targetPkg)) {
+            overlayShieldWindow.dismiss()
+            return
+        }
+
+        // Allow ALL dynamically detected third-party browsers (Chrome, Samsung Internet, Firefox, Edge, etc.)
+        if (BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages)) {
+            overlayShieldWindow.dismiss()
+            return
+        }
+
+        // Allow any other installer or store packages
+        if (BankingAppCatalog.installerAndStorePackages.contains(targetPkg)) {
             overlayShieldWindow.dismiss()
             return
         }
@@ -573,11 +588,11 @@ class BlockerMonitorService : Service() {
             (prefs.isInSettingsGraceWindow() || prefs.isTempAppOverrideActive(targetPkg))
 
         // Block ALL administrative settings, Device Admin settings, App Info, SubSettings,
-        // Reset, and Uninstaller / APK-disable screens during active protection / 2-year lock.
+        // and Reset in Android Settings during active protection / 2-year lock.
         val isSettingsOrAdminTamper = isProtectedSettingsPkg && !isPermissionSetupGrace
-        val isVaultLockTamper = isTamperSensitiveClass || isUninstallerOrApkDisable || isSettingsOrAdminTamper
+        val isVaultLockTamper = isSettingsOrAdminTamper && isTamperSensitiveClass
         val isTamperProtectedScreen = (isTamperGuardEnabled || prefs.getConfig().hasActiveTwoYearLock) &&
-            isVaultLockTamper &&
+            (isSettingsOrAdminTamper || isVaultLockTamper) &&
             !hasAdminGrace &&
             !isPermissionSetupGrace
 

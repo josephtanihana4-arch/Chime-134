@@ -137,6 +137,37 @@ object BankingAppCatalog {
             lower.startsWith("com.samsung.android.settings")
     }
 
+    val appStorePackages: Set<String> = setOf(
+        "com.android.vending",
+        "com.sec.android.app.samsungapps",
+        "com.amazon.venezia",
+        "com.aurora.store",
+        "org.fdroid.fdroid",
+        "com.xiaomi.market",
+        "com.heytap.market",
+        "com.oppo.market",
+        "com.bbk.appstore",
+        "com.huawei.appmarket"
+    )
+
+    val packageInstallerPackages: Set<String> = setOf(
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller",
+        "com.oplus.appdetail"
+    )
+
+    fun isAppStorePackage(packageName: String): Boolean {
+        val lower = packageName.lowercase()
+        return appStorePackages.contains(lower)
+    }
+
+    fun isPackageInstallerPackage(packageName: String): Boolean {
+        val lower = packageName.lowercase()
+        return packageInstallerPackages.contains(lower) || lower.contains("packageinstaller")
+    }
+
     val installerAndStorePackages: Set<String> = setOf(
         "com.android.vending",
         "com.google.android.packageinstaller",
@@ -271,11 +302,18 @@ object BankingAppCatalog {
     fun isUninstallerOrApkDisableActivity(packageName: String, className: String?): Boolean {
         val cls = className?.lowercase().orEmpty()
         if (cls.isBlank()) return false
-        if (uninstallerClassKeywords.any { cls.contains(it) }) return true
-        if (isTamperSensitiveSettingsClass(cls)) return true
+        // Google Play Store, Samsung Galaxy Store, and official app stores are NEVER uninstaller tampering
+        if (isAppStorePackage(packageName)) return false
         val pkgLower = packageName.lowercase()
-        return (pkgLower.contains("packageinstaller") || isProtectedSettingsPackage(packageName)) &&
-            (cls.contains("uninstall") || cls.contains("delete") || cls.contains("disable"))
+        if (pkgLower.contains("packageinstaller") || isPackageInstallerPackage(packageName)) {
+            return uninstallerClassKeywords.any { cls.contains(it) } ||
+                cls.contains("uninstall") || cls.contains("delete") || cls.contains("disable")
+        }
+        if (isProtectedSettingsPackage(packageName)) {
+            return isTamperSensitiveSettingsClass(cls) ||
+                cls.contains("uninstall") || cls.contains("delete") || cls.contains("disable")
+        }
+        return false
     }
 
     fun isSoftwareUpdateActivity(packageName: String, className: String?): Boolean {
