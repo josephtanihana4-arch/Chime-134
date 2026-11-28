@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -440,6 +441,60 @@ fun VaultLockApp(
             }
             onGamesHubConsumed()
         }
+    }
+
+    var showStartupConsentDialog by remember { mutableStateOf(true) }
+
+    if (showStartupConsentDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showStartupConsentDialog = false },
+            title = {
+                Text("Mandatory System Permission & Consent")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("VaultLock requires genuine Android permission pop-ups to be accepted for 24/7 security auditing, live GPS location telemetry, Wi-Fi SSID monitoring, and banking protection.")
+                    Text("Tap 'Accept & Grant System Permissions' to trigger genuine OS prompts (Location, Overlay, UsageStats, Device Admin). You can also lookup setup guides on Google and YouTube.")
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        showStartupConsentDialog = false
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                        requestNotificationPermission()
+                    },
+                    modifier = Modifier.testTag("accept_permissions_dialog_button")
+                ) {
+                    Text("Accept & Grant System Permissions")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=how+to+allow+location+permission+on+android"))
+                            context.startActivity(intent)
+                        }
+                    ) {
+                        Text("Google")
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=android+location+permission+tutorial"))
+                            context.startActivity(intent)
+                        }
+                    ) {
+                        Text("YouTube")
+                    }
+                }
+            }
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

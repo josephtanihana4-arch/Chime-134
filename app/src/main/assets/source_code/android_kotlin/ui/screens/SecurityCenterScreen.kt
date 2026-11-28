@@ -788,7 +788,8 @@ fun SecurityCenterScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (store.isSynced) "Re-Sync All 103 Files to 1GB Store" else "Store All 103 Files in 1GB Storage Vault")
+                        val totalBundled = uiState.embeddedCodeInventory.totalFiles.coerceAtLeast(104)
+                        Text(if (store.isSynced) "Re-Sync All $totalBundled Files to 1GB Store" else "Store All $totalBundled Files in 1GB Storage Vault")
                     }
                 }
             }

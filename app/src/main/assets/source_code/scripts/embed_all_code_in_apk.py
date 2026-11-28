@@ -69,9 +69,10 @@ def main():
     copytree_clean("app/src/main/java/com/example", os.path.join(assets_dir, "android_kotlin"))
     print("✓ Embedded Android Kotlin codebase")
 
-    # 2. Android Unit & Robolectric Tests
+    # 2. Android Unit, Robolectric & Instrumented Tests
     copytree_clean("app/src/test", os.path.join(assets_dir, "android_tests"))
-    print("✓ Embedded Android unit & Robolectric tests")
+    copytree_clean("app/src/androidTest", os.path.join(assets_dir, "android_tests", "androidTest"))
+    print("✓ Embedded Android unit, Robolectric & instrumented tests")
 
     # 3. All Android Resources & Manifest
     copytree_clean("app/src/main/res", os.path.join(assets_dir, "android_res"))

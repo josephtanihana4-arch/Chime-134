@@ -12,8 +12,8 @@
     {
       "path": "android_kotlin/MainActivity.kt",
       "category": "Android Kotlin",
-      "size": 39228,
-      "sha256": "1b46464816015e974b0cb0c85f30b5e47e210ce9823beed248dd676cbcd64760"
+      "size": 41866,
+      "sha256": "386f08b4b331318c0acdd6ec2246ab3374c9053520264cc7505922d8b7ff6d83"
     },
     {
       "path": "android_kotlin/blocker/BankingDnsVpnService.kt",
@@ -216,8 +216,8 @@
     {
       "path": "android_kotlin/ui/screens/SecurityCenterScreen.kt",
       "category": "Android Kotlin",
-      "size": 53863,
-      "sha256": "95c4ad8fd3310fdfb8d6791fd9f8818a3666bf1bbda3f2fc8f7249a9f350bc57"
+      "size": 53986,
+      "sha256": "188fae244d60fb6eda09647d4f2538053e92dd9da455ae68d05ee2a70127b68a"
     },
     {
       "path": "android_kotlin/ui/screens/VaultDashboardScreen.kt",
@@ -436,6 +436,12 @@
       "sha256": "cb421177f92d1d4d86a3909f80315396ff317aa801522507661c5ae71ef5ff6c"
     },
     {
+      "path": "android_tests/androidTest/java/com/example/ExampleInstrumentedTest.kt",
+      "category": "Unit Tests",
+      "size": 643,
+      "sha256": "c6ef958cafb00dbec798a71f5be604e9cf56189676312bea40f63dd07ca0d674"
+    },
+    {
       "path": "android_tests/java/com/example/ExampleRobolectricTest.kt",
       "category": "Unit Tests",
       "size": 81200,
@@ -492,8 +498,8 @@
     {
       "path": "docs/README.md",
       "category": "Docs & Manifest",
-      "size": 18934,
-      "sha256": "e23883e3677493b01afa632a1d2392db4e6029502fe51e7dc09c7647ef67ec89"
+      "size": 19205,
+      "sha256": "7d7714428014e4d26bcdc30b04882988e5675c5ef3d4cde2f43513aa6fe9feb7"
     },
     {
       "path": "docs/app.gitignore",
@@ -594,8 +600,8 @@
     {
       "path": "scripts/embed_all_code_in_apk.py",
       "category": "Build & Deploy Scripts",
-      "size": 6139,
-      "sha256": "a2bce9d673ad0a495c0b35d6668b02bd8050c8fa5410368a7d9a8637986d9cdd"
+      "size": 6267,
+      "sha256": "8ca33a389ed2e79174aa5129be82053a2d7001ed18e59e4b993ba287b607605b"
     },
     {
       "path": "scripts/installer_server.py",
@@ -612,8 +618,8 @@
     {
       "path": "scripts/update_readme_features.py",
       "category": "Build & Deploy Scripts",
-      "size": 5882,
-      "sha256": "dba6021928fb15e156cca32a49ffb5d0c44c1f98b72036c302299d82c5bc0b10"
+      "size": 9930,
+      "sha256": "4903440e169bf6c322f3231b27cd4ea284f899235094bbf4ad5c174b6d442fd2"
     },
     {
       "path": "xcode_project/VaultLock.xcodeproj/project.pbxproj",
