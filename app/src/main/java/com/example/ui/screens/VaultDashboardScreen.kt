@@ -389,8 +389,8 @@ fun VaultDashboardScreen(
 
                     SystemPermissionRow(
                         icon = Icons.Default.AdminPanelSettings,
-                        title = "Device Admin (Uninstall Lock)",
-                        subtitle = "Prevents standard app removal during the 2-year term.",
+                        title = "Device Admin Guard",
+                        subtitle = "Optional OS protection (deactivate anytime to uninstall VaultLock).",
                         isGranted = sys.deviceAdminActive,
                         actionLabel = "Activate",
                         testTag = "perm_device_admin_button",

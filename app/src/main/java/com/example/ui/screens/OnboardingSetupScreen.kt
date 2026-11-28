@@ -183,7 +183,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "VaultLock blocks any banking institution, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), and Yahoo Mail for 2 full years (24 months). Unlocking, making the APK inactive, and uninstalling VaultLock are blocked during the 2-year unit.",
+                                text = "VaultLock blocks any banking institution, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), and Yahoo Mail for 2 full years (24 months). Installing and uninstalling apps on your phone remains allowed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -454,7 +454,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "Re-enter your Separate In-App PIN to seal the 2-year lock. Locked apps cannot be unlocked and VaultLock cannot be made inactive or uninstalled during the 2-year unit.",
+                                text = "Re-enter your Separate In-App PIN to seal your 2-year banking lock. Blocked banking apps stay locked during the 2-year unit, while installing and uninstalling apps on your phone remains allowed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -538,7 +538,7 @@ fun OnboardingSetupScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Uses real Android Usage Access, WindowManager Overlay Protector, Admin Settings Guard, Uninstaller Guard, Link Guard, Play Store Third-Party Browser Support, and Device Admin — zero simulation.",
+                        text = "Uses real Android Usage Access, WindowManager Overlay Shield, Link Guard, Play Store Third-Party Browser Support, and optional Device Admin — zero simulation.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

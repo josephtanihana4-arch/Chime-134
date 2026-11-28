@@ -3,7 +3,6 @@ package com.example.security
 import android.app.admin.DeviceAdminReceiver
 import android.content.Context
 import android.content.Intent
-import com.example.blocker.BlockedOverlayActivity
 import com.example.blocker.BlockerMonitorService
 import com.example.data.repository.VaultRepository
 import kotlinx.coroutines.CoroutineScope
@@ -24,8 +23,8 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 repo.securityPrefs.revokeSettingsGraceWindow()
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_LOCK_STARTED,
-                    title = "Uninstall Protection Enabled",
-                    detail = "Device Administrator guard is active. Uninstalling or inactivating VaultLock is blocked for 2 years."
+                    title = "Device Admin Enabled",
+                    detail = "Device Administrator enabled. App installation and uninstallation on your phone remain allowed."
                 )
                 val cfg = repo.securityPrefs.getConfig()
                 if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock) {
@@ -43,37 +42,15 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             try {
                 val repo = VaultRepository.getInstance(context)
                 repo.logSecurityEvent(
-                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = "VaultLock Uninstall / Deactivation Blocked",
-                    detail = "Blocked attempt to disable Device Admin or uninstall VaultLock during the 2-year term."
+                    eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
+                    title = "Device Admin Deactivation Requested",
+                    detail = "User requested to deactivate Device Admin so VaultLock can be uninstalled freely."
                 )
             } finally {
                 pendingResult.finish()
             }
         }
-        try {
-            BlockerMonitorService.showImmediateTamperShield(
-                context = context,
-                title = "VaultLock Uninstaller & Device Admin Shield",
-                blockedPackage = context.packageName
-            )
-        } catch (_: Exception) {
-        }
-        val shieldIntent = Intent(context, BlockedOverlayActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-            putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, context.packageName)
-            putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME, "VaultLock Uninstaller & Device Admin Shield")
-            putExtra(BlockedOverlayActivity.EXTRA_IS_TAMPER_SHIELD, true)
-        }
-        try {
-            context.startActivity(shieldIntent)
-        } catch (_: Exception) {
-        }
-        return "VaultLock cannot be uninstalled or made inactive during your locked 2-year term."
+        return "Deactivating Device Admin allows you to uninstall VaultLock from your phone."
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
@@ -83,15 +60,10 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             try {
                 val repo = VaultRepository.getInstance(context)
                 repo.logSecurityEvent(
-                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = "Device Admin Tamper Alert",
-                    detail = "Device Administrator permission changed; foreground VaultLock protection remains active."
+                    eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
+                    title = "Device Admin Deactivated",
+                    detail = "Device Administrator deactivated; VaultLock can be uninstalled freely via Android OS."
                 )
-                val cfg = repo.securityPrefs.getConfig()
-                if (cfg.hasActiveTwoYearLock) {
-                    repo.securityPrefs.setProtectionActive(true)
-                    BlockerMonitorService.start(context)
-                }
             } finally {
                 pendingResult.finish()
             }

@@ -83,16 +83,17 @@ class ExampleRobolectricTest {
         assertTrue(config.isUnlockForbiddenInTwoYearUnit)
         assertEquals(0, config.remainingPinUsesInCycle)
 
-        // Making APK inactive, disabling tamper/install/web guards, or granting unlock overrides are blocked
+        // Making APK inactive or granting banking unlock overrides stays locked during 2-year unit,
+        // while install blocking defaults off and tamper/install toggles can be disabled anytime
         assertFalse(prefs.setProtectionActive(false))
-        assertFalse(prefs.setTamperGuardEnabled(false))
-        assertFalse(prefs.setInstallBlockerEnabled(false))
+        assertTrue(prefs.setTamperGuardEnabled(false))
+        assertTrue(prefs.setInstallBlockerEnabled(false))
         assertFalse(prefs.setOnlineBankingWebBlockerEnabled(false))
         assertFalse(prefs.setAutoRelockEveryTwoYears(false))
         assertFalse(prefs.grantSettingsGraceWindow())
         assertFalse(prefs.grantTempAppOverride("com.onedebit.chime"))
         assertTrue(prefs.getConfig().isProtectionActive)
-        assertTrue(prefs.getConfig().isTamperGuardEnabled)
+        assertFalse(prefs.getConfig().isInstallBlockerEnabled)
 
         // Uninstaller & APK disable detection catches uninstaller screens while allowing installs
         assertTrue(
@@ -184,24 +185,17 @@ class ExampleRobolectricTest {
         assertEquals(2, updated.lockCycleNumber)
         assertTrue(updated.isProtectionActive)
         assertTrue(updated.isTamperGuardEnabled)
-        assertTrue(updated.isInstallBlockerEnabled)
+        assertFalse(updated.isInstallBlockerEnabled)
         assertTrue(updated.lockEndMillis > afterFirstCycle)
         assertTrue(updated.isUnlockForbiddenInTwoYearUnit)
     }
 
     @Test
-    fun `install guard allows non-bank apps and stores while auto-locking newly installed banks and prepaid apps`() = runTest {
+    fun `app installs and VaultLock uninstall are always allowed with real Android OS intents and zero simulation`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.android.vending"))
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.google.android.packageinstaller"))
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.samsung.android.packageinstaller"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.vending", "Google Play Store"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.chrome", "Chrome"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.instagram.android", "Instagram"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.supercell.clashofclans", "Clash of Clans"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.youtube", "YouTube"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.example.cashiergame", "Cashier Game", isNonBankCategory = true))
-        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.onepay", "OnePay"))
 
         val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
             .allowMainThreadQueries()
@@ -210,44 +204,34 @@ class ExampleRobolectricTest {
             val prefs = SecurityPrefs(context)
             prefs.setAdminPin("739150")
             prefs.startTwoYearCommitment(1_200_000L)
-            assertTrue(prefs.getConfig().isInstallBlockerEnabled)
+            assertFalse(prefs.getConfig().isInstallBlockerEnabled)
             assertFalse(prefs.getConfig().isAiStudioWebBlockerEnabled)
             assertTrue(prefs.getConfig().isOnlineBankingWebBlockerEnabled)
 
             val repo = VaultRepository(context, db.vaultDao(), prefs)
             repo.ensureSeeded()
 
-            // Simulate newly installed Chime, Yahoo Mail, a bank, plus non-bank social/game/video apps
-            val chimeBlocked = repo.handleNewlyInstalledPackage("com.onedebit.chime", "Chime")
-            val yahooBlocked = repo.handleNewlyInstalledPackage("com.yahoo.mobile.client.android.mail", "Yahoo Mail")
-            val customBankBlocked = repo.handleNewlyInstalledPackage("com.acme.creditunion", "Acme Credit Union")
-            val weatherIgnored = repo.handleNewlyInstalledPackage("com.example.weather", "Local Weather")
-            val socialIgnored = repo.handleNewlyInstalledPackage("com.instagram.android", "Instagram")
-            val gameIgnored = repo.handleNewlyInstalledPackage("com.supercell.clashofclans", "Clash of Clans")
-            val videoIgnored = repo.handleNewlyInstalledPackage("com.google.android.youtube", "YouTube")
-
-            assertEquals("Chime", chimeBlocked?.displayName)
-            assertTrue(chimeBlocked?.isBlocked == true)
-            assertEquals("Yahoo Mail", yahooBlocked?.displayName)
-            assertTrue(yahooBlocked?.isBlocked == true)
-            assertEquals("Acme Credit Union", customBankBlocked?.displayName)
-            assertTrue(customBankBlocked?.isBlocked == true)
-            assertEquals(null, weatherIgnored)
-            assertEquals(null, socialIgnored)
-            assertEquals(null, gameIgnored)
-            assertEquals(null, videoIgnored)
-
-            val activePackages = repo.getActiveBlockedPackages()
-            assertTrue(activePackages.contains("com.onedebit.chime"))
-            assertTrue(activePackages.contains("com.yahoo.mobile.client.android.mail"))
-            assertTrue(activePackages.contains("com.acme.creditunion"))
-            assertFalse(activePackages.contains("com.instagram.android"))
-            assertFalse(activePackages.contains("com.supercell.clashofclans"))
-            assertFalse(activePackages.contains("com.google.android.youtube"))
+            // Newly installed apps of any kind are never blocked or force-uninstalled
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.onedebit.chime", "Chime"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.yahoo.mobile.client.android.mail", "Yahoo Mail"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.acme.creditunion", "Acme Credit Union"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.weather", "Local Weather"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.instagram.android", "Instagram"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.supercell.clashofclans", "Clash of Clans"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.google.android.youtube", "YouTube"))
 
             val events = db.vaultDao().observeSecurityEvents().first()
-            assertTrue(events.any { it.eventType == VaultRepository.EVENT_INSTALL_BLOCKED && it.packageName == "com.onedebit.chime" })
-            assertTrue(events.any { it.eventType == VaultRepository.EVENT_INSTALL_BLOCKED && it.packageName == "com.yahoo.mobile.client.android.mail" })
+            assertFalse(events.any { it.eventType == VaultRepository.EVENT_INSTALL_BLOCKED })
+
+            // Real Android OS uninstall intent works for VaultLock itself without any block message
+            val uninstallSelfIntent = SystemPermissionsHelper.createUninstallAppIntent(context.packageName)
+            assertEquals(android.content.Intent.ACTION_DELETE, uninstallSelfIntent.action)
+            assertEquals("package:${context.packageName}", uninstallSelfIntent.dataString)
+
+            val adminReceiver = com.example.security.BlockerDeviceAdminReceiver()
+            val disableMsg = adminReceiver.onDisableRequested(context, android.content.Intent()).toString()
+            assertTrue(disableMsg.contains("allows you to uninstall VaultLock", ignoreCase = true))
+            assertFalse(disableMsg.contains("cannot be uninstalled", ignoreCase = true))
         } finally {
             db.close()
         }
@@ -825,15 +809,16 @@ class ExampleRobolectricTest {
                 ) != null
             )
 
-            // Matching portal APK installed or opened on device is also automatically detected & locked
-            val blockedPortalApk = repo.handleNewlyInstalledPackage(
-                packageName = "org.summitunion.memberapp",
-                resolvedLabel = "SummitUnion Portal"
+            // Newly installed portal APK is never blocked from installing
+            assertEquals(
+                null,
+                repo.handleNewlyInstalledPackage(
+                    packageName = "org.summitunion.memberapp",
+                    resolvedLabel = "SummitUnion Portal"
+                )
             )
-            assertTrue(blockedPortalApk != null && blockedPortalApk.isBlocked)
-            assertTrue(repo.getActiveBlockedPackages().contains("org.summitunion.memberapp"))
 
-            // Generic bank/member portal APKs are detected even before any URL visit, while non-banks stay allowed
+            // Generic bank/member portal APKs are detected by catalog classification while non-banks stay allowed
             assertTrue(
                 BankingAppCatalog.isLikelyBankOrMailApp(
                     packageName = "com.example.cardaccess",

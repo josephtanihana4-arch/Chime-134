@@ -251,8 +251,6 @@ private fun BlockedShieldScreen(
                         isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
                             blockedAppName.contains("AI Studio", ignoreCase = true)) -> "GOOGLE RESEARCH & AI ENGINEERING SHIELD"
                         isWebShield -> "ONLINE & PREPAID BANKING WEB SHIELD"
-                        isInstallGuard && !isTamperShield -> "APP INSTALL BLOCKED"
-                        isTamperShield -> "ANTI-TAMPER & INSTALL SHIELD"
                         else -> "RESTRICTED ACCESS LOCKED"
                     },
                     style = MaterialTheme.typography.labelMedium,
@@ -272,12 +270,8 @@ private fun BlockedShieldScreen(
                             "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 2-year savings lock. General research and video websites remain open."
                         isWebShield ->
                             "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked across VaultLock's Zero-Slowdown DNS-Only VPN, Link Guard, and Play Store third-party browsers (zero built-in browser). VaultLock learns banking habits in 1 try and blocks every repeat automatically."
-                        isInstallGuard ->
-                            "VaultLock detected a restricted bank, prepaid bank, or Yahoo Mail installation and locked it during your 2-year lock. Social, games, and non-bank apps remain allowed."
-                        isTamperShield ->
-                            "Administrative settings, Device Admin removal, popup/uninstaller dialogs, and System Reset controls are shielded by VaultLock's overlay protector during your 2-year commitment."
                         else ->
-                            "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 2-year vault is locked."
+                            "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 2-year vault is locked. Installing and uninstalling apps on your phone remains allowed."
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -478,9 +472,9 @@ private fun BlockedShieldScreen(
                 ) {
                     Text(
                         text = if (config.lockEndMillis > 0L) {
-                            "2-YEAR LOCK SEALED: Unlocking, making VaultLock inactive, or uninstalling is blocked until ${dateFormatter.format(Date(config.lockEndMillis))}."
+                            "2-YEAR LOCK SEALED: Unlocking blocked banking apps is locked until ${dateFormatter.format(Date(config.lockEndMillis))}. Installing and uninstalling apps remains allowed."
                         } else {
-                            "2-YEAR LOCK SEALED: Unlocking, making VaultLock inactive, or uninstalling is blocked for the full 2-year unit."
+                            "2-YEAR LOCK SEALED: Unlocking blocked banking apps is locked for the full 2-year unit. Installing and uninstalling apps remains allowed."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = CrimsonLock,
@@ -520,7 +514,7 @@ private fun BlockedShieldScreen(
 
     if (showPinDialog && !config.isUnlockForbiddenInTwoYearUnit) {
         PinChallengeDialog(
-            title = if (isTamperShield) "Verify Separate In-App PIN" else "Verify Separate In-App PIN",
+            title = "Verify Separate In-App PIN",
             subtitle = "Enter your Separate In-App PIN (cannot match your Vault Master PIN).",
             badgeLabel = "Separate In-App PIN",
             errorMessage = pinError,

@@ -383,94 +383,13 @@ class VaultRepository(
 
     /**
      * Triggered in real time when Android broadcasts ACTION_PACKAGE_ADDED.
-     * Allows non-bank apps (social media, games, video, research utilities) freely, while
-     * immediately detecting, locking, and requesting uninstall for Chime, Yahoo Mail, or banking/prepaid apps.
+     * All app installations on the phone are allowed freely (never blocked or force-uninstalled).
      */
     suspend fun handleNewlyInstalledPackage(
         packageName: String,
         resolvedLabel: String? = null
     ): BlockedAppEntity? = withContext(Dispatchers.IO) {
-        if (packageName.isBlank() || packageName == context.packageName) return@withContext null
-
-        val catalogMatch = BankingAppCatalog.getCatalogMatch(packageName)
-        val existing = dao.getBlockedApp(packageName)
-
-        var isNonBankCategory = false
-        val pmLabel = try {
-            val pm = context.packageManager
-            val appInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                pm.getApplicationInfo(
-                    packageName,
-                    android.content.pm.PackageManager.ApplicationInfoFlags.of(0)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getApplicationInfo(packageName, 0)
-            }
-            isNonBankCategory = DeviceAppScanner.isNonBankSystemCategory(appInfo)
-            pm.getApplicationLabel(appInfo).toString().takeIf { it.isNotBlank() }
-        } catch (_: Exception) {
-            null
-        }
-
-        val displayName = resolvedLabel?.takeIf { it.isNotBlank() }
-            ?: pmLabel
-            ?: existing?.displayName
-            ?: catalogMatch?.displayName
-            ?: packageName
-
-        val learnedHabits = securityPrefs.getConfig().learnedHabitTerms
-        val detectedBrowsers = DeviceAppScanner.getInstalledBrowserPackageSet(context)
-        val isRestrictedInstall = catalogMatch != null ||
-            BankingAppCatalog.isLikelyBankOrMailApp(
-                packageName = packageName,
-                displayName = displayName,
-                isNonBankCategory = isNonBankCategory,
-                learnedHabitTerms = learnedHabits,
-                detectedBrowserPackages = detectedBrowsers
-            ) ||
-            (existing?.isBlocked == true)
-
-        if (!isRestrictedInstall) return@withContext null
-
-        val category = existing?.category
-            ?: BankingAppCatalog.inferCategory(packageName, displayName)
-
-        val entity = BlockedAppEntity(
-            packageName = packageName,
-            displayName = displayName,
-            category = category,
-            isBlocked = true,
-            isCustom = existing?.isCustom ?: false,
-            blockAttemptsCount = existing?.blockAttemptsCount ?: 0
-        )
-        dao.upsertBlockedApp(entity)
-        val title = "Forbidden Install Blocked & Uninstall Prompted: $displayName"
-        val detail = "Detected installation of $displayName ($packageName), locked it under VaultLock, and triggered system uninstallation."
-        dao.insertSecurityEvent(
-            SecurityEventEntity(
-                eventType = EVENT_INSTALL_BLOCKED,
-                title = title,
-                detail = detail,
-                packageName = packageName
-            )
-        )
-        val pkgTokens = packageName.replace('.', ' ').replace('_', ' ')
-        securityPrefs.recordLearnedBankingHabit(
-            rawUrlOrPortal = null,
-            rawQueryOrTitle = "$displayName $pkgTokens"
-        )
-        try {
-            val uninstallIntent = android.content.Intent(
-                android.content.Intent.ACTION_DELETE,
-                android.net.Uri.parse("package:$packageName")
-            ).apply {
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(uninstallIntent)
-        } catch (_: Exception) {
-        }
-        entity
+        null
     }
 
     suspend fun lockDetectedForegroundBankIfUnlisted(packageName: String): String = withContext(Dispatchers.IO) {

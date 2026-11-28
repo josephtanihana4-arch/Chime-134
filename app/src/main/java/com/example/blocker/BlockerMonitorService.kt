@@ -22,7 +22,6 @@ import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.DeviceAppScanner
 import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.repository.VaultRepository
-import com.example.security.PermissionSetupTarget
 import com.example.security.SystemPermissionsHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -135,19 +134,6 @@ class BlockerMonitorService : Service() {
         WatchdogScheduler.ensure24x7WatchdogScheduled(this)
         startAsForeground(buildNotification(isReady = SystemPermissionsHelper.hasUsageStatsPermission(this)))
 
-        if (intent?.action == ACTION_SHOW_TAMPER_SHIELD) {
-            val targetName = intent.getStringExtra(EXTRA_SHIELD_TITLE)
-                ?: "VaultLock Administrative & Popup Protector"
-            val targetPkg = intent.getStringExtra(EXTRA_SHIELD_PACKAGE) ?: "com.android.settings"
-            launchBlockShield(
-                blockedPackage = targetPkg,
-                blockedAppName = targetName,
-                isTamperShield = true,
-                isInstallGuard = false,
-                isWebShield = false
-            )
-        }
-
         startMonitoringLoop()
         return START_STICKY
     }
@@ -230,8 +216,6 @@ class BlockerMonitorService : Service() {
                     )
                 }
 
-                revokeCompletedPermissionSetupGraceIfNeeded()
-
                 var config = repository.securityPrefs.getConfig()
                 if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
                     repository.securityPrefs.setProtectionActive(true)
@@ -253,14 +237,6 @@ class BlockerMonitorService : Service() {
                     }
                     val detectedBrowsers = DeviceAppScanner.getInstalledBrowserPackageSet(this@BlockerMonitorService)
                     cachedBrowserPackages = detectedBrowsers
-                    if (config.isInstallBlockerEnabled) {
-                        val installedApps = DeviceAppScanner.getInstalledLauncherApps(this@BlockerMonitorService)
-                        repository.autoDiscoverAndLockInstalledBanksAndMail(
-                            installedLaunchers = installedApps,
-                            learnedHabitTerms = config.learnedHabitTerms,
-                            detectedBrowserPackages = detectedBrowsers
-                        )
-                    }
                     // Verify 24/7 hosts blocklist stays intact on disk every scan cycle (zero off-hours removal)
                     if (BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
                         !BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
@@ -287,7 +263,6 @@ class BlockerMonitorService : Service() {
 
                 if (hasUsage) {
                     checkForegroundUsageEvents(
-                        isTamperGuardEnabled = config.isTamperGuardEnabled,
                         learnedHabitTerms = config.learnedHabitTerms
                     )
                 }
@@ -373,63 +348,7 @@ class BlockerMonitorService : Service() {
         }
     }
 
-    private fun revokeCompletedPermissionSetupGraceIfNeeded() {
-        val prefs = repository.securityPrefs
-        val target = prefs.getSettingsGraceTarget() ?: return
-        val completed = when (target) {
-            PermissionSetupTarget.USAGE_ACCESS -> SystemPermissionsHelper.hasUsageStatsPermission(this)
-            PermissionSetupTarget.OVERLAY -> SystemPermissionsHelper.hasOverlayPermission(this)
-            PermissionSetupTarget.DEVICE_ADMIN -> SystemPermissionsHelper.isDeviceAdminActive(this)
-        }
-        if (completed) {
-            prefs.revokeSettingsGraceWindow()
-        }
-    }
-
-    private fun isAllowedPermissionSetupGrace(
-        targetPkg: String,
-        activeClass: String?
-    ): Boolean {
-        if (!BankingAppCatalog.isProtectedSettingsPackage(targetPkg)) return false
-        val prefs = repository.securityPrefs
-        val target = prefs.getSettingsGraceTarget() ?: return false
-        val cls = activeClass?.lowercase().orEmpty()
-
-        // Never allow uninstall, reset, force-stop, app-details, or date-time screens
-        if (cls.contains("uninstall") ||
-            cls.contains("masterclear") ||
-            cls.contains("factoryreset") ||
-            cls.contains("resetdashboard") ||
-            cls.contains("forcestop") ||
-            cls.contains("datetimesettings") ||
-            cls.contains("developmentsettings")
-        ) {
-            return false
-        }
-
-        return when (target) {
-            PermissionSetupTarget.USAGE_ACCESS ->
-                !SystemPermissionsHelper.hasUsageStatsPermission(this) &&
-                    !cls.contains("deviceadmin") &&
-                    !cls.contains("installedapp") &&
-                    !cls.contains("appdetails")
-
-            PermissionSetupTarget.OVERLAY ->
-                !SystemPermissionsHelper.hasOverlayPermission(this) &&
-                    !cls.contains("deviceadmin") &&
-                    !cls.contains("installedapp") &&
-                    !cls.contains("appdetails")
-
-            PermissionSetupTarget.DEVICE_ADMIN ->
-                !SystemPermissionsHelper.isDeviceAdminActive(this) &&
-                    (cls.contains("deviceadmin") || cls.contains("adddeviceadmin") || cls.isBlank()) &&
-                    !cls.contains("removeadmin") &&
-                    !cls.contains("deactivate")
-        }
-    }
-
     private suspend fun checkForegroundUsageEvents(
-        isTamperGuardEnabled: Boolean,
         learnedHabitTerms: Set<String>
     ) {
         val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
@@ -525,51 +444,30 @@ class BlockerMonitorService : Service() {
         val prefs = repository.securityPrefs
         val activeClass = currentForegroundClass ?: lastClassByPackage[targetPkg]
         val isProtectedSettingsPkg = BankingAppCatalog.isProtectedSettingsPackage(targetPkg)
-        val isTamperSensitiveClass = BankingAppCatalog.isTamperSensitiveSettingsClass(activeClass)
-        val isUninstallerOrApkDisable = BankingAppCatalog.isUninstallerOrApkDisableActivity(targetPkg, activeClass)
         val isSystemUpdatePkg = BankingAppCatalog.isSoftwareUpdatePackage(targetPkg)
-        val isSettingsUpdateDetected = !isUninstallerOrApkDisable &&
-            (BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
-                (isProtectedSettingsPkg && prefs.isInSoftwareUpdateGraceWindow() && !isTamperSensitiveClass))
-        val isBluetoothOrMediaSettingsDetected = !isUninstallerOrApkDisable &&
-            (BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
-                (isProtectedSettingsPkg && prefs.isInBluetoothGraceWindow() && !isTamperSensitiveClass))
+        val isSettingsUpdateDetected = BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
+            (isProtectedSettingsPkg && prefs.isInSoftwareUpdateGraceWindow())
+        val isBluetoothOrMediaSettingsDetected = BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
+            (isProtectedSettingsPkg && prefs.isInBluetoothGraceWindow())
 
-        // Allow Android OS updates, Google Play system updates, and Bluetooth/media Settings
-        if (isSystemUpdatePkg || isSettingsUpdateDetected || isBluetoothOrMediaSettingsDetected) {
-            overlayShieldWindow.dismiss()
-            return
-        }
-
-        // Allow Google Play Store and Samsung Galaxy Store for installing apps, updating apps,
-        // and uninstalling apps with zero simulation (100% real Android OS).
-        if (BankingAppCatalog.isAppStorePackage(targetPkg)) {
-            overlayShieldWindow.dismiss()
-            return
-        }
-
-        // Allow Package Installers for installing apps, updating apps, and uninstalling apps on the device
-        if (BankingAppCatalog.isPackageInstallerPackage(targetPkg)) {
-            overlayShieldWindow.dismiss()
-            return
-        }
-
-        // Allow ALL dynamically detected third-party browsers (Chrome, Samsung Internet, Firefox, Edge, etc.)
-        if (BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages)) {
-            overlayShieldWindow.dismiss()
-            return
-        }
-
-        // Allow any other installer or store packages
-        if (BankingAppCatalog.installerAndStorePackages.contains(targetPkg)) {
+        // Always allow Android Settings, App Info, Device Admin, Package Installers/Uninstallers,
+        // Launchers, App Stores, System Updates, Bluetooth, and third-party browsers with zero popup shields.
+        if (isProtectedSettingsPkg ||
+            isSystemUpdatePkg ||
+            isSettingsUpdateDetected ||
+            isBluetoothOrMediaSettingsDetected ||
+            BankingAppCatalog.isAppStorePackage(targetPkg) ||
+            BankingAppCatalog.isPackageInstallerPackage(targetPkg) ||
+            BankingAppCatalog.isLauncherPackage(targetPkg) ||
+            BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages) ||
+            BankingAppCatalog.installerAndStorePackages.contains(targetPkg)
+        ) {
             overlayShieldWindow.dismiss()
             return
         }
 
         val isUnlistedBankOrPrepaid = if (!cachedKnownPackages.contains(targetPkg) &&
-            !isProtectedSettingsPkg &&
-            !BankingAppCatalog.protectedSystemPackages.contains(targetPkg) &&
-            !BankingAppCatalog.installerAndStorePackages.contains(targetPkg)
+            !BankingAppCatalog.protectedSystemPackages.contains(targetPkg)
         ) {
             checkIfUnlistedBankOrMail(
                 targetPkg = targetPkg,
@@ -583,20 +481,7 @@ class BlockerMonitorService : Service() {
         val isBlockedTarget = (cachedBlockedPackages.contains(targetPkg) || isUnlistedBankOrPrepaid) &&
             !prefs.isTempAppOverrideActive(targetPkg)
 
-        val isPermissionSetupGrace = isAllowedPermissionSetupGrace(targetPkg, activeClass)
-        val hasAdminGrace = !prefs.getConfig().hasActiveTwoYearLock &&
-            (prefs.isInSettingsGraceWindow() || prefs.isTempAppOverrideActive(targetPkg))
-
-        // Block ALL administrative settings, Device Admin settings, App Info, SubSettings,
-        // and Reset in Android Settings during active protection / 2-year lock.
-        val isSettingsOrAdminTamper = isProtectedSettingsPkg && !isPermissionSetupGrace
-        val isVaultLockTamper = isSettingsOrAdminTamper && isTamperSensitiveClass
-        val isTamperProtectedScreen = (isTamperGuardEnabled || prefs.getConfig().hasActiveTwoYearLock) &&
-            (isSettingsOrAdminTamper || isVaultLockTamper) &&
-            !hasAdminGrace &&
-            !isPermissionSetupGrace
-
-        if (!isBlockedTarget && !isTamperProtectedScreen) {
+        if (!isBlockedTarget) {
             overlayShieldWindow.dismiss()
             return
         }
@@ -615,34 +500,20 @@ class BlockerMonitorService : Service() {
         lastBlockedLaunchPkg = targetPkg
         lastLaunchMillis = nowElapsed
 
-        val displayName = when {
-            isUninstallerOrApkDisable -> "VaultLock Uninstaller & APK Shield"
-            isSettingsOrAdminTamper || isTamperSensitiveClass -> "Administrative Settings & Popup Protector"
-            isUnlistedBankOrPrepaid -> repository.lockDetectedForegroundBankIfUnlisted(targetPkg)
-            else -> repository.getAppDisplayName(targetPkg)
+        val displayName = if (isUnlistedBankOrPrepaid) {
+            repository.lockDetectedForegroundBankIfUnlisted(targetPkg)
+        } else {
+            repository.getAppDisplayName(targetPkg)
         }
         if (shouldLogEvent) {
             lastLoggedLaunchMillis = nowElapsed
-            if (isTamperProtectedScreen) {
-                repository.logSecurityEvent(
-                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = if (isUninstallerOrApkDisable) {
-                        "VaultLock Uninstaller / APK Disable Blocked"
-                    } else {
-                        "Administrative Settings & Popup Shield Triggered"
-                    },
-                    detail = "Blocked unauthorized access to $displayName ($targetPkg / ${activeClass.orEmpty()}) while 2-year lock is active.",
-                    packageName = targetPkg
-                )
-            } else {
-                repository.recordBlockedAttempt(targetPkg, displayName)
-            }
+            repository.recordBlockedAttempt(targetPkg, displayName)
         }
 
         launchBlockShield(
             blockedPackage = targetPkg,
             blockedAppName = displayName,
-            isTamperShield = isTamperProtectedScreen,
+            isTamperShield = false,
             isInstallGuard = false,
             isWebShield = false
         )
@@ -854,9 +725,6 @@ class BlockerMonitorService : Service() {
         private const val UPDATE_LOG_DEBOUNCE_MS = 30_000L
         private const val UPDATE_GRACE_WINDOW_MS = 180_000L
         private const val ACTION_STOP = "com.example.blocker.ACTION_STOP"
-        private const val ACTION_SHOW_TAMPER_SHIELD = "com.example.blocker.ACTION_SHOW_TAMPER_SHIELD"
-        private const val EXTRA_SHIELD_TITLE = "extra_shield_title"
-        private const val EXTRA_SHIELD_PACKAGE = "extra_shield_package"
 
         @Volatile
         var isRunning: Boolean = false
@@ -864,19 +732,6 @@ class BlockerMonitorService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, BlockerMonitorService::class.java)
-            ContextCompat.startForegroundService(context, intent)
-        }
-
-        fun showImmediateTamperShield(
-            context: Context,
-            title: String,
-            blockedPackage: String = "com.android.settings"
-        ) {
-            val intent = Intent(context, BlockerMonitorService::class.java).apply {
-                action = ACTION_SHOW_TAMPER_SHIELD
-                putExtra(EXTRA_SHIELD_TITLE, title)
-                putExtra(EXTRA_SHIELD_PACKAGE, blockedPackage)
-            }
             ContextCompat.startForegroundService(context, intent)
         }
 

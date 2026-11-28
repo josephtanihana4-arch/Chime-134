@@ -100,27 +100,19 @@ sealed interface PendingAdminAction {
     }
 
     data class SetTamperGuard(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val isSealedDuringTwoYearUnit: Boolean = false
         override val promptTitle: String =
-            if (enabled) "Enable Anti-Tamper & Uninstall Guard" else "Disable Anti-Tamper Guard"
+            if (enabled) "Enable Admin Shield" else "Disable Admin Shield"
         override val promptSubtitle: String =
-            if (enabled) {
-                "Enter your Separate In-App PIN to enable Settings & Uninstaller protection."
-            } else {
-                "Disabling Anti-Tamper & Uninstall protection is not allowed during the 2-year unit."
-            }
+            "Enter your Separate In-App PIN to update Admin Shield (Settings & app uninstallation always remain allowed)."
     }
 
     data class SetInstallBlocker(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val isSealedDuringTwoYearUnit: Boolean = false
         override val promptTitle: String =
-            if (enabled) "Enable New Bank Install Lock" else "Disable New Bank Install Lock"
+            if (enabled) "Enable Manual Scan Auto-Lock" else "Disable Manual Scan Auto-Lock"
         override val promptSubtitle: String =
-            if (enabled) {
-                "Enter your Separate In-App PIN to auto-lock newly installed bank, prepaid & Yahoo Mail apps."
-            } else {
-                "Disabling automatic new bank install locking is not allowed during the 2-year unit."
-            }
+            "Enter your Separate In-App PIN to update manual bank scan auto-locking (app installs are always allowed)."
     }
 
     data class SetAiStudioWebBlocker(val enabled: Boolean) : PendingAdminAction {
@@ -179,10 +171,10 @@ sealed interface PendingAdminAction {
     }
 
     data object DeactivateDeviceAdmin : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = true
-        override val promptTitle: String = "Uninstall / Remove Protection"
+        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val promptTitle: String = "Deactivate Device Admin"
         override val promptSubtitle: String =
-            "Uninstalling VaultLock or deactivating Device Admin is blocked during the 2-year lock unit."
+            "Enter your Separate In-App PIN to deactivate Device Admin so you can uninstall VaultLock from your phone."
     }
 
     data object StartNextTwoYearPinCycle : PendingAdminAction {
@@ -456,11 +448,13 @@ class VaultViewModel(
             _installedPackageNames.value = installedSet
             _installedDeviceApps.value = installedList
             _installedBrowsers.value = browsers
-            repository.autoDiscoverAndLockInstalledBanksAndMail(
-                installedLaunchers = installedList,
-                learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms,
-                detectedBrowserPackages = browsers.map { it.packageName }.toSet()
-            )
+            if (repository.securityPrefs.getConfig().isInstallBlockerEnabled) {
+                repository.autoDiscoverAndLockInstalledBanksAndMail(
+                    installedLaunchers = installedList,
+                    learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms,
+                    detectedBrowserPackages = browsers.map { it.packageName }.toSet()
+                )
+            }
             val preview = BankingHostsBlockerEngine.readHostsPreview(appContext)
             if (preview.isNotBlank()) {
                 _hostsFilePreview.value = preview
@@ -517,11 +511,19 @@ class VaultViewModel(
 
     fun uninstallPhoneApp(packageName: String) {
         try {
+            if (packageName == appContext.packageName && SystemPermissionsHelper.isDeviceAdminActive(appContext)) {
+                SystemPermissionsHelper.deactivateDeviceAdmin(appContext)
+                _systemStatus.value = SystemPermissionsHelper.getStatus(appContext)
+            }
             val intent = SystemPermissionsHelper.createUninstallAppIntent(packageName)
             appContext.startActivity(intent)
         } catch (e: Exception) {
             _statusBanner.value = "Unable to uninstall $packageName: ${e.localizedMessage}"
         }
+    }
+
+    fun uninstallVaultLock() {
+        uninstallPhoneApp(appContext.packageName)
     }
 
     fun logMonthlySavingsDeposit(amountCents: Long, note: String, monthNumber: Int) {
@@ -780,7 +782,7 @@ class VaultViewModel(
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_LOCK_STARTED,
                 title = "2-Year Bank & Prepaid Lock Armed",
-                detail = "Dual separate PINs armed; unlocking, inactivity, and VaultLock uninstallation are blocked for 2 years."
+                detail = "Dual separate PINs armed for 2-year banking lock; installing and uninstalling apps remain allowed."
             )
             BlockerMonitorService.start(appContext)
             refreshDeviceState()
@@ -819,7 +821,7 @@ class VaultViewModel(
 
         if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
             _statusBanner.value =
-                "Not allowed in 2-year lock unit (until $dateStr): unlocking apps, making VaultLock inactive, or uninstalling is blocked."
+                "Not allowed in 2-year lock unit (until $dateStr): unlocking blocked banking apps is locked."
             return
         }
 
@@ -869,7 +871,7 @@ class VaultViewModel(
             val config = repository.securityPrefs.getConfig()
             if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
                 _statusBanner.value =
-                    "Blocked: unlocking apps, making VaultLock inactive, or uninstalling is forbidden during the 2-year lock unit."
+                    "Blocked: unlocking blocked banking apps is locked during the 2-year lock unit."
                 return@launch
             }
 
@@ -926,36 +928,30 @@ class VaultViewModel(
                 }
 
                 is PendingAdminAction.SetTamperGuard -> {
-                    if (!repository.securityPrefs.setTamperGuardEnabled(action.enabled)) {
-                        _statusBanner.value = "Anti-Tamper & Uninstall Guard cannot be disabled during the 2-year term."
-                        return@launch
-                    }
+                    repository.securityPrefs.setTamperGuardEnabled(action.enabled)
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "Anti-Tamper Shield Enabled" else "Anti-Tamper Shield Disabled",
-                        detail = "Settings & Uninstaller guard updated."
+                        title = if (action.enabled) "Admin Shield Enabled" else "Admin Shield Disabled",
+                        detail = "Admin shield updated (Android Settings & app uninstallation remain allowed)."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "Anti-Tamper & Uninstall Shield enabled."
+                        "Admin Shield enabled."
                     } else {
-                        "Anti-Tamper Shield disabled post-term."
+                        "Admin Shield disabled."
                     }
                 }
 
                 is PendingAdminAction.SetInstallBlocker -> {
-                    if (!repository.securityPrefs.setInstallBlockerEnabled(action.enabled)) {
-                        _statusBanner.value = "New bank install lock cannot be disabled during the 2-year term."
-                        return@launch
-                    }
+                    repository.securityPrefs.setInstallBlockerEnabled(action.enabled)
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "New Bank Install Auto-Lock Enabled" else "New Bank Install Auto-Lock Disabled",
-                        detail = "Live bank, prepaid & Yahoo Mail install guard updated (all third-party browsers & non-bank apps stay allowed)."
+                        title = if (action.enabled) "Manual Scan Bank Auto-Lock Enabled" else "Manual Scan Bank Auto-Lock Disabled",
+                        detail = "App installations remain allowed on your phone at all times."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "Auto-lock enabled for newly installed banks & prepaid apps."
+                        "Manual scan bank auto-lock enabled (new installs stay allowed)."
                     } else {
-                        "New bank install auto-lock disabled post-term."
+                        "Manual scan bank auto-lock disabled."
                     }
                 }
 
@@ -1042,18 +1038,14 @@ class VaultViewModel(
                 }
 
                 PendingAdminAction.DeactivateDeviceAdmin -> {
-                    if (config.isUnlockForbiddenInTwoYearUnit) {
-                        _statusBanner.value = "Uninstalling VaultLock is blocked during the 2-year lock unit."
-                        return@launch
-                    }
                     SystemPermissionsHelper.deactivateDeviceAdmin(appContext)
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = "Uninstall Protection Released Post-Term",
-                        detail = "Device Administrator deactivated after 2-year term completion."
+                        title = "Device Admin Deactivated",
+                        detail = "Device Administrator deactivated; VaultLock can be uninstalled anytime via Android OS."
                     )
                     refreshDeviceState()
-                    _statusBanner.value = "Device Admin deactivated after 2-year term."
+                    _statusBanner.value = "Device Admin deactivated. You can now uninstall VaultLock anytime."
                 }
 
                 PendingAdminAction.StartNextTwoYearPinCycle -> {

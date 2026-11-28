@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.PublicOff
@@ -70,6 +69,7 @@ fun SecurityCenterScreen(
     onActivateDeviceAdmin: () -> Unit,
     onOpenAndroidUpdate: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
+    onUninstallVaultLock: () -> Unit = {},
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -132,7 +132,7 @@ fun SecurityCenterScreen(
                         text = if (config.isTwoYearTermComplete) {
                             "Your 2-year lock term is complete. You may initialize a new Vault Master PIN and Separate In-App PIN."
                         } else {
-                            "Separate In-App PIN is distinct from your Vault Master PIN. Unlocking apps, making VaultLock APK inactive, and uninstalling VaultLock are strictly blocked until ${cycleDateFormatter.format(Date(config.lockEndMillis))}."
+                            "Separate In-App PIN is distinct from your Vault Master PIN. Unlocking blocked banking apps is locked until ${cycleDateFormatter.format(Date(config.lockEndMillis))}. Installing and uninstalling apps on your phone remains allowed."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -167,7 +167,7 @@ fun SecurityCenterScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "Requires Separate In-App PIN; disabling, inactivity & uninstalling stay blocked per 2 years.",
+                                text = "Requires Separate In-App PIN for banking lock controls. Installing and uninstalling apps stays allowed.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -193,8 +193,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.GppGood,
-                        title = "Anti-Tamper Admin & Popup Window Shield",
-                        subtitle = "Projects a real WindowManager overlay shield over administrative settings, Device Admin deactivation, App Info, and popup/uninstaller windows while allowing Android Software Updates & Bluetooth Settings.",
+                        title = "Banking Shield & Admin Guard",
+                        subtitle = "Protects against blocked banking apps while keeping Android Settings, Device Admin deactivation, App Info, and installer/uninstaller popups open.",
                         checked = config.isTamperGuardEnabled,
                         testTag = "switch_tamper_guard",
                         onToggle = {
@@ -206,8 +206,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.InstallMobile,
-                        title = "Auto-Block Newly Installed Bank Apps",
-                        subtitle = "Accepts all Play Store third-party browsers, Bluetooth, music, social & games while auto-locking newly installed bank, prepaid & Yahoo Mail apps.",
+                        title = "Auto-Lock Banks on Manual Scan",
+                        subtitle = "App installations on your phone are always allowed and never blocked.",
                         checked = config.isInstallBlockerEnabled,
                         testTag = "switch_install_blocker",
                         onToggle = {
@@ -272,14 +272,14 @@ fun SecurityCenterScreen(
             }
         }
 
-        // Uninstall Protection Card
+        // Device Admin & Real Android OS Uninstall Card
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     1.dp,
-                    if (sys.deviceAdminActive) EmeraldShield.copy(alpha = 0.45f) else CrimsonLock.copy(alpha = 0.45f)
+                    if (sys.deviceAdminActive) EmeraldShield.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -294,18 +294,18 @@ fun SecurityCenterScreen(
                         Icon(
                             imageVector = Icons.Default.AdminPanelSettings,
                             contentDescription = null,
-                            tint = if (sys.deviceAdminActive) EmeraldShield else CrimsonLock
+                            tint = if (sys.deviceAdminActive) EmeraldShield else SovereignGold
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Uninstall Protection (Device Admin)",
+                                text = "Device Admin & App Uninstall",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
                                 text = if (sys.deviceAdminActive) {
-                                    "Active: Standard app uninstall is blocked by Android DevicePolicyManager."
+                                    "Device Admin is active. You can deactivate Device Admin or uninstall VaultLock anytime via Android OS."
                                 } else {
-                                    "Inactive: Activate Device Admin so VaultLock cannot be easily uninstalled."
+                                    "Device Admin is inactive. You can uninstall VaultLock anytime via Android Settings or the button below."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -322,23 +322,19 @@ fun SecurityCenterScreen(
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .testTag("deactivate_device_admin_button"),
-                            border = BorderStroke(1.dp, CrimsonLock.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.6f)),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Lock,
+                                imageVector = Icons.Default.AdminPanelSettings,
                                 contentDescription = null,
-                                tint = CrimsonLock,
+                                tint = SovereignGold,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (config.isUnlockForbiddenInTwoYearUnit) {
-                                    "Uninstall Blocked Until 2-Year Term Ends"
-                                } else {
-                                    "Deactivate Uninstall Protection"
-                                },
-                                color = CrimsonLock,
+                                text = "Deactivate Device Admin",
+                                color = SovereignGold,
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
@@ -356,10 +352,33 @@ fun SecurityCenterScreen(
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Text(
-                                text = "Enable Device Admin Uninstall Guard",
+                                text = "Enable Device Admin (Optional)",
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onUninstallVaultLock,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("uninstall_vaultlock_button"),
+                        border = BorderStroke(1.dp, CrimsonLock.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WarningAmber,
+                            contentDescription = null,
+                            tint = CrimsonLock,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Uninstall VaultLock from Phone",
+                            color = CrimsonLock,
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 }
             }

@@ -26,9 +26,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Projects a real Android WindowManager TYPE_APPLICATION_OVERLAY shield window directly above
- * administrative settings, Device Admin popups, package uninstaller dialogs, floating/popup windows,
- * and blocked banking or Yahoo Mail apps.
+ * Projects a real Android WindowManager TYPE_APPLICATION_OVERLAY shield window over
+ * blocked banking or Yahoo Mail apps (never over uninstallers, installers, or Settings).
  */
 class OverlayShieldWindow(context: Context) {
 
@@ -52,6 +51,10 @@ class OverlayShieldWindow(context: Context) {
         isTamperShield: Boolean,
         lockEndMillis: Long
     ) {
+        if (isTamperShield) {
+            dismiss()
+            return
+        }
         if (!Settings.canDrawOverlays(appContext) || windowManager == null) return
 
         mainHandler.post {
@@ -65,7 +68,6 @@ class OverlayShieldWindow(context: Context) {
                 bindContent(
                     blockedAppName = blockedAppName,
                     blockedPackage = blockedPackage,
-                    isTamperShield = isTamperShield,
                     lockEndMillis = lockEndMillis
                 )
             } catch (_: Exception) {
@@ -300,7 +302,6 @@ class OverlayShieldWindow(context: Context) {
     private fun bindContent(
         blockedAppName: String,
         blockedPackage: String,
-        isTamperShield: Boolean,
         lockEndMillis: Long
     ) {
         val now = System.currentTimeMillis()
@@ -313,23 +314,15 @@ class OverlayShieldWindow(context: Context) {
             "2-Year Lock Active"
         }
 
-        badgeText?.text = if (isTamperShield) {
-            "POPUP & ADMIN SETTINGS PROTECTOR"
-        } else {
-            "VAULTLOCK 2-YEAR SHIELD ACTIVE"
-        }
+        badgeText?.text = "VAULTLOCK 2-YEAR SHIELD ACTIVE"
         titleText?.text = blockedAppName
-        detailText?.text = if (isTamperShield) {
-            "Administrative settings, Device Admin deactivation, system popup windows, and APK uninstaller/disable screens are blocked by VaultLock during your 2-year commitment."
-        } else {
-            "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
-        }
+        detailText?.text = "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
         countdownText?.text = if (remainingMs > 0L) {
             "${daysLeft}d ${hoursLeft}h remaining • Sealed until $dateStr"
         } else {
             "2-Year Lock Term Complete"
         }
-        packageText?.text = blockedPackage.ifBlank { "Protected System Guard" }
+        packageText?.text = blockedPackage.ifBlank { "Protected App Guard" }
     }
 
     private fun navigateToHome() {

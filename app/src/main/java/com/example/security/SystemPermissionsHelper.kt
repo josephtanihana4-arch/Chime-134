@@ -137,7 +137,7 @@ object SystemPermissionsHelper {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdminComponent(context))
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Activates uninstall protection so VaultLock cannot be removed or bypassed without Administrator PIN verification."
+                "Enables VaultLock Device Admin protection while keeping app installation and uninstallation allowed anytime via Android OS."
             )
         }
     }

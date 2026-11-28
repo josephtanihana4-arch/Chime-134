@@ -583,6 +583,7 @@ fun VaultLockApp(
                                 onActivateDeviceAdmin = activateDeviceAdmin,
                                 onOpenAndroidUpdate = openAndroidSoftwareUpdate,
                                 onOpenBluetoothSettings = openBluetoothSettings,
+                                onUninstallVaultLock = { viewModel.uninstallVaultLock() },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }
@@ -607,7 +608,7 @@ fun VaultLockApp(
             oneTimeWarning = if (action.requiresMasterPin) {
                 "2-year cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
             } else {
-                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking/uninstalling stays blocked during the 2-year term."
+                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking blocked banking apps stays locked during the 2-year term (installing and uninstalling apps remains allowed)."
             },
             errorMessage = pinError,
             onDismiss = { viewModel.dismissPinChallenge() },

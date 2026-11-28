@@ -18,7 +18,7 @@ data class VaultSecurityConfig(
     val isSeparateAppPinConfigured: Boolean = false,
     val isProtectionActive: Boolean = false,
     val isTamperGuardEnabled: Boolean = true,
-    val isInstallBlockerEnabled: Boolean = true,
+    val isInstallBlockerEnabled: Boolean = false,
     val isAiStudioWebBlockerEnabled: Boolean = false,
     val isOnlineBankingWebBlockerEnabled: Boolean = true,
     val autoRelockEveryTwoYears: Boolean = true,
@@ -60,8 +60,8 @@ data class VaultSecurityConfig(
         get() = lockEndMillis > 0L && System.currentTimeMillis() >= lockEndMillis
 
     /**
-     * During an active 2-year lock unit, unlocking blocked apps, deactivating
-     * VaultLock APK protection, or uninstalling VaultLock is strictly forbidden.
+     * During an active 2-year lock unit, unlocking blocked banking apps is locked,
+     * while installing and uninstalling apps on the phone remain allowed.
      */
     val isUnlockForbiddenInTwoYearUnit: Boolean
         get() = isPinConfigured && !isTwoYearTermComplete
@@ -77,7 +77,7 @@ data class VaultSecurityConfig(
 
 /**
  * Persists two distinct salted PBKDF2 PINs (Vault Master Lock PIN + Separate In-App PIN),
- * recurring 2-year self-lock timestamps, anti-inactivity/anti-uninstall guards, and lockout timers.
+ * recurring 2-year self-lock timestamps, and lockout timers.
  */
 class SecurityPrefs(context: Context) {
 
@@ -282,7 +282,7 @@ class SecurityPrefs(context: Context) {
             .putLong(KEY_SAVINGS_GOAL_CENTS, savingsGoalCents.coerceAtLeast(0L))
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
-            .putBoolean(KEY_INSTALL_BLOCKER, true)
+            .putBoolean(KEY_INSTALL_BLOCKER, false)
             .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putBoolean(KEY_AUTO_RELOCK_2Y, true)
@@ -317,7 +317,7 @@ class SecurityPrefs(context: Context) {
             .putInt(KEY_LOCK_CYCLE_NUMBER, cycleNum)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
-            .putBoolean(KEY_INSTALL_BLOCKER, true)
+            .putBoolean(KEY_INSTALL_BLOCKER, false)
             .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
@@ -349,7 +349,7 @@ class SecurityPrefs(context: Context) {
             .putInt(KEY_LOCK_CYCLE_NUMBER, currentCycle + 1)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
-            .putBoolean(KEY_INSTALL_BLOCKER, true)
+            .putBoolean(KEY_INSTALL_BLOCKER, false)
             .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putInt(KEY_FAILED_ATTEMPTS, 0)
@@ -382,18 +382,12 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setTamperGuardEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveTwoYearLock) {
-            return false
-        }
         prefs.edit().putBoolean(KEY_TAMPER_GUARD, enabled).apply()
         emitUpdate()
         return true
     }
 
     fun setInstallBlockerEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveTwoYearLock) {
-            return false
-        }
         prefs.edit().putBoolean(KEY_INSTALL_BLOCKER, enabled).apply()
         emitUpdate()
         return true
@@ -711,7 +705,7 @@ class SecurityPrefs(context: Context) {
             isSeparateAppPinConfigured = isSeparateAppPinConfigured(),
             isProtectionActive = prefs.getBoolean(KEY_PROTECTION_ACTIVE, false),
             isTamperGuardEnabled = prefs.getBoolean(KEY_TAMPER_GUARD, true),
-            isInstallBlockerEnabled = prefs.getBoolean(KEY_INSTALL_BLOCKER, true),
+            isInstallBlockerEnabled = prefs.getBoolean(KEY_INSTALL_BLOCKER, false),
             isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true),
             isOnlineBankingWebBlockerEnabled = prefs.getBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true),
             autoRelockEveryTwoYears = prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true),
