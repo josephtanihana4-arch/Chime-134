@@ -19,8 +19,8 @@ VaultLock is a dual-platform native security and capital savings system featurin
 | **Version** | `4.0` (`versionCode = 4`) |
 | **Target OS** | Android 7.0+ (API 24 to API 36) |
 | **File Location** | `apk/VaultLock.apk` |
-| **File Size** | `20,667,767 bytes` (`19.71 MiB`) |
-| **SHA-256 Checksum** | `e9c0cd1adfe19eedaa270ed97d8b7fb36b7a7cf6e1713cc1f6435cd75b7f3939` |
+| **File Size** | `18,232,819 bytes` (`17.39 MiB`) |
+| **SHA-256 Checksum** | `c7ec9e2252d6cd86111fd50189a6740a5de0eed35c723d278fbd9d1c4feab33f` |
 
 ---
 
