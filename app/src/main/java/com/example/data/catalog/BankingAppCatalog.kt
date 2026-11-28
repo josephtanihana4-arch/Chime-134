@@ -168,6 +168,29 @@ object BankingAppCatalog {
         return packageInstallerPackages.contains(lower) || lower.contains("packageinstaller")
     }
 
+    val fileAndDownloadManagerPackages: Set<String> = setOf(
+        "com.sec.android.app.myfiles",
+        "com.google.android.apps.nbu.files",
+        "com.android.documentsui",
+        "com.google.android.documentsui",
+        "com.android.providers.downloads.ui"
+    )
+
+    fun isFileOrDownloadManager(packageName: String): Boolean {
+        val lower = packageName.lowercase()
+        return fileAndDownloadManagerPackages.contains(lower) ||
+            lower.contains("myfiles") ||
+            (lower.contains("files") && (lower.contains("google") || lower.contains("sec") || lower.contains("samsung")))
+    }
+
+    fun isLauncherPackage(packageName: String): Boolean {
+        val lower = packageName.lowercase()
+        return lower.contains("launcher") ||
+            lower == "com.sec.android.app.launcher" ||
+            lower == "com.google.android.apps.nexuslauncher" ||
+            lower == "com.android.launcher3"
+    }
+
     val installerAndStorePackages: Set<String> = setOf(
         "com.android.vending",
         "com.google.android.packageinstaller",
@@ -231,15 +254,6 @@ object BankingAppCatalog {
     )
 
     private val tamperSensitiveSettingsKeywords = listOf(
-        "installedapp",
-        "appdetails",
-        "applicationdetails",
-        "appinfo",
-        "appinfodashboard",
-        "appstorage",
-        "manageapp",
-        "manageapplications",
-        "spaactivity",
         "deviceadmin",
         "adddeviceadmin",
         "devicepolicymanager",
@@ -254,21 +268,7 @@ object BankingAppCatalog {
         "masterclear",
         "factoryreset",
         "resetdashboard",
-        "usageaccess",
-        "drawoverlay",
-        "manageoverlay",
-        "accessibility",
-        "forcestop",
-        "uninstaller",
-        "uninstallapp",
-        "uninstallactivity",
-        "appuninstall",
-        "packageuninstaller",
-        "batteryoptimization",
-        "ignorebatteryoptimization",
-        "appops",
-        "specialaccess",
-        "disableapp"
+        "forcestop"
     )
 
     private val uninstallerClassKeywords = listOf(
