@@ -13,6 +13,7 @@ import com.example.blocker.WatchdogScheduler
 import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.CodeStoreStatus
+import com.example.data.catalog.CodeVaultIntegrityReport
 import com.example.data.catalog.EmbeddedCodeCatalog
 import com.example.data.catalog.EmbeddedCodeInventory
 import com.example.data.catalog.InstalledBrowserApp
@@ -30,6 +31,7 @@ import com.example.security.SecurityPrefs
 import com.example.security.SystemPermissionsHelper
 import com.example.security.SystemProtectionStatus
 import com.example.security.VaultSecurityConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,6 +40,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.OutputStream
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -251,6 +255,7 @@ data class VaultUiState(
     val hostsFileSha256: String = "",
     val embeddedCodeInventory: EmbeddedCodeInventory = EmbeddedCodeInventory(),
     val codeStoreStatus: CodeStoreStatus = CodeStoreStatus(),
+    val codeVaultIntegrity: CodeVaultIntegrityReport = CodeVaultIntegrityReport(),
     val deviceTelemetry: DeviceTelemetryInfo = DeviceTelemetryInfo(),
     val nowMillis: Long = System.currentTimeMillis()
 )
@@ -379,9 +384,14 @@ class VaultViewModel(
     }
 
     private val _codeStoreStatus = MutableStateFlow(PersistentCodeStoreManager.getStatus(appContext))
+    private val _codeVaultIntegrity = MutableStateFlow(CodeVaultIntegrityReport())
 
-    private val codeInventoryFlow = combine(_embeddedCodeInventory, _codeStoreStatus) { inv, store ->
-        CodeInventorySnapshot(inv, store)
+    private val codeInventoryFlow = combine(
+        _embeddedCodeInventory,
+        _codeStoreStatus,
+        _codeVaultIntegrity
+    ) { inv, store, integrity ->
+        CodeInventorySnapshot(inv, store, integrity)
     }
 
     val uiState: StateFlow<VaultUiState> = combine(
@@ -415,6 +425,7 @@ class VaultViewModel(
             hostsFileSha256 = dev.hostsDaemon.hostsFileSha256,
             embeddedCodeInventory = codeSnap.inventory,
             codeStoreStatus = codeSnap.storeStatus,
+            codeVaultIntegrity = codeSnap.integrity,
             deviceTelemetry = telemetry,
             nowMillis = dev.nowMillis
         )
@@ -446,6 +457,17 @@ class VaultViewModel(
                 }
             }
             syncAllBankingHostsInternal(showBanner = false)
+            launch(Dispatchers.IO) {
+                val inventory = _embeddedCodeInventory.value
+                val currentStore = PersistentCodeStoreManager.getStatus(appContext)
+                val syncedStore = if (inventory.totalFiles > 0 && currentStore.fileCount < inventory.totalFiles) {
+                    PersistentCodeStoreManager.syncAllAssetsTo2_5GbStore(appContext)
+                } else {
+                    currentStore
+                }
+                _codeStoreStatus.value = syncedStore
+                _codeVaultIntegrity.value = PersistentCodeStoreManager.verifyStoredFilesAgainstCatalog(appContext, inventory)
+            }
             launch {
                 val initialSync = repository.syncBanksFromInternetIfNeeded()
                 if (initialSync != null && initialSync.discoveredSites.isNotEmpty()) {
@@ -1423,17 +1445,107 @@ class VaultViewModel(
         _statusBanner.value = "Updated real-time GPS location, Wi-Fi SSID & data telemetry."
     }
 
-    fun sync1GbCodeStoreNow() {
+    fun sync2_5GbCodeStoreNow() {
         viewModelScope.launch {
-            val updated = PersistentCodeStoreManager.syncAllAssetsTo1GbStore(appContext)
+            val (updated, integrity) = withContext(Dispatchers.IO) {
+                val synced = PersistentCodeStoreManager.syncAllAssetsTo2_5GbStore(appContext)
+                val report = PersistentCodeStoreManager.verifyStoredFilesAgainstCatalog(appContext, _embeddedCodeInventory.value)
+                synced to report
+            }
             _codeStoreStatus.value = updated
+            _codeVaultIntegrity.value = integrity
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_DEVICE_AUDIT,
-                title = "1GB Code Storage Vault Synced",
-                detail = "Stored ${updated.fileCount} codebase files (${updated.usedKb} KB) into 1GB persistent internal storage."
+                title = "2.5GB Download & Code Store Synced",
+                detail = "Stored ${updated.fileCount} codebase & feature files (${updated.usedKb} KB, ${integrity.verifiedSha256Count}/${integrity.totalCatalogFiles} SHA-256 verified) into 2.5GB (${updated.capacityMb} MB) persistent internal storage."
             )
-            _statusBanner.value = "Synced ${updated.fileCount} files into 1GB persistent storage (${updated.freeMb} MB free)."
+            _statusBanner.value = "Synced ${updated.fileCount} files into 2.5GB download store (${integrity.verifiedSha256Count} SHA-256 verified)."
         }
+    }
+
+    fun sync2GbCodeStoreNow() = sync2_5GbCodeStoreNow()
+
+    fun sync1GbCodeStoreNow() = sync2_5GbCodeStoreNow()
+
+    fun downloadUrlInto2_5GbStore(urlString: String, relativePath: String) {
+        viewModelScope.launch {
+            _statusBanner.value = "Downloading into 2.5 GB store..."
+            val (result, status, integrity) = withContext(Dispatchers.IO) {
+                val res = PersistentCodeStoreManager.downloadUrlIntoStore(appContext, urlString, relativePath)
+                val st = PersistentCodeStoreManager.getStatus(appContext)
+                val rep = PersistentCodeStoreManager.verifyStoredFilesAgainstCatalog(appContext, _embeddedCodeInventory.value)
+                Triple(res, st, rep)
+            }
+            _codeStoreStatus.value = status
+            _codeVaultIntegrity.value = integrity
+            if (result.success) {
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_DEVICE_AUDIT,
+                    title = "Downloaded File to 2.5GB Store",
+                    detail = "Downloaded ${result.relativePath} (${result.bytesWritten / 1024L} KB) into code_vault_2_5gb (${status.fileCount} files total)."
+                )
+                _statusBanner.value = "Downloaded ${result.relativePath} (${result.bytesWritten / 1024L} KB) into 2.5 GB store."
+            } else {
+                _statusBanner.value = "Download failed: ${result.errorMessage ?: "Unknown error"}"
+            }
+        }
+    }
+
+    fun importFileStreamInto2_5GbStore(relativePath: String, inputStream: java.io.InputStream) {
+        viewModelScope.launch {
+            val (result, status, integrity) = withContext(Dispatchers.IO) {
+                val res = inputStream.use { stream ->
+                    PersistentCodeStoreManager.importStreamIntoStore(appContext, relativePath, stream)
+                }
+                val st = PersistentCodeStoreManager.getStatus(appContext)
+                val rep = PersistentCodeStoreManager.verifyStoredFilesAgainstCatalog(appContext, _embeddedCodeInventory.value)
+                Triple(res, st, rep)
+            }
+            _codeStoreStatus.value = status
+            _codeVaultIntegrity.value = integrity
+            if (result.success) {
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_DEVICE_AUDIT,
+                    title = "Imported File to 2.5GB Store",
+                    detail = "Stored ${result.relativePath} (${result.bytesWritten / 1024L} KB) inside code_vault_2_5gb."
+                )
+                _statusBanner.value = "Stored ${result.relativePath} in 2.5 GB download store."
+            } else {
+                _statusBanner.value = "Import failed: ${result.errorMessage ?: "Quota exceeded"}"
+            }
+        }
+    }
+
+    fun saveCustomFeatureCodeFile(relativePath: String, codeContent: String) {
+        viewModelScope.launch {
+            val clean = relativePath.trim().ifBlank { "features/custom_feature.kt" }
+            val (saved, status, integrity) = withContext(Dispatchers.IO) {
+                val ok = PersistentCodeStoreManager.storeFeatureModulePayload(
+                    context = appContext,
+                    relativePath = clean,
+                    payloadBytes = codeContent.toByteArray(Charsets.UTF_8)
+                )
+                val st = PersistentCodeStoreManager.getStatus(appContext)
+                val rep = PersistentCodeStoreManager.verifyStoredFilesAgainstCatalog(appContext, _embeddedCodeInventory.value)
+                Triple(ok, st, rep)
+            }
+            _codeStoreStatus.value = status
+            _codeVaultIntegrity.value = integrity
+            if (saved) {
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_DEVICE_AUDIT,
+                    title = "Added Code File to 2.5GB Store",
+                    detail = "Saved $clean (${codeContent.length} bytes) inside code_vault_2_5gb (${status.fileCount} total files)."
+                )
+                _statusBanner.value = "Saved $clean to 2.5 GB download store."
+            } else {
+                _statusBanner.value = "Could not save $clean (invalid path or exceeds 2.5 GB quota)."
+            }
+        }
+    }
+
+    fun export2GbVaultToStream(outputStream: OutputStream): Int {
+        return PersistentCodeStoreManager.export2GbVaultToZipStream(appContext, outputStream)
     }
 
     fun buildLiveDiagnosticReportJson(): String {
@@ -1487,10 +1599,25 @@ class VaultViewModel(
                 put("thirdPartyAppUninstallsAllowed", true)
                 put("systemPopupWindowsAllowed", true)
             })
+            val storeStatus = PersistentCodeStoreManager.getStatus(appContext)
+            val integrity = _codeVaultIntegrity.value
             put("embeddedCodeBundle", org.json.JSONObject().apply {
                 put("totalFiles", inventory.totalFiles)
                 put("totalBytes", inventory.totalBytes)
+                put("vaultCapacityBytes", inventory.vaultCapacityBytes)
+                put("vaultCapacityMb", inventory.vaultCapacityMb)
                 put("version", inventory.version)
+            })
+            put("codeStorageVault2_5Gb", org.json.JSONObject().apply {
+                put("allocatedCapacityBytes", storeStatus.capacityBytes)
+                put("allocatedCapacityMb", storeStatus.capacityMb)
+                put("usedBytes", storeStatus.usedBytes)
+                put("freeMb", storeStatus.freeMb)
+                put("deviceAvailableMb", storeStatus.deviceAvailableMb)
+                put("storedFileCount", storeStatus.fileCount)
+                put("verifiedSha256Count", integrity.verifiedSha256Count)
+                put("customFeatureFileCount", integrity.customFeatureFileCount)
+                put("isSynced", storeStatus.isSynced)
             })
         }
         return root.toString(2)
@@ -1498,7 +1625,8 @@ class VaultViewModel(
 
     private data class CodeInventorySnapshot(
         val inventory: EmbeddedCodeInventory,
-        val storeStatus: CodeStoreStatus
+        val storeStatus: CodeStoreStatus,
+        val integrity: CodeVaultIntegrityReport
     )
 
     private data class InternetExplorerSnapshot(

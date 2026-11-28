@@ -32,15 +32,18 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +79,11 @@ fun SecurityCenterScreen(
     onExportDiagnosticReport: () -> Unit = {},
     onRefreshTelemetry: () -> Unit = {},
     onRequestLocationPermission: () -> Unit = {},
-    onSync1GbCodeStore: () -> Unit = {},
+    onSync2GbCodeStore: () -> Unit = {},
+    onSaveFeatureCodeFile: (String, String) -> Unit = { _, _ -> },
+    onDownloadUrlToStore: (String, String) -> Unit = { _, _ -> },
+    onImportDeviceFileToStore: () -> Unit = {},
+    onExport2GbVaultZip: () -> Unit = {},
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -86,6 +93,16 @@ fun SecurityCenterScreen(
     val eventDateFormatter = remember { SimpleDateFormat("MMM dd • HH:mm:ss", Locale.getDefault()) }
     val cycleDateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
     var showCodeExplorer by remember { mutableStateOf(false) }
+    var showAddFeatureFileDialog by remember { mutableStateOf(false) }
+    var showDownloadUrlDialog by remember { mutableStateOf(false) }
+    var downloadUrlInput by remember { mutableStateOf("https://") }
+    var downloadPathInput by remember { mutableStateOf("downloads/module_bundle.bin") }
+    var featurePathInput by remember { mutableStateOf("features/custom_module.kt") }
+    var featureCodeInput by remember {
+        mutableStateOf(
+            "package com.example.features\n\n// Stored inside VaultLock 2.5 GB Download & Code Store\nconst val MODULE_VERSION = \"1.0\"\n"
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -705,9 +722,10 @@ fun SecurityCenterScreen(
             }
         }
 
-        // 1 GB Persistent Code Storage Vault Card
+        // 2 GB Persistent Code & Feature Storage Vault Card
         item {
             val store = uiState.codeStoreStatus
+            val integrity = uiState.codeVaultIntegrity
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -731,11 +749,11 @@ fun SecurityCenterScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "1 GB Persistent Code Storage Vault",
+                                text = "2.5 GB Download & Code Store",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Stores full project codebase in high-capacity internal app storage.",
+                                text = "Lightweight APK (~30.9 MB installer) backed by an on-device 2.5 GB (2,560 MB) download store for codebases, imported files & feature bundles.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -752,26 +770,35 @@ fun SecurityCenterScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             TelemetryRow(
-                                label = "Allocated Storage Capacity",
-                                value = "1,024 MB (1.00 GB)"
+                                label = "Download Store Capacity",
+                                value = "2,560 MB (2.50 GB)"
                             )
                             TelemetryRow(
-                                label = "Stored Code Files",
+                                label = "Stored & Downloaded Files",
                                 value = "${store.fileCount} files (${store.usedKb} KB)"
                             )
                             TelemetryRow(
-                                label = "Remaining Store Capacity",
+                                label = "SHA-256 Verified Files",
+                                value = "${integrity.verifiedSha256Count}/${integrity.totalCatalogFiles.coerceAtLeast(store.fileCount)} verified" +
+                                    if (integrity.customFeatureFileCount > 0) " (+${integrity.customFeatureFileCount} custom)" else ""
+                            )
+                            TelemetryRow(
+                                label = "Remaining Store Space",
                                 value = "${store.freeMb} MB free"
                             )
                             TelemetryRow(
-                                label = "Storage Status",
-                                value = if (store.isSynced) "100% Persisted On-Device" else "Ready to Sync (0 files stored)"
+                                label = "Device Disk Available",
+                                value = "${store.deviceAvailableMb} MB"
+                            )
+                            TelemetryRow(
+                                label = "Store Status",
+                                value = if (store.isSynced) "100% Ready & Persisted" else "Ready to Sync (0 files stored)"
                             )
                         }
                     }
 
                     Button(
-                        onClick = onSync1GbCodeStore,
+                        onClick = onSync2GbCodeStore,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (store.isSynced) EmeraldShield else SovereignGold,
                             contentColor = ObsidianVoid
@@ -780,7 +807,7 @@ fun SecurityCenterScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("sync_1gb_code_store_button")
+                            .testTag("sync_2gb_code_store_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Download,
@@ -789,7 +816,63 @@ fun SecurityCenterScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         val totalBundled = uiState.embeddedCodeInventory.totalFiles.coerceAtLeast(104)
-                        Text(if (store.isSynced) "Re-Sync All $totalBundled Files to 1GB Store" else "Store All $totalBundled Files in 1GB Storage Vault")
+                        Text(if (store.isSynced) "Re-Sync All $totalBundled Files to 2.5GB Store" else "Store All $totalBundled Files in 2.5GB Download Store")
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showDownloadUrlDialog = true },
+                            border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("download_url_to_store_button")
+                        ) {
+                            Text("Download URL", color = EmeraldShield)
+                        }
+                        OutlinedButton(
+                            onClick = onImportDeviceFileToStore,
+                            border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("import_file_to_store_button")
+                        ) {
+                            Text("Import File", color = SovereignGold)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showAddFeatureFileDialog = true },
+                            border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("add_2gb_feature_file_button")
+                        ) {
+                            Text("Add Feature Code", color = EmeraldShield)
+                        }
+                        OutlinedButton(
+                            onClick = onExport2GbVaultZip,
+                            border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("export_2gb_code_zip_button")
+                        ) {
+                            Text("Export All (.zip)", color = SovereignGold)
+                        }
                     }
                 }
             }
@@ -995,6 +1078,115 @@ fun SecurityCenterScreen(
         EmbeddedCodeExplorerDialog(
             inventory = uiState.embeddedCodeInventory,
             onDismiss = { showCodeExplorer = false }
+        )
+    }
+
+    if (showAddFeatureFileDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddFeatureFileDialog = false },
+            title = { Text("Save Code File to 2.5 GB Store") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Persist a new code or feature module directly into code_vault_2_5gb/ (2,560 MB quota).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = featurePathInput,
+                        onValueChange = { featurePathInput = it },
+                        label = { Text("Relative File Path") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feature_file_path_input")
+                    )
+                    OutlinedTextField(
+                        value = featureCodeInput,
+                        onValueChange = { featureCodeInput = it },
+                        label = { Text("Source Code / Feature Payload") },
+                        minLines = 4,
+                        maxLines = 8,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feature_file_code_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSaveFeatureCodeFile(featurePathInput, featureCodeInput)
+                        showAddFeatureFileDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldShield,
+                        contentColor = ObsidianVoid
+                    ),
+                    modifier = Modifier.testTag("confirm_save_feature_file_button")
+                ) {
+                    Text("Save to 2.5GB Store")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddFeatureFileDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showDownloadUrlDialog) {
+        AlertDialog(
+            onDismissRequest = { showDownloadUrlDialog = false },
+            title = { Text("Download into 2.5 GB Store") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Download any HTTP/HTTPS file directly into VaultLock's 2.5 GB (2,560 MB) on-device store.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = downloadUrlInput,
+                        onValueChange = { downloadUrlInput = it },
+                        label = { Text("Download URL (https://...)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("download_store_url_input")
+                    )
+                    OutlinedTextField(
+                        value = downloadPathInput,
+                        onValueChange = { downloadPathInput = it },
+                        label = { Text("Save Path in Store") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("download_store_path_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDownloadUrlToStore(downloadUrlInput, downloadPathInput)
+                        showDownloadUrlDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldShield,
+                        contentColor = ObsidianVoid
+                    ),
+                    modifier = Modifier.testTag("confirm_download_to_store_button")
+                ) {
+                    Text("Download & Store")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloadUrlDialog = false }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }

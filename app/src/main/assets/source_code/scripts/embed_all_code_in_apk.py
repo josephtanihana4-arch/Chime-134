@@ -138,16 +138,25 @@ def main():
             })
 
     files_list.sort(key=lambda item: item["path"])
+    total_bytes = sum(item["size"] for item in files_list)
+    vault_capacity_bytes = 2_684_354_560
+    vault_capacity_mb = 2560
     catalog = {
-        "title": "VaultLock All-Files-in-One APK Bundle",
+        "title": "VaultLock All-Files-in-One APK Bundle (2.5 GB Download Store)",
         "version": "4.0",
-        "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK",
+        "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK + 2.5 GB Persistent Download Store",
+        "vaultCapacityBytes": vault_capacity_bytes,
+        "vaultCapacityMb": vault_capacity_mb,
+        "vaultSubdir": "code_vault_2_5gb",
+        "totalFiles": len(files_list),
+        "totalBytes": total_bytes,
         "files": files_list,
     }
 
     with open(os.path.join(assets_dir, "CODE_MANIFEST.txt"), "w") as f:
-        f.write("# VaultLock All Project Files in APK Manifest\n")
-        f.write(f"# Total Files: {len(manifest_lines)}\n\n")
+        f.write("# VaultLock All Project Files in APK Manifest (2.5 GB Download & Code Store)\n")
+        f.write(f"# Total Files: {len(manifest_lines)} | Total Bundle Bytes: {total_bytes}\n")
+        f.write(f"# Allocated On-Device Download & Code Store: {vault_capacity_mb} MB ({vault_capacity_bytes} bytes)\n\n")
         f.write("\n".join(sorted(manifest_lines)) + "\n")
 
     with open(os.path.join(assets_dir, "CODE_CATALOG.json"), "w") as f:

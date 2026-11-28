@@ -1748,4 +1748,66 @@ class ExampleRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun `persistent code and download store allocates 2_5gb quota, syncs assets, imports streams, and exports zip`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = com.example.data.catalog.PersistentCodeStoreManager
+
+        assertEquals(2_684_354_560L, store.ALLOCATED_STORAGE_CAPACITY_BYTES)
+
+        val status = store.syncAllAssetsTo2_5GbStore(context)
+        assertEquals(2_684_354_560L, status.capacityBytes)
+        assertEquals(2560L, status.capacityMb)
+        assertTrue("Expected > 50 synced codebase files in 2.5GB store", status.fileCount > 50)
+        assertTrue(status.isSynced)
+        assertTrue(status.usedBytes > 0L)
+        assertTrue(status.freeMb in 2400L..2560L)
+        assertTrue(status.deviceAvailableBytes >= 0L)
+        assertTrue(status.storeDirectoryPath.endsWith("code_vault_2_5gb"))
+
+        val storedReadme = store.readStoredFile(context, "docs/README.md")
+        assertNotNull("Expected docs/README.md in 2.5GB store", storedReadme)
+        assertTrue(storedReadme!!.contains("2.5 GB"))
+
+        // Persist a custom new feature module payload into the 2.5GB store
+        val featurePayload = "package com.example.features\nconst val MODULE_CAPACITY = \"2.5GB\"\n".toByteArray()
+        assertTrue(store.storeFeatureModulePayload(context, "features/new_module.kt", featurePayload))
+        val readBack = store.readStoredFile(context, "features/new_module.kt")
+        assertNotNull(readBack)
+        assertTrue(readBack!!.contains("MODULE_CAPACITY"))
+
+        // Stream import into the 2.5GB download store works and rejects invalid schemes/paths
+        val downloadImport = store.importStreamIntoStore(
+            context,
+            "downloads/downloaded_pack.json",
+            java.io.ByteArrayInputStream("{\"pack\":\"2.5gb\"}".toByteArray())
+        )
+        assertTrue(downloadImport.success)
+        assertEquals("{\"pack\":\"2.5gb\"}", store.readStoredFile(context, "downloads/downloaded_pack.json"))
+
+        val badSchemeResult = store.downloadUrlIntoStore(context, "ftp://example.com/file.bin", "downloads/file.bin")
+        assertFalse(badSchemeResult.success)
+
+        // Reject path traversal payloads
+        assertFalse(store.storeFeatureModulePayload(context, "../escape.kt", featurePayload))
+        assertEquals(null, store.readStoredFile(context, "../escape.kt"))
+
+        // Verify CODE_CATALOG.json reports 2.5 GB capacity and SHA-256 verification passes for all converted files
+        val inventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
+        assertEquals(2_684_354_560L, inventory.vaultCapacityBytes)
+        assertEquals(2560L, inventory.vaultCapacityMb)
+
+        val integrity = store.verifyStoredFilesAgainstCatalog(context, inventory)
+        assertEquals(inventory.totalFiles, integrity.storedCatalogFiles)
+        assertEquals(inventory.totalFiles, integrity.verifiedSha256Count)
+        assertTrue(integrity.isAllVerified)
+        assertTrue(integrity.customFeatureFileCount >= 2)
+
+        // Verify real ZIP export bundles all converted codebase + downloaded feature files
+        val zipBytesOut = java.io.ByteArrayOutputStream()
+        val exportedCount = store.export2GbVaultToZipStream(context, zipBytesOut)
+        assertTrue("Expected > 50 files in exported 2.5GB store ZIP", exportedCount > 50)
+        assertTrue(zipBytesOut.size() > 10_000)
+    }
 }

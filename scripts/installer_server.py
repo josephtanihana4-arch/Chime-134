@@ -177,7 +177,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <a href="/download/apk" class="btn btn-android">⬇️ Download Android Package (VaultLock.apk)</a>
     <div class="meta-row">
       <span>Android 7.0 to 16+</span>
-      <span>17.39 MiB • Dual v2+v3 Signed</span>
+      <span>__APK_SIZE_LABEL__ • 2.5 GB (2,560 MB) On-Device Download Store</span>
     </div>
   </div>
 
@@ -185,7 +185,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <a href="/download/ipa" class="btn btn-ios">⬇️ Download iOS Package (VaultLock.ipa)</a>
     <div class="meta-row">
       <span>iOS 16.0+ (AltStore / TrollStore)</span>
-      <span>3.62 MiB • 123 Code Files Embedded</span>
+      <span>__IPA_SIZE_LABEL__ • All Code Files Embedded</span>
     </div>
   </div>
 
@@ -247,6 +247,13 @@ HTML_PAGE = """<!DOCTYPE html>
 </html>
 """
 
+def _format_size(path):
+    if not os.path.exists(path):
+        return "Unavailable"
+    size_bytes = os.path.getsize(path)
+    return f"{size_bytes / 1_000_000:.2f} MB"
+
+
 class InstallerHandler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET(head_only=True)
@@ -256,12 +263,18 @@ class InstallerHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if path in ("/", "/index.html"):
+            rendered = (
+                HTML_PAGE
+                .replace("__APK_SIZE_LABEL__", _format_size(APK_PATH))
+                .replace("__IPA_SIZE_LABEL__", _format_size(IPA_PATH))
+            )
+            encoded = rendered.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(HTML_PAGE.encode("utf-8"))))
+            self.send_header("Content-Length", str(len(encoded)))
             self.end_headers()
             if not head_only:
-                self.wfile.write(HTML_PAGE.encode("utf-8"))
+                self.wfile.write(encoded)
             return
 
         if path in ("/download/apk", "/apk/VaultLock.apk", "/VaultLock.apk"):

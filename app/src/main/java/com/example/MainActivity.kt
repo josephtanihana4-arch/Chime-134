@@ -294,6 +294,50 @@ fun VaultLockApp(
         }
     }
 
+    val export2GbCodeZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val exportedCount = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            viewModel.export2GbVaultToStream(out)
+                        } ?: 0
+                    }.getOrDefault(0)
+                }
+                snackbarHostState.showSnackbar(
+                    if (exportedCount > 0) {
+                        "Exported $exportedCount files from 2.5GB download store to ZIP."
+                    } else {
+                        "Could not export 2.5GB download store ZIP."
+                    }
+                )
+            }
+        }
+    }
+
+    val importFileTo2_5GbStoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val fileName = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "imported_file_${System.currentTimeMillis()}.bin"
+            val stream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+            if (stream != null) {
+                viewModel.importFileStreamInto2_5GbStore("imports/$fileName", stream)
+            } else {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Could not open selected file.")
+                }
+            }
+        }
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -682,7 +726,19 @@ fun VaultLockApp(
                                         )
                                     )
                                 },
-                                onSync1GbCodeStore = { viewModel.sync1GbCodeStoreNow() },
+                                onSync2GbCodeStore = { viewModel.sync2_5GbCodeStoreNow() },
+                                onSaveFeatureCodeFile = { path, code ->
+                                    viewModel.saveCustomFeatureCodeFile(path, code)
+                                },
+                                onDownloadUrlToStore = { url, path ->
+                                    viewModel.downloadUrlInto2_5GbStore(url, path)
+                                },
+                                onImportDeviceFileToStore = {
+                                    importFileTo2_5GbStoreLauncher.launch(arrayOf("*/*"))
+                                },
+                                onExport2GbVaultZip = {
+                                    export2GbCodeZipLauncher.launch("vaultlock_2_5gb_download_store.zip")
+                                },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }

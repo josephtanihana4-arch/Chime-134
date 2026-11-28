@@ -23,6 +23,7 @@ It enforces a strict 2-year self-commitment lock across Capital One, Texas Capit
 | **APK File Location** | `apk/VaultLock.apk` |
 | **Embedded Codebase** | **104 project files** converted & bundled in `assets/source_code/` |
 | **Embedded Bundle Manifest** | `assets/source_code/CODE_CATALOG.json` & `CODE_MANIFEST.txt` (SHA-256 verified per file) |
+| **2.5 GB Download Store** | **2,560 MB (2.50 GB)** on-device download, URL fetch, file import & codebase store (`code_vault_2_5gb/` + real `StatFs`) |
 | **Signature Scheme** | APK Signature Scheme v2 Verified |
 
 Verify the APK checksum anytime from the project root:
@@ -102,7 +103,7 @@ apk/VaultLock.apk
     │   │   │   ├── BankingAppCatalog.kt                # Banks, AI apps, CalABLE & system popup exclusions
     │   │   │   ├── EmbeddedCodeCatalog.kt              # In-APK AssetManager code & SHA-256 verifier
     │   │   │   ├── GlobalBankDirectory.kt              # Global bank & CalABLE portal directory
-    │   │   │   └── PersistentCodeStoreManager.kt       # 1GB persistent internal code storage vault
+    │   │   │   └── PersistentCodeStoreManager.kt       # 2.5GB on-device download & code storage vault
     │   │   ├── db/                                     # Room SQLite DAO, Database & Entities
     │   │   ├── network/InternetBankExplorer.kt         # FDIC & Wikidata live bank explorer
     │   │   └── repository/VaultRepository.kt           # Repository layer
@@ -148,10 +149,10 @@ apk/VaultLock.apk
 - **Security Center Telemetry Card & Instant Refresh**: Real-time card in Security Center displaying GPS coordinates, altitude, speed, connected Wi-Fi SSID, and connection status with a 1-tap "Refresh Location & Wi-Fi Now" button. Every query logs an auditable security event in the local encrypted Room SQLite database.
 - **Google Play Services Location Integration**: Integrates `com.google.android.gms:play-services-location:21.3.0` in `build.gradle.kts`, validated via `restricted_check` for Google Play policy compliance.
 
-### 2. 1 GB Persistent Code Storage Vault (New)
-- **1,024 MB (1.00 GB) High-Capacity Internal Storage Vault**: Allocates 1 GB storage quota managed via `PersistentCodeStoreManager` in app-private persistent internal storage (`context.filesDir/code_vault_1gb/`).
-- **Complete Offline Codebase Persistence**: One-tap sync copies all codebase files, test suites, resources, iOS Swift modules, and configs directly from APK assets to persistent on-device storage.
-- **Real-Time Storage Diagnostics & Audit Logs**: Interactive card displays allocated capacity (1,024 MB), stored code bytes/files, and remaining free capacity, logging each sync operation to the encrypted Room database (`EVENT_DEVICE_AUDIT`).
+### 2. 2.5 GB Download & Code Storage Vault (New)
+- **2,560 MB (2.50 GB) On-Device Download & Feature Store**: Keeps the installable APK lightweight (~30.9 MB so Android `PackageInstaller`, APK signing, and phone browsers install cleanly) while allocating a **2.5 GB (`2,684,354,560` bytes)** on-device store (`context.filesDir/code_vault_2_5gb/`, auto-migrating from `code_vault_2gb/` and `code_vault_1gb/`).
+- **Direct URL Downloads & Zero-Permission File Imports**: Download HTTP/HTTPS packages (`downloadUrlIntoStore`), import any device file via Android's `OpenDocument` picker (`importStreamIntoStore`), or save custom feature modules (`storeFeatureModulePayload`) directly inside the APK's 2.5 GB store.
+- **Automatic APK-to-2.5GB-Store Conversion, SHA-256 Verification & `.zip` Export**: Automatically extracts and verifies all bundled codebase files on startup (`verifyStoredFilesAgainstCatalog`), displays real Android `StatFs` free disk capacity, exports `codeStorageVault2_5Gb` JSON diagnostics, and exports everything to `vaultlock_2_5gb_download_store.zip`.
 
 ### 3. Mandatory Startup Consent & Permission Acceptance Pop-up Dialog (New)
 - **Unmissable Startup Modal**: Prompts every user upon initial launch and entry to accept genuine Android OS permission requests (Fine/Coarse Location, Notifications, Overlay, Device Admin) with 100% genuine system dialog triggers.
