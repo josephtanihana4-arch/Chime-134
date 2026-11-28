@@ -90,8 +90,8 @@
     {
       "path": "android_kotlin/data/catalog/EmbeddedCodeCatalog.kt",
       "category": "Android Kotlin",
-      "size": 5518,
-      "sha256": "7095b6e28bebdba3cb04968de619a1f95697b722b773cdc5673cbe65282cbe4c"
+      "size": 5648,
+      "sha256": "ef0f3741807178d7e18654b7e0442a015c84b092f5cf8dc0b769c908d35e47f1"
     },
     {
       "path": "android_kotlin/data/catalog/GlobalBankDirectory.kt",
@@ -166,6 +166,12 @@
       "sha256": "fabe525d1c29dc91e248d6296946b8a215dd8e479a540f20e11b0b328232bb4c"
     },
     {
+      "path": "android_kotlin/ui/components/UsageGuideVideoPlayer.kt",
+      "category": "Android Kotlin",
+      "size": 21828,
+      "sha256": "512419e991143672505971a54c61e2e48bcd2577d5b75326ed9ab14ae5a08064"
+    },
+    {
       "path": "android_kotlin/ui/screens/BlockedAppsScreen.kt",
       "category": "Android Kotlin",
       "size": 87477,
@@ -192,14 +198,14 @@
     {
       "path": "android_kotlin/ui/screens/SecurityCenterScreen.kt",
       "category": "Android Kotlin",
-      "size": 41033,
-      "sha256": "1a40e53459b7c62371f943e88354fab0c40f422f190903b01c10eefa8da4f971"
+      "size": 39058,
+      "sha256": "be4006eca6cdaffac1c7cb05b38086c516b8a024a10e3e66ba51568d447596ca"
     },
     {
       "path": "android_kotlin/ui/screens/VaultDashboardScreen.kt",
       "category": "Android Kotlin",
-      "size": 64146,
-      "sha256": "3f28877664fdbbe54b934656dc141ab34780e3b8fd3ad6122499ff1c3b986980"
+      "size": 66789,
+      "sha256": "0f54fad7db40c04e298bafd4de9a126afa824ed3efe948a066834c21e55c5cd0"
     },
     {
       "path": "android_kotlin/ui/theme/Color.kt",
@@ -236,6 +242,18 @@
       "category": "Android Resources",
       "size": 282,
       "sha256": "077d8f1d6c8b5085581ccf84d4841b66184c4277c5632fcbe82af7d6c04bfcfc"
+    },
+    {
+      "path": "android_res/drawable/img_guide_apk_code_diagnostics.jpg",
+      "category": "Android Resources",
+      "size": 420694,
+      "sha256": "05b39a580f14cc3ff23a1cb4197b6bd6c2682050d35d5b631eba61e7079178d4"
+    },
+    {
+      "path": "android_res/drawable/img_guide_calable_six_month.jpg",
+      "category": "Android Resources",
+      "size": 435471,
+      "sha256": "8f558d9242a887a0b369e076da51f002a6f2d268ae9caad5a9f730e956b3aaa6"
     },
     {
       "path": "android_res/drawable/img_guide_habit_learning.jpg",
@@ -352,6 +370,12 @@
       "sha256": "02e1e8270724e6615510618b19cc3e2e1447954fdcef0eaca638bfb5044a1851"
     },
     {
+      "path": "android_res/raw/vaultlock_usage_guide.mp4",
+      "category": "Android Resources",
+      "size": 2263506,
+      "sha256": "26240e27eb18ead493b4d8caead754cbbd418e8c4a054d684cdef9a3e28dce47"
+    },
+    {
       "path": "android_res/values/colors.xml",
       "category": "Android Resources",
       "size": 379,
@@ -396,8 +420,8 @@
     {
       "path": "android_tests/java/com/example/ExampleRobolectricTest.kt",
       "category": "Unit Tests",
-      "size": 79520,
-      "sha256": "fd60fa2e2cb7ab5be7ed8db631a2d43cca73ca5b7787641ac2710922f4ebb781"
+      "size": 81280,
+      "sha256": "a06bf8afe39b76c1d50c54355d3b04f8d03e22ed718dc4392e4839e799c59e95"
     },
     {
       "path": "android_tests/java/com/example/ExampleUnitTest.kt",
@@ -450,8 +474,8 @@
     {
       "path": "docs/README.md",
       "category": "Docs & Manifest",
-      "size": 14931,
-      "sha256": "a933050f2e044c1d02f78259d6cd7444975f60a3e31880331f961b0a4333d51f"
+      "size": 16158,
+      "sha256": "484d06f2c39c596a01275017e7f3f8cb84e1e2a4ced7df4bc3672a51617ba9f3"
     },
     {
       "path": "docs/app.gitignore",
@@ -468,8 +492,8 @@
     {
       "path": "docs/readmel.md",
       "category": "Docs & Manifest",
-      "size": 14931,
-      "sha256": "6208fe6831c687836f0521e90304228ed2ef03aaad0df1a9d15779735b1da812"
+      "size": 16158,
+      "sha256": "e9cdd6229381708322f536aa11cea4ab5747eef0e3534118979b8f5952e7c7ec"
     },
     {
       "path": "docs/root.gitignore",

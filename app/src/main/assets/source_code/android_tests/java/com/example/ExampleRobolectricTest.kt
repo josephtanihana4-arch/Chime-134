@@ -1601,4 +1601,30 @@ class ExampleRobolectricTest {
         assertTrue(bundledInventory.files.any { it.path == "docs/README.md" })
         assertTrue(bundledInventory.files.any { it.path == "android_kotlin/MainActivity.kt" })
     }
+
+    @Test
+    fun `usage guidelines pictures and mp4 walkthrough video are bundled with valid chapter steps`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val steps = com.example.ui.components.vaultLockUsageSteps
+        assertEquals(5, steps.size)
+        assertEquals(listOf(0, 5_000, 10_000, 15_000, 20_000), steps.map { it.startMillis })
+        for (step in steps) {
+            assertTrue("Expected non-blank title", step.title.isNotBlank())
+            assertTrue("Expected How-to-use guidance", step.howToUse.contains("How to use:", ignoreCase = true))
+            val drawableName = context.resources.getResourceEntryName(step.drawableRes)
+            assertTrue("Expected valid guide drawable, got $drawableName", drawableName.startsWith("img_guide_"))
+        }
+
+        // Verify raw MP4 video resource exists and is readable as a non-empty stream
+        val rawVideoBytes = context.resources.openRawResource(R.raw.vaultlock_usage_guide).use { it.readBytes() }
+        assertTrue("Expected bundled MP4 video resource to be > 100 KB", rawVideoBytes.size > 100_000)
+
+        // Verify EmbeddedCodeCatalog marks the bundled MP4 as binary and includes the new guide assets
+        val inventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
+        val mp4Entry = inventory.files.firstOrNull { it.path.endsWith("vaultlock_usage_guide.mp4") }
+        assertNotNull("Expected vaultlock_usage_guide.mp4 inside CODE_CATALOG.json", mp4Entry)
+        assertFalse(mp4Entry!!.isTextReadable)
+        assertTrue(inventory.files.any { it.path.endsWith("img_guide_calable_six_month.jpg") })
+        assertTrue(inventory.files.any { it.path.endsWith("img_guide_apk_code_diagnostics.jpg") })
+    }
 }

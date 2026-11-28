@@ -23,6 +23,9 @@ data class EmbeddedCodeFileEntry(
                 !lower.endsWith(".ttf") &&
                 !lower.endsWith(".otf") &&
                 !lower.endsWith(".jar") &&
+                !lower.endsWith(".mp4") &&
+                !lower.endsWith(".webm") &&
+                !lower.endsWith(".mov") &&
                 !lower.endsWith(".keystore")
         }
 }

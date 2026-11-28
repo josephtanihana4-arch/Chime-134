@@ -1,13 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Code
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Security
@@ -50,17 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
 import com.example.ui.PendingAdminAction
 import com.example.ui.VaultUiState
+import com.example.ui.components.UsageGuideVideoPlayerSection
 import com.example.ui.theme.CrimsonLock
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianVoid
@@ -629,7 +624,7 @@ fun SecurityCenterScreen(
             }
         }
 
-        // Visual App Guide Card (Bundled APK Guide Pictures)
+        // Visual Pictures, Video Walkthrough & How-to-Use Guidelines Card
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -648,38 +643,24 @@ fun SecurityCenterScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.MenuBook,
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
                             contentDescription = null,
                             tint = SovereignGold
                         )
                         Column {
                             Text(
-                                text = "Visual App & README Guide",
+                                text = "Pictures, Video & How-to-Use Guidelines",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Step-by-step illustrated architecture built directly into VaultLock.apk.",
+                                text = "Watch the bundled walkthrough video or browse illustrated step-by-step usage cards.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    GuidePictureStep(
-                        drawableRes = R.drawable.img_guide_setup_shield,
-                        title = "1. Setup & 2-Year Sealed Shield",
-                        caption = "Arm separate Master & In-App PINs, Usage Access, Overlay Shield, and Device Admin to seal banking protection."
-                    )
-                    GuidePictureStep(
-                        drawableRes = R.drawable.img_guide_internet_explorer,
-                        title = "2. Internet Bank Explorer & Third-Party Browsers",
-                        caption = "Explores FDIC, Wikidata & live HTTPS portals (including Chime) into Forbidden Sites without DNS/VPN, routing safe traffic to any Play Store browser."
-                    )
-                    GuidePictureStep(
-                        drawableRes = R.drawable.img_guide_habit_learning,
-                        title = "3. Zero-Paste Clipboard & 1-Time Habit Lock",
-                        caption = "Detects copied or opened bank login portals once, blocks repeats across links & APKs, and syncs habits via Firebase."
-                    )
+                    UsageGuideVideoPlayerSection(showFullPictureCards = true)
                 }
             }
         }
@@ -844,34 +825,5 @@ private fun SecurityAuditRow(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun GuidePictureStep(
-    drawableRes: Int,
-    title: String,
-    caption: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Image(
-            painter = painterResource(id = drawableRes),
-            contentDescription = title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(14.dp))
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = SovereignGold
-        )
-        Text(
-            text = caption,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }

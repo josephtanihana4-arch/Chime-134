@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Savings
@@ -76,6 +77,7 @@ import com.example.data.catalog.BankingAppCatalog
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
 import com.example.ui.VaultUiState
+import com.example.ui.components.UsageGuideFullModalDialog
 import com.example.ui.theme.CrimsonLock
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianVoid
@@ -102,6 +104,7 @@ fun VaultDashboardScreen(
     val config = uiState.config
     val sys = uiState.systemStatus
     var showLogDepositDialog by remember { mutableStateOf(false) }
+    var showUsageGuideDialog by remember { mutableStateOf(false) }
     val totalWindowMs = (config.lockEndMillis - config.lockStartMillis).coerceAtLeast(1L)
     val elapsedMs = (uiState.nowMillis - config.lockStartMillis).coerceIn(0L, totalWindowMs)
     val remainingMs = (config.lockEndMillis - uiState.nowMillis).coerceAtLeast(0L)
@@ -132,6 +135,56 @@ fun VaultDashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Quick Access Pic & Video How-To Guidelines Banner
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayCircle,
+                            contentDescription = null,
+                            tint = SovereignGold,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Pictures, Video & How-to-Use Guide",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "Watch the 25s walkthrough & 5 step-by-step usage pictures.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showUsageGuideDialog = true },
+                        border = BorderStroke(1.dp, SovereignGold),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("dashboard_open_video_guide_button")
+                    ) {
+                        Text("Watch & Read", color = SovereignGold)
+                    }
+                }
+            }
+        }
+
         // Hero 2-Year Vault Card
         item {
             Box(
@@ -1098,6 +1151,12 @@ fun VaultDashboardScreen(
                 showLogDepositDialog = false
                 onLogMonthlySavings(amountCents, note, currentMonthIndex)
             }
+        )
+    }
+
+    if (showUsageGuideDialog) {
+        UsageGuideFullModalDialog(
+            onDismiss = { showUsageGuideDialog = false }
         )
     }
 }
