@@ -247,7 +247,7 @@ fun OnboardingSetupScreen(
                                             )
                                         }
                                         Text(
-                                            text = "Filters forbidden bank queries, online banking portals, .bank domains & prepaid bank sites via Link Guard & Play Store Third-Party Browser Guard (no VPN/DNS, zero built-in browser) while allowing videos and research.",
+                                            text = "Filters forbidden bank queries, online banking portals, .bank domains & prepaid bank sites via Zero-Slowdown DNS-Only VPN (/32) & Link Guard while keeping mobile data, Wi-Fi, videos, and research at full speed.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

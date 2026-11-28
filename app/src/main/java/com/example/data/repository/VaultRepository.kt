@@ -93,7 +93,7 @@ class VaultRepository(
                 } else {
                     "Internet Explorer (\"$query\"): ${result.discoveredSites.size} Bank Portal(s) Locked"
                 },
-                detail = "FDIC: ${result.fdicFetchedCount} (of ${result.fdicTotalAvailable} US banks), Global Wikidata: ${result.wikidataFetchedCount}, Live Probed: ${result.liveProbedCount}. Zero DNS/VPN/Simulation."
+                detail = "FDIC: ${result.fdicFetchedCount} (of ${result.fdicTotalAvailable} US banks), Global Wikidata: ${result.wikidataFetchedCount}, Live Probed: ${result.liveProbedCount}. Enforced across 24/7 DNS-only VPN & Link Guard (zero simulation)."
             )
         }
         result

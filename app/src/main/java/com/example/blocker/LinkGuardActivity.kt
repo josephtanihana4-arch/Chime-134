@@ -50,19 +50,24 @@ class LinkGuardActivity : ComponentActivity() {
             }
             val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals + forbiddenSiteRules
             val learnedHabits = config.learnedHabitTerms
+            val allBankingHosts = withContext(Dispatchers.Default) {
+                BankingHostsBlockerEngine.buildAllBankingHostEntries(allBlockedRules).toSet()
+            }
 
             var isBankingLogin = WebBlockFilter.isBankingLoginUrl(targetUrl) ||
                 WebBlockFilter.isOnlineBankingOrPrepaidHost(host) ||
                 WebBlockFilter.matchesCustomBlockedRule(targetUrl, allBlockedRules) ||
-                WebBlockFilter.matchesLearnedHabitTerms(host, learnedHabits)
+                WebBlockFilter.matchesLearnedHabitTerms(host, learnedHabits) ||
+                BankingHostsBlockerEngine.matchesHostsEntries(targetUrl, allBankingHosts)
 
-            var isBlocked = isShieldArmed && (isBankingLogin || WebBlockFilter.isBlockedUrl(
-                url = targetUrl,
-                blockAiStudio = config.isAiStudioWebBlockerEnabled,
-                blockOnlineAndPrepaidBanks = config.isOnlineBankingWebBlockerEnabled,
-                customBlockedUrls = allBlockedRules,
-                learnedHabitTerms = learnedHabits
-            ))
+            var isBlocked = isShieldArmed && BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
+                (isBankingLogin || WebBlockFilter.isBlockedUrl(
+                    url = targetUrl,
+                    blockAiStudio = config.isAiStudioWebBlockerEnabled,
+                    blockOnlineAndPrepaidBanks = config.isOnlineBankingWebBlockerEnabled,
+                    customBlockedUrls = allBlockedRules,
+                    learnedHabitTerms = learnedHabits
+                ))
 
             var probedName: String? = null
 

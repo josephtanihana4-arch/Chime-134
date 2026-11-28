@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.blocker.BankingDnsVpnService
+import com.example.blocker.BankingHostsBlockerEngine
 import com.example.blocker.BlockedOverlayActivity
 import com.example.blocker.BlockerMonitorService
 import com.example.blocker.HabitCategory
+import com.example.blocker.WatchdogScheduler
 import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.InstalledBrowserApp
@@ -138,9 +141,21 @@ sealed interface PendingAdminAction {
             if (enabled) "Block Online & Prepaid Banking Web" else "Allow Online Banking Web"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter your Separate In-App PIN to block online banking, bank institutions & prepaid bank URLs across Play Store browsers (no VPN/DNS)."
+                "Enter your Separate In-App PIN to block online banking, bank institutions & prepaid bank URLs via DNS-only VPN, hosts blocklist & Link Guard."
             } else {
                 "Disabling the Online & Prepaid Banking Web Blocker is not allowed during the 2-year unit."
+            }
+    }
+
+    data class SetVpnDnsBlocker(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val promptTitle: String =
+            if (enabled) "Enable Zero-Slowdown Banking DNS VPN" else "Disable Banking DNS VPN"
+        override val promptSubtitle: String =
+            if (enabled) {
+                "Enter your Separate In-App PIN to enforce DNS-only banking blocking (mobile data & Wi-Fi bypass at native speed)."
+            } else {
+                "Disabling the Banking DNS VPN shield is not allowed during the 2-year lock unit."
             }
     }
 
@@ -195,6 +210,11 @@ data class VaultUiState(
     val isExploringInternet: Boolean = false,
     val internetExplorationStatus: String? = null,
     val fdicRegistryTotalAvailable: Int = 0,
+    val isWatchdogScheduled: Boolean = false,
+    val isMonitorServiceRunning: Boolean = false,
+    val isVpnDnsRunning: Boolean = false,
+    val hostsFilePreview: String = "",
+    val hostsFilePath: String = "",
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -231,12 +251,29 @@ class VaultViewModel(
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    private val _isWatchdogScheduled = MutableStateFlow(WatchdogScheduler.is24x7WatchdogScheduled(appContext))
+    private val _isMonitorServiceRunning = MutableStateFlow(BlockerMonitorService.isRunning)
+    private val _isVpnDnsRunning = MutableStateFlow(BankingDnsVpnService.isRunning)
+    private val _hostsFilePreview = MutableStateFlow("")
+    private val _hostsFilePath = MutableStateFlow(BankingHostsBlockerEngine.getHostsFile(appContext).absolutePath)
+
+    private val hostsDaemonSnapshotFlow = combine(
+        _isWatchdogScheduled,
+        _isMonitorServiceRunning,
+        _isVpnDnsRunning,
+        _hostsFilePreview,
+        _hostsFilePath
+    ) { watchdog, running, vpnRunning, preview, path ->
+        HostsDaemonSnapshot(watchdog, running, vpnRunning, preview, path)
+    }
+
     private val browserSnapshotFlow = combine(
         _installedBrowsers,
         _isDefaultLinkGuardActive,
-        _nowMillis
-    ) { browsers, linkGuardActive, now ->
-        BrowserSnapshot(browsers, linkGuardActive, now)
+        _nowMillis,
+        hostsDaemonSnapshotFlow
+    ) { browsers, linkGuardActive, now, hostsDaemon ->
+        BrowserSnapshot(browsers, linkGuardActive, now, hostsDaemon)
     }
 
     private val internetExplorerSnapshotFlow = combine(
@@ -265,7 +302,8 @@ class VaultViewModel(
             installedList = installedList,
             installedBrowsers = browserSnap.browsers,
             isDefaultLinkGuardActive = browserSnap.linkGuardActive,
-            nowMillis = browserSnap.nowMillis
+            nowMillis = browserSnap.nowMillis,
+            hostsDaemon = browserSnap.hostsDaemon
         )
     }
 
@@ -309,6 +347,11 @@ class VaultViewModel(
             isExploringInternet = explorer.isExploringInternet,
             internetExplorationStatus = explorer.internetExplorationStatus,
             fdicRegistryTotalAvailable = explorer.fdicRegistryTotalAvailable,
+            isWatchdogScheduled = dev.hostsDaemon.isWatchdogScheduled,
+            isMonitorServiceRunning = dev.hostsDaemon.isMonitorServiceRunning,
+            isVpnDnsRunning = dev.hostsDaemon.isVpnDnsRunning,
+            hostsFilePreview = dev.hostsDaemon.hostsFilePreview,
+            hostsFilePath = dev.hostsDaemon.hostsFilePath,
             nowMillis = dev.nowMillis
         )
     }.stateIn(
@@ -330,8 +373,13 @@ class VaultViewModel(
             }
             refreshDeviceState()
             if (repository.securityPrefs.getConfig().isProtectionActive || cfg.hasActiveTwoYearLock) {
+                WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                 BlockerMonitorService.start(appContext)
+                if (cfg.isVpnDnsBlockerEnabled && BankingDnsVpnService.isPrepared(appContext)) {
+                    BankingDnsVpnService.start(appContext)
+                }
             }
+            syncAllBankingHostsInternal(showBanner = false)
             launch {
                 val initialSync = repository.syncBanksFromInternetIfNeeded()
                 if (initialSync != null && initialSync.discoveredSites.isNotEmpty()) {
@@ -342,6 +390,7 @@ class VaultViewModel(
                     wikidataNextPageOffset = 250
                     _internetExplorationStatus.value =
                         "Live internet sync added ${initialSync.discoveredSites.size} verified banks (FDIC & Wikidata)."
+                    syncAllBankingHostsInternal(showBanner = false)
                 }
             }
         }
@@ -355,12 +404,24 @@ class VaultViewModel(
                         title = "Auto-Locked for 2-Year Cycle #$rolledCycle",
                         detail = "VaultLock automatically re-locked itself for the next 2-year term."
                     )
+                    WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                     BlockerMonitorService.start(appContext)
                 }
                 val cfg = repository.securityPrefs.getConfig()
                 if (cfg.hasActiveTwoYearLock && !BlockerMonitorService.isRunning) {
+                    WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                     BlockerMonitorService.start(appContext)
                 }
+                if (cfg.hasActiveTwoYearLock &&
+                    cfg.isVpnDnsBlockerEnabled &&
+                    BankingDnsVpnService.isPrepared(appContext) &&
+                    !BankingDnsVpnService.isRunning
+                ) {
+                    BankingDnsVpnService.start(appContext)
+                }
+                _isMonitorServiceRunning.value = BlockerMonitorService.isRunning
+                _isWatchdogScheduled.value = WatchdogScheduler.is24x7WatchdogScheduled(appContext)
+                _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
                 _nowMillis.value = now
                 delay(1_000L)
             }
@@ -370,12 +431,24 @@ class VaultViewModel(
     fun refreshDeviceState() {
         _systemStatus.value = SystemPermissionsHelper.getStatus(appContext)
         _isDefaultLinkGuardActive.value = SystemPermissionsHelper.isDefaultLinkGuard(appContext)
+        _isMonitorServiceRunning.value = BlockerMonitorService.isRunning
+        _isWatchdogScheduled.value = WatchdogScheduler.is24x7WatchdogScheduled(appContext)
+        _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
         val config = repository.securityPrefs.getConfig()
         if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
             repository.securityPrefs.setProtectionActive(true)
         }
         if ((config.isProtectionActive || config.hasActiveTwoYearLock) && !BlockerMonitorService.isRunning) {
+            WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
             BlockerMonitorService.start(appContext)
+        }
+        if ((config.isProtectionActive || config.hasActiveTwoYearLock) &&
+            config.isVpnDnsBlockerEnabled &&
+            BankingDnsVpnService.isPrepared(appContext) &&
+            !BankingDnsVpnService.isRunning
+        ) {
+            BankingDnsVpnService.start(appContext)
+            _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
         }
         viewModelScope.launch {
             val (installedSet, installedList) = repository.scanInstalledApps()
@@ -388,6 +461,10 @@ class VaultViewModel(
                 learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms,
                 detectedBrowserPackages = browsers.map { it.packageName }.toSet()
             )
+            val preview = BankingHostsBlockerEngine.readHostsPreview(appContext)
+            if (preview.isNotBlank()) {
+                _hostsFilePreview.value = preview
+            }
         }
     }
 
@@ -466,6 +543,61 @@ class VaultViewModel(
         viewModelScope.launch {
             repository.deleteSavingsDeposit(id)
             _statusBanner.value = "Removed savings entry."
+        }
+    }
+
+    fun syncAllBankingHostsNow() {
+        viewModelScope.launch {
+            syncAllBankingHostsInternal(showBanner = true)
+        }
+    }
+
+    fun startVpnDnsShieldIfPrepared() {
+        viewModelScope.launch {
+            repository.securityPrefs.setVpnDnsBlockerEnabled(true)
+            if (BankingDnsVpnService.start(appContext)) {
+                _systemStatus.value = SystemPermissionsHelper.getStatus(appContext)
+                _isVpnDnsRunning.value = true
+                _statusBanner.value =
+                    "Zero-slowdown 24/7 Banking DNS VPN active (10.111.222.2/32 • full cellular & Wi-Fi speed)."
+            } else {
+                _statusBanner.value = "Grant Android VPN permission to activate 24/7 DNS banking blocking."
+            }
+        }
+    }
+
+    fun onVpnConsentResult(granted: Boolean) {
+        if (granted) {
+            startVpnDnsShieldIfPrepared()
+        } else {
+            _statusBanner.value = "VPN permission declined — grant it anytime for zero-slowdown DNS banking blocking."
+        }
+    }
+
+    suspend fun getFullBankingHostsContent(): String {
+        return BankingHostsBlockerEngine.readFullHostsFile(appContext)
+    }
+
+    private suspend fun syncAllBankingHostsInternal(showBanner: Boolean) {
+        val cfg = repository.securityPrefs.getConfig()
+        val rules = repository.getAllForbiddenSiteRules() +
+            cfg.customBlockedUrls +
+            cfg.learnedBankPortals
+        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(appContext, rules)
+        repository.securityPrefs.recordHostsSyncStats(
+            domainCount = syncStatus.uniqueDomainCount,
+            entryCount = syncStatus.hostEntryCount,
+            syncedAtMillis = syncStatus.lastSyncedMillis
+        )
+        _hostsFilePath.value = syncStatus.filePath
+        _hostsFilePreview.value = BankingHostsBlockerEngine.readHostsPreview(appContext)
+        if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock) {
+            _isWatchdogScheduled.value = WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
+            BlockerMonitorService.start(appContext)
+        }
+        if (showBanner) {
+            _statusBanner.value =
+                "24/7 All-Banking Hosts synced: ${syncStatus.uniqueDomainCount} banks (${syncStatus.hostEntryCount} 127.0.0.1 entries)."
         }
     }
 
@@ -849,12 +981,35 @@ class VaultViewModel(
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
                         title = if (action.enabled) "Online & Prepaid Banking Web Blocker Enabled" else "Online & Prepaid Banking Web Blocker Disabled",
-                        detail = "HTTP/HTTPS URL & Link Guard for online banking, bank institutions & prepaid banks updated (no VPN/DNS)."
+                        detail = "Zero-slowdown DNS-only VPN, 24/7 127.0.0.1 hosts & Link Guard rules updated for online & prepaid banks."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "Online banking, bank institutions & prepaid bank URLs blocked via Link Guard & Play Store browsers."
+                        "Online banking, bank institutions & prepaid bank URLs blocked via DNS VPN & Play Store browsers."
                     } else {
                         "Online & prepaid banking web blocker disabled post-term."
+                    }
+                }
+
+                is PendingAdminAction.SetVpnDnsBlocker -> {
+                    if (!repository.securityPrefs.setVpnDnsBlockerEnabled(action.enabled)) {
+                        _statusBanner.value = "Banking DNS VPN shield cannot be disabled during the 2-year term."
+                        return@launch
+                    }
+                    if (action.enabled) {
+                        BankingDnsVpnService.start(appContext)
+                    } else {
+                        BankingDnsVpnService.stop(appContext)
+                    }
+                    _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
+                    repository.logSecurityEvent(
+                        eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
+                        title = if (action.enabled) "Zero-Slowdown Banking DNS VPN Enabled" else "Banking DNS VPN Paused Post-Term",
+                        detail = "DNS-only /32 split-tunnel keeps mobile data and Wi-Fi at full native speed while resolving blocked bank domains to 127.0.0.1."
+                    )
+                    _statusBanner.value = if (action.enabled) {
+                        "Zero-slowdown Banking DNS VPN enabled."
+                    } else {
+                        "Banking DNS VPN paused post-term."
                     }
                 }
 
@@ -988,10 +1143,19 @@ class VaultViewModel(
         val fdicRegistryTotalAvailable: Int
     )
 
+    private data class HostsDaemonSnapshot(
+        val isWatchdogScheduled: Boolean,
+        val isMonitorServiceRunning: Boolean,
+        val isVpnDnsRunning: Boolean,
+        val hostsFilePreview: String,
+        val hostsFilePath: String
+    )
+
     private data class BrowserSnapshot(
         val browsers: List<InstalledBrowserApp>,
         val linkGuardActive: Boolean,
-        val nowMillis: Long
+        val nowMillis: Long,
+        val hostsDaemon: HostsDaemonSnapshot
     )
 
     private data class DeviceSnapshot(
@@ -1000,7 +1164,8 @@ class VaultViewModel(
         val installedList: List<InstalledDeviceApp>,
         val installedBrowsers: List<InstalledBrowserApp>,
         val isDefaultLinkGuardActive: Boolean,
-        val nowMillis: Long
+        val nowMillis: Long,
+        val hostsDaemon: HostsDaemonSnapshot
     )
 
     private data class VaultDataSnapshot(

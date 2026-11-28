@@ -2,9 +2,9 @@
 
 **[⬇️ Direct Download: VaultLock.apk (v4.0 — 27.2 MiB)](./apk/VaultLock.apk?raw=true)** · **[Browse Unified APK](./apk/VaultLock.apk)**
 
-**VaultLock** is a standalone Android financial self-lock, banking portal shield, 2-year savings tracker, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. It integrates **Firebase Authentication (Google Sign-In via Credential Manager)** and **Cloud Firestore** to securely sync learned banking login portals and habits (such as Chime and banking portals) across devices. 
+**VaultLock** is a standalone Android financial self-lock, 24/7 all-banking website blocker, 2-year savings tracker, and personal habit-learning application written in **Kotlin** and **Jetpack Compose**. It integrates **Firebase Authentication (Google Sign-In via Credential Manager)** and **Cloud Firestore** to securely sync learned banking login portals and habits (such as Chime and banking portals) across devices. 
 
-VaultLock includes **no built-in browser** and uses **no DNS interception or VPS/VPN**, asking for **Android Browser Link Guard access (`ROLE_BROWSER`)** and accepting **any Play Store / third-party browser app** (`PackageManager.queryIntentActivities`) while exploring real banking institutions and login portals on the internet and running real-time OS-level protection and habit learning. All 29 Kotlin source files, Room entities, Firebase services, Link Guard interceptors, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
+VaultLock includes **no built-in browser** and enforces banking website blocks using a **Zero-Slowdown DNS-Only Local VPN (`10.111.222.2/32`)** (so mobile data and Wi-Fi run natively at full speed while blocked banking domains resolve locally to `127.0.0.1`), **Android Browser Link Guard access (`ROLE_BROWSER`)**, **any Play Store / third-party browser app** (`PackageManager.queryIntentActivities`), a real **`127.0.0.1` 24/7 all-banking hosts blocklist** (`vaultlock_24_7_banking_hosts.txt`), and a persistent **`JobScheduler` 24/7 watchdog**. All 33 Kotlin source files, Room entities, Firebase services, DNS-only VPN tunnel, Link Guard interceptors, 24/7 hosts engine, bundled visual guide artwork, and Material 3 resources are compiled and packaged into **one unified Android APK** (`apk/VaultLock.apk`).
 
 ---
 
@@ -12,11 +12,11 @@ VaultLock includes **no built-in browser** and uses **no DNS interception or VPS
 
 | Package | Version | Application ID | Size | Direct Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **VaultLock.apk** | `4.0` (code `4`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,471,258` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
+| **VaultLock.apk** | `4.0` (code `4`) | `com.aistudio.vaultlock.mkrxqp` | `27.2 MiB` (`28,498,963` bytes) | **[⬇️ Download VaultLock.apk](./apk/VaultLock.apk?raw=true)** |
 
 - **Unified APK Path in Repository:** `apk/VaultLock.apk`
 - **Direct Repo Raw Link:** [`./apk/VaultLock.apk?raw=true`](./apk/VaultLock.apk?raw=true)
-- **SHA-256 Checksum:** `3fbf7bc9bbeedd047e4af96f2e6328be5630f2f8f3f1653dd6316c92f5a60d52`
+- **SHA-256 Checksum:** `e4678c7cce8553c5ad418b1368f66dc7b249b7c21affd1793f902f48245b380a`
 - **GitHub Raw / Release URL Pattern (after pushing to GitHub):**
   - Raw File: `https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk`
   - Release Asset: `https://github.com/josephtanihana4-arch/Chime-134/releases/download/v4.0.0/VaultLock.apk`
@@ -33,10 +33,10 @@ These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`
 2. **Usage Access, Display Over Other Apps & Browser Link Guard Access:** Enables `BlockerMonitorService`, `OverlayShieldWindow`, and `LinkGuardActivity` (`ROLE_BROWSER`) to block restricted banking apps, shared/clicked bank portals, tamper-sensitive Android Settings, and uninstaller dialogs while keeping Software Updates & Bluetooth open.
 3. **Device Admin Shield:** Prevents casual uninstallation during the active 2-year commitment starting on your month-start saving date.
 
-### Step 2: Live Internet Bank Explorer & Play Store Third-Party Browser Routing
+### Step 2: Live Internet Bank Explorer, DNS-Only VPN & Play Store Browser Routing
 ![Live Internet Bank Explorer & Third-Party Browser Guide](./app/src/main/res/drawable/img_guide_internet_explorer.jpg)
-- **Live Internet Discovery (Zero DNS / Zero VPS):** Queries **FDIC BankFind**, **Wikidata Global Financial SPARQL**, **DuckDuckGo**, and live HTTPS HTML login-form probing to explore global banks, credit unions, **Chime**, and Chime partner banks (**Stride Bank**, **The Bancorp Bank**).
-- **Blocked in Listen & Safe Third-Party Browsers:** All discovered domains are stored in Room (`forbidden_sites`) and enforced across `LinkGuardActivity` (`ACTION_VIEW` & `ACTION_SEND`), background clipboard listening, and any installed Play Store third-party browser APK (Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, DuckDuckGo, Vivaldi, etc.).
+- **Live Internet Discovery (Zero Proxy / Zero VPS):** Queries **FDIC BankFind**, **Wikidata Global Financial SPARQL**, **DuckDuckGo**, and live HTTPS HTML login-form probing to explore global banks, credit unions, **Chime**, and Chime partner banks (**Stride Bank**, **The Bancorp Bank**).
+- **Zero-Slowdown DNS-Only VPN & Third-Party Browsers:** All discovered domains are stored in Room (`forbidden_sites`) and enforced across `BankingDnsVpnService` (`/32` DNS-only tunnel keeping Wi-Fi & mobile data at full native speed), `LinkGuardActivity` (`ACTION_VIEW` & `ACTION_SEND`), background clipboard listening, and any installed Play Store third-party browser APK.
 
 ### Step 3: Zero-Paste Clipboard Listener & 1-Time Banking Habit Learning
 ![Zero-Paste Clipboard Listener & 1-Time Habit Learning Guide](./app/src/main/res/drawable/img_guide_habit_learning.jpg)
@@ -46,9 +46,9 @@ These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`
 
 ## Key Features Compiled Into `VaultLock.apk`
 
-### 1. Live Internet Bank Explorer & Forbidden Bank Sites Listing (No DNS / No VPS)
+### 1. Live Internet Bank Explorer & Forbidden Bank Sites Listing (Zero VPS)
 - **Real Internet Bank Discovery (`InternetBankExplorer.kt`)**: Queries real public financial registries over HTTPS (`HttpURLConnection`)—including the **FDIC BankFind Suite API**, **Wikidata Global Financial Institutions SPARQL**, **DuckDuckGo Official Site API**, and live HTTPS HTML `<title>` / `<input type="password">` portal probing—to explore global banks, credit unions, **Chime**, and Chime partner banks (**Stride Bank**, **The Bancorp Bank**).
-- **Persistent Room `forbidden_sites` Listing (`ForbiddenSiteEntity`)**: Combines the pre-indexed `GlobalBankDirectory`, paginated internet-discovered institutions, auto-learned portals, and universal `.bank` / `.creditunion` & login-portal pattern matching, and enforces every rule in real time across `LinkGuardActivity`, `BlockerMonitorService` (background clipboard listener + foreground app monitor), and Play Store third-party browser forwarding (`BLOCKED IN LISTEN`).
+- **Persistent Room `forbidden_sites` Listing (`ForbiddenSiteEntity`)**: Combines the pre-indexed `GlobalBankDirectory`, paginated internet-discovered institutions, auto-learned portals, and universal `.bank` / `.creditunion` & login-portal pattern matching, and enforces every rule in real time across `BankingDnsVpnService`, `LinkGuardActivity`, `BlockerMonitorService` (background clipboard listener + foreground app monitor), and Play Store third-party browser forwarding (`BLOCKED IN LISTEN`).
 
 ### 2. Browser Access & Any Play Store Third-Party Browser Guard (Zero Built-In Browser)
 - **Dashboard & Banks Browser Link Guard Access (`ROLE_BROWSER`)**: Directly prompts the user via Android `RoleManager.ROLE_BROWSER` (`VaultDashboardScreen.kt` & `BlockedAppsScreen.kt`) to grant VaultLock Link Guard access for incoming HTTP/HTTPS links and browser `ACTION_SEND` shared URLs (`EXTRA_TEXT`), screening banking portals before forwarding safe traffic.
@@ -69,22 +69,36 @@ These illustrated guide graphics are compiled directly inside `VaultLock.apk` (`
 - **Overlay & Device Admin Protection:** `BlockerMonitorService`, `OverlayShieldWindow`, and `BlockerDeviceAdminReceiver` project a real `WindowManager` shield over tamper-sensitive Android Settings, Device Admin deactivation, App Info, Force Stop, and popup/uninstaller dialogs while preserving Android Software Updates and Bluetooth pairing settings.
 - **Sealed 2-Year Self-Lock & Dual Separate PINs:** Enforces distinct PBKDF2-salted **Vault Master PIN** and **Separate In-App PIN**, blocking app unlocks, shield deactivation, and uninstallation for the full 24-month cycle (`autoRelockEveryTwoYears`).
 
-### 7. Cool Games & Focus Hub
+### 7. 24/7 All-Banking `127.0.0.1` Hosts Blocker & Persistent Watchdog Daemon
+- **Modified 24/7 Hosts Blocklist (`BankingHostsBlockerEngine.kt`)**: Adapts the classic `127.0.0.1` domain + `www.` hosts-file blocker pattern for **all banking websites** (aggregating `WebBlockFilter`, `GlobalBankDirectory`, Room `forbidden_sites`, learned portals, and custom URLs) and modifies it to run **24/7 nonstop (`00:00–23:59`)** with **zero 9 AM–5 PM restriction and zero off-hours unblocking**.
+- **Real Local Hosts File & SAF Export**: Automatically generates and synchronizes `vaultlock_24_7_banking_hosts.txt` in app storage on startup, service ticks, and rule updates, with in-app inspection (**View 127.0.0.1**), manual **Sync 24/7**, and zero-permission Storage Access Framework **Export `.hosts`** (`ActivityResultContracts.CreateDocument`).
+- **24/7 Watchdog & Battery Doze Guard (`BlockerWatchdogJobService.kt` & `BootCompletedReceiver.kt`)**: Combines a persisted 15-minute `JobScheduler` watchdog, `AlarmManager.setAndAllowWhileIdle` task-removal restart recovery, `LOCKED_BOOT_COMPLETED` / `TIME_SET` / `TIMEZONE_CHANGED` receivers, real `last24x7HeartbeatMillis` tracking, and a direct **24/7 Unrestricted Battery (Doze Guard)** shortcut (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`).
+
+### 8. Zero-Slowdown DNS-Only Local VPN (`/32` Split-Tunnel for Mobile Data & Wi-Fi)
+- **Zero Data & Wi-Fi Speed Impact (`BankingDnsVpnService.kt`)**: Establishes an `android.net.VpnService` interface (`10.111.222.1/32`, DNS `10.111.222.2`) routing **only `10.111.222.2/32`** through TUN—with **no `0.0.0.0/0` catch-all route** and `setMetered(false)`—so 100% of cellular mobile data and Wi-Fi HTTP/HTTPS/QUIC/media traffic runs natively at full kernel speed.
+- **Real RFC 1035 DNS Blocker & Upstream Forwarder (`DnsPacketCodec.kt`)**: Parses incoming UDP/53 DNS queries on-device, resolves blocked banking domains directly to **`127.0.0.1` (`A`)**, **`::1` (`AAAA`)**, and **`NODATA` (`HTTPS`/`SVCB`)** with valid IPv4 & UDP pseudo-header checksums in microseconds, and forwards safe general queries concurrently over `protect()`ed UDP sockets to live Wi-Fi/Cellular upstream DNS servers discovered via `ConnectivityManager`.
+- **Auto-Recovery & Live Telemetry**: Tracks real `vpnDnsQueriesBlocked`, `vpnDnsQueriesHandled`, and `lastBlockedDnsDomain` in `SecurityPrefs` and automatically re-arms alongside `BlockerMonitorService`, `BlockerWatchdogJobService`, and `BootCompletedReceiver`.
+
+### 9. Cool Games & Focus Hub
 - Redirects intercepted attempts to an offline reflex focus trainer and memory grid (`GamesAndGeminiHubScreen.kt`) with a quick button to launch any Play Store browser.
 
 ---
 
-## Unified Source & Resource Architecture (29 Kotlin Files + Guide Artwork -> 1 APK)
+## Unified Source & Resource Architecture (33 Kotlin Files + Guide Artwork -> 1 APK)
 
 ```text
 app/src/main/
 ├── java/com/example/
-│   ├── MainActivity.kt                      # Navigation & local ViewModel wiring
+│   ├── MainActivity.kt                      # Navigation, VPN consent & local ViewModel wiring
 │   ├── blocker/
+│   │   ├── BankingDnsVpnService.kt          # Zero-slowdown /32 DNS-only VpnService (full Wi-Fi/Data speed)
+│   │   ├── BankingHostsBlockerEngine.kt     # 24/7 all-banking 127.0.0.1 hosts blocklist builder & matcher
 │   │   ├── BlockedOverlayActivity.kt        # Full-screen block shield & external browser redirect
-│   │   ├── BlockerMonitorService.kt         # Foreground UsageStats monitor, clipboard listener & APK cross-matcher
-│   │   ├── BootCompletedReceiver.kt         # Re-arms protection automatically on device reboot
-│   │   ├── LinkGuardActivity.kt             # External HTTP/HTTPS link guard -> live probe -> Play Store browser forwarder
+│   │   ├── BlockerMonitorService.kt         # Foreground UsageStats monitor, clipboard listener & 24/7 hosts heartbeat
+│   │   ├── BlockerWatchdogJobService.kt     # Persisted 15-min JobScheduler watchdog & restart alarm scheduler
+│   │   ├── BootCompletedReceiver.kt         # Re-arms protection & DNS VPN on boot, time change & alarm restart
+│   │   ├── DnsPacketCodec.kt                # Real RFC 1035 DNS parser/responder & IPv4/UDP checksum codec
+│   │   ├── LinkGuardActivity.kt             # External HTTP/HTTPS link guard -> 24/7 hosts check -> Play Store browser forwarder
 │   │   ├── OverlayShieldWindow.kt           # Real WindowManager tamper/popup shield overlay
 │   │   ├── PackageInstallReceiver.kt        # Real-time ACTION_PACKAGE_ADDED bank/portal APK guard
 │   │   └── WebBlockFilter.kt                # URL, search query, DOM signal & banking habit analyzer

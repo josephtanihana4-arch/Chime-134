@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
@@ -20,7 +22,9 @@ data class SystemProtectionStatus(
     val usageStatsGranted: Boolean = false,
     val overlayGranted: Boolean = false,
     val deviceAdminActive: Boolean = false,
-    val notificationsGranted: Boolean = true
+    val notificationsGranted: Boolean = true,
+    val ignoringBatteryOptimizations: Boolean = false,
+    val vpnDnsPermissionGranted: Boolean = false
 ) {
     val isCoreBlockingReady: Boolean
         get() = usageStatsGranted && overlayGranted
@@ -41,8 +45,31 @@ object SystemPermissionsHelper {
             usageStatsGranted = hasUsageStatsPermission(context),
             overlayGranted = hasOverlayPermission(context),
             deviceAdminActive = isDeviceAdminActive(context),
-            notificationsGranted = hasNotificationPermission(context)
+            notificationsGranted = hasNotificationPermission(context),
+            ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
+            vpnDnsPermissionGranted = isVpnPermissionGranted(context)
         )
+    }
+
+    fun isVpnPermissionGranted(context: Context): Boolean {
+        return try {
+            VpnService.prepare(context) == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun prepareVpnIntent(context: Context): Intent? {
+        return try {
+            VpnService.prepare(context)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
     fun hasUsageStatsPermission(context: Context): Boolean {
@@ -151,6 +178,12 @@ object SystemPermissionsHelper {
 
     fun createUninstallAppIntent(packageName: String): Intent {
         return Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun createBatteryOptimizationSettingsIntent(): Intent {
+        return Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }

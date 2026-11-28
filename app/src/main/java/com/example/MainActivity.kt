@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -57,7 +58,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -224,10 +229,43 @@ fun VaultLockApp(
         viewModel.refreshDeviceState()
     }
 
+    val coroutineScope = rememberCoroutineScope()
+
     val defaultBrowserRoleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         viewModel.refreshDeviceState()
+    }
+
+    val vpnConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.onVpnConsentResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val exportHostsFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val hostsContent = viewModel.getFullBankingHostsContent()
+                val written = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(hostsContent.toByteArray(Charsets.UTF_8))
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
+                snackbarHostState.showSnackbar(
+                    if (written) {
+                        "Exported 24/7 All-Banking Hosts file (127.0.0.1)."
+                    } else {
+                        "Could not export 24/7 hosts file."
+                    }
+                )
+            }
+        }
     }
 
     val openUsageAccess = {
@@ -261,6 +299,11 @@ fun VaultLockApp(
         context.startActivity(SystemPermissionsHelper.createBluetoothSettingsIntent())
     }
 
+    val openBatteryOptimizationSettings = {
+        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        context.startActivity(SystemPermissionsHelper.createBatteryOptimizationSettingsIntent())
+    }
+
     val requestDefaultLinkGuard = {
         viewModel.grantSettingsGraceBeforePermissionLaunch()
         try {
@@ -273,6 +316,15 @@ fun VaultLockApp(
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             )
+        }
+    }
+
+    val activateVpnDnsShield = {
+        val prepareIntent = SystemPermissionsHelper.prepareVpnIntent(context)
+        if (prepareIntent == null) {
+            viewModel.startVpnDnsShieldIfPrepared()
+        } else {
+            vpnConsentLauncher.launch(prepareIntent)
         }
     }
 
@@ -488,6 +540,9 @@ fun VaultLockApp(
                                 onActivateDeviceAdmin = activateDeviceAdmin,
                                 onRequestNotificationPermission = requestNotificationPermission,
                                 onRequestDefaultLinkGuard = requestDefaultLinkGuard,
+                                onOpenBatteryOptimization = openBatteryOptimizationSettings,
+                                onActivateVpnDnsShield = activateVpnDnsShield,
+                                onSync24x7BankingHosts = { viewModel.syncAllBankingHostsNow() },
                                 onLogMonthlySavings = { amountCents, note, month ->
                                     viewModel.logMonthlySavingsDeposit(amountCents, note, month)
                                 },
@@ -510,6 +565,11 @@ fun VaultLockApp(
                                 onOpenExternalBrowser = { viewModel.openExternalBrowserHome() },
                                 onExploreBanksOnInternet = { query, loadNextPage ->
                                     viewModel.exploreBanksOnInternet(query, loadNextPage)
+                                },
+                                onActivateVpnDnsShield = activateVpnDnsShield,
+                                onSync24x7BankingHosts = { viewModel.syncAllBankingHostsNow() },
+                                onExport24x7HostsFile = {
+                                    exportHostsFileLauncher.launch("vaultlock_24_7_banking_hosts.txt")
                                 },
                                 onUninstallApp = { pkg -> viewModel.uninstallPhoneApp(pkg) },
                                 onRequestAdminAction = { action ->

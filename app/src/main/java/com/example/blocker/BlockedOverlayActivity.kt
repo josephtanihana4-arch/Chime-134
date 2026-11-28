@@ -271,7 +271,7 @@ private fun BlockedShieldScreen(
                             blockedAppName.contains("AI Studio", ignoreCase = true)) ->
                             "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 2-year savings lock. General research and video websites remain open."
                         isWebShield ->
-                            "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked across Link Guard and Play Store third-party browsers (zero VPN/DNS, zero built-in browser). VaultLock learns banking habits in 1 try and blocks every repeat automatically."
+                            "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked across VaultLock's Zero-Slowdown DNS-Only VPN, Link Guard, and Play Store third-party browsers (zero built-in browser). VaultLock learns banking habits in 1 try and blocks every repeat automatically."
                         isInstallGuard ->
                             "VaultLock detected a restricted bank, prepaid bank, or Yahoo Mail installation and locked it during your 2-year lock. Social, games, and non-bank apps remain allowed."
                         isTamperShield ->

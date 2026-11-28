@@ -8,7 +8,14 @@ import com.example.security.SecurityPrefs
 class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+        val isRestartAction = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == WatchdogScheduler.ACTION_WATCHDOG_RESTART
+
+        if (isRestartAction) {
             val prefs = SecurityPrefs(context)
             val config = prefs.getConfig()
             if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
@@ -16,6 +23,10 @@ class BootCompletedReceiver : BroadcastReceiver() {
             }
             if (config.isProtectionActive || config.hasActiveTwoYearLock) {
                 BlockerMonitorService.start(context)
+                if (config.isVpnDnsBlockerEnabled && BankingDnsVpnService.isPrepared(context)) {
+                    BankingDnsVpnService.start(context)
+                }
+                WatchdogScheduler.ensure24x7WatchdogScheduled(context)
             }
         }
     }

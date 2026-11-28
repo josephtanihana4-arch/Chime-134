@@ -3,6 +3,10 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.blocker.BankingDnsVpnService
+import com.example.blocker.BankingHostsBlockerEngine
+import com.example.blocker.DnsPacketCodec
+import com.example.blocker.WatchdogScheduler
 import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.GlobalBankDirectory
@@ -941,5 +945,189 @@ class ExampleRobolectricTest {
         // 7. Browser Link Guard access intent resolves cleanly
         val browserRoleIntent = SystemPermissionsHelper.createDefaultBrowserRoleIntent(context)
         assertTrue(browserRoleIntent.action != null)
+    }
+
+    @Test
+    fun `all-banking hosts blocker runs 24_7 across all hours and writes real 127_0_0_1 hosts file with watchdog`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Modified 24/7 schedule: blocks every hour 0..23 with zero off-hours unblocking
+        for (hour in 0..23) {
+            assertTrue(
+                "Expected 24/7 all-banking blocker to stay active at hour $hour",
+                BankingHostsBlockerEngine.is24x7BlockingActiveForHour(hour)
+            )
+        }
+
+        // 2. Generates 127.0.0.1 entries (apex + www.) for all banking websites & excludes safe sites
+        val entries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
+            extraRules = listOf("https://portal.customregionalbank.org/login")
+        )
+        assertTrue(entries.contains("chime.com"))
+        assertTrue(entries.contains("www.chime.com"))
+        assertTrue(entries.contains("chase.com"))
+        assertTrue(entries.contains("www.chase.com"))
+        assertTrue(entries.contains("wellsfargo.com"))
+        assertTrue(entries.contains("netspend.com"))
+        assertTrue(entries.contains("portal.customregionalbank.org"))
+        assertFalse(entries.contains("youtube.com"))
+        assertFalse(entries.contains("github.com"))
+
+        // 3. Writes real local hosts blocklist file and verifies content
+        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+            context = context,
+            extraRules = listOf("https://portal.customregionalbank.org/login")
+        )
+        assertTrue(syncStatus.uniqueDomainCount >= 100)
+        assertTrue(syncStatus.hostEntryCount >= syncStatus.uniqueDomainCount)
+        val fullContent = BankingHostsBlockerEngine.readFullHostsFile(context)
+        assertTrue(fullContent.contains("127.0.0.1 chime.com"))
+        assertTrue(fullContent.contains("127.0.0.1 www.chime.com"))
+        assertTrue(fullContent.contains("24/7 NONSTOP"))
+
+        // 4. Host matcher detects both apex and subdomains
+        val entrySet = entries.toSet()
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("https://app.chime.com/login", entrySet))
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("https://www.chase.com/personal", entrySet))
+        assertFalse(BankingHostsBlockerEngine.matchesHostsEntries("https://youtu.be/iWi4Z-5JNZw", entrySet))
+
+        // 5. Watchdog & Battery Optimization intent resolve cleanly
+        assertTrue(WatchdogScheduler.ensure24x7WatchdogScheduled(context))
+        assertTrue(WatchdogScheduler.is24x7WatchdogScheduled(context))
+        val batteryIntent = SystemPermissionsHelper.createBatteryOptimizationSettingsIntent()
+        assertEquals(
+            android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+            batteryIntent.action
+        )
+    }
+
+    @Test
+    fun `zero-slowdown DNS-only VPN routes only dns 32, resolves blocked banks to 127_0_0_1 and keeps general traffic fast`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Verify /32 DNS-only split-tunnel constants (zero 0.0.0.0/0 catch-all slowdown)
+        assertEquals("10.111.222.1", BankingDnsVpnService.VPN_CLIENT_IP)
+        assertEquals("10.111.222.2", BankingDnsVpnService.VPN_DNS_SERVER_IP)
+        assertEquals(32, BankingDnsVpnService.VPN_ROUTE_PREFIX_LENGTH)
+
+        val hostEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
+            extraRules = listOf("https://portal.pacificcreditunion.org/auth")
+        ).toSet()
+
+        // 2. Domain filter blocks banking & learned domains 24/7 while leaving streaming/Wi-Fi/data apps open
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "app.chime.com",
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "www.chase.com",
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertTrue(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "portal.pacificcreditunion.org",
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "www.youtube.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "github.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
+
+        // 3. Real IPv4 + UDP + RFC 1035 DNS A-record wire-format round-trip for blocked bank -> 127.0.0.1
+        val clientIp = byteArrayOf(10, 111, 222.toByte(), 1)
+        val dnsIp = byteArrayOf(10, 111, 222.toByte(), 2)
+        val rawQueryPayload = DnsPacketCodec.buildRawDnsQueryPayload(
+            domain = "app.chime.com",
+            transactionId = 0x4A2F,
+            qType = DnsPacketCodec.QTYPE_A
+        )
+        val rawIpUdpQuery = DnsPacketCodec.wrapUdpIpv4Response(
+            srcIp = clientIp,
+            dstIp = dnsIp,
+            srcPort = 54321,
+            dstPort = 53,
+            udpPayload = rawQueryPayload
+        )
+        val parsedPacket = DnsPacketCodec.parseIpv4UdpDnsPacket(rawIpUdpQuery, rawIpUdpQuery.size)
+        assertTrue(parsedPacket != null)
+        assertEquals(54321, parsedPacket!!.srcPort)
+        assertEquals(53, parsedPacket.dstPort)
+
+        val parsedQuestion = DnsPacketCodec.parseDnsQuery(parsedPacket.dnsPayload)
+        assertTrue(parsedQuestion != null)
+        assertEquals("app.chime.com", parsedQuestion!!.qName)
+        assertEquals(DnsPacketCodec.QTYPE_A, parsedQuestion.qType)
+
+        val blockedDnsReply = DnsPacketCodec.buildBlockedDnsResponse(parsedPacket.dnsPayload, parsedQuestion)
+        val wrappedReply = DnsPacketCodec.wrapUdpIpv4Response(
+            srcIp = parsedPacket.dstIp,
+            dstIp = parsedPacket.srcIp,
+            srcPort = 53,
+            dstPort = parsedPacket.srcPort,
+            udpPayload = blockedDnsReply
+        )
+        // Verify valid IPv4 header checksum evaluates to 0 over 20-byte header
+        assertEquals(0, DnsPacketCodec.computeIpv4Checksum(wrappedReply, 0, 20))
+        // Verify ANCOUNT = 1 and RDATA tail = 127.0.0.1
+        assertEquals(0, blockedDnsReply[6].toInt() and 0xFF)
+        assertEquals(1, blockedDnsReply[7].toInt() and 0xFF)
+        val n = blockedDnsReply.size
+        assertEquals(127, blockedDnsReply[n - 4].toInt() and 0xFF)
+        assertEquals(0, blockedDnsReply[n - 3].toInt() and 0xFF)
+        assertEquals(0, blockedDnsReply[n - 2].toInt() and 0xFF)
+        assertEquals(1, blockedDnsReply[n - 1].toInt() and 0xFF)
+
+        // 4. Verify AAAA -> ::1 and HTTPS (type 65) -> NODATA (0 answers)
+        val aaaaQuery = DnsPacketCodec.buildRawDnsQueryPayload("www.chase.com", 0x2222, DnsPacketCodec.QTYPE_AAAA)
+        val parsedAaaa = DnsPacketCodec.parseDnsQuery(aaaaQuery)!!
+        val aaaaReply = DnsPacketCodec.buildBlockedDnsResponse(aaaaQuery, parsedAaaa)
+        assertEquals(1, aaaaReply[7].toInt() and 0xFF)
+        assertEquals(1, aaaaReply[aaaaReply.size - 1].toInt() and 0xFF)
+
+        val httpsQuery = DnsPacketCodec.buildRawDnsQueryPayload("wellsfargo.com", 0x3333, DnsPacketCodec.QTYPE_HTTPS)
+        val parsedHttps = DnsPacketCodec.parseDnsQuery(httpsQuery)!!
+        val httpsReply = DnsPacketCodec.buildBlockedDnsResponse(httpsQuery, parsedHttps)
+        assertEquals(0, httpsReply[7].toInt() and 0xFF)
+
+        // 5. Real DNS telemetry & 2-year lock guard persistence in SecurityPrefs
+        val prefs = SecurityPrefs(context)
+        prefs.recordDnsStats(
+            handledCount = 42L,
+            blockedCount = 5L,
+            lastBlockedDomain = "app.chime.com",
+            lastBlockedAtMillis = 1_750_000_000_000L
+        )
+        val cfg = prefs.getConfig()
+        assertEquals(42L, cfg.vpnDnsQueriesHandled)
+        assertEquals(5L, cfg.vpnDnsQueriesBlocked)
+        assertEquals("app.chime.com", cfg.lastBlockedDnsDomain)
+
+        prefs.setDualPins("739150", "846209")
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+        assertFalse(prefs.setVpnDnsBlockerEnabled(false))
+        assertTrue(prefs.getConfig().isVpnDnsBlockerEnabled)
     }
 }

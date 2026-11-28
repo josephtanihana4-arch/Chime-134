@@ -18,12 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +87,9 @@ fun BlockedAppsScreen(
     onLaunchSafeBrowserInput: (String) -> Unit,
     onOpenExternalBrowser: () -> Unit,
     onExploreBanksOnInternet: (query: String, loadNextPage: Boolean) -> Unit,
+    onActivateVpnDnsShield: () -> Unit = {},
+    onSync24x7BankingHosts: () -> Unit = {},
+    onExport24x7HostsFile: () -> Unit = {},
     onUninstallApp: (String) -> Unit,
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
@@ -97,6 +104,7 @@ fun BlockedAppsScreen(
     var showDevicePickerDialog by remember { mutableStateOf(false) }
     var showCustomPkgDialog by remember { mutableStateOf(false) }
     var showAddBlockedLinkDialog by remember { mutableStateOf(false) }
+    var showHostsPreviewDialog by remember { mutableStateOf(false) }
 
     val filters = listOf(
         "All",
@@ -284,6 +292,204 @@ fun BlockedAppsScreen(
 
             if (activeTabIndex == 1) {
                 item {
+                    val domainCount = uiState.config.hostsDomainCount
+                    val entryCount = uiState.config.hostsEntryCount
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("hosts_24_7_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Shield,
+                                        contentDescription = null,
+                                        tint = EmeraldShield
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "24/7 All-Banking Hosts Blocker (127.0.0.1)",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = if (entryCount > 0) {
+                                                "$domainCount banking domains • $entryCount 127.0.0.1 entries • 00:00–23:59"
+                                            } else {
+                                                "Tap Sync 24/7 to write 127.0.0.1 entries for all banks"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SovereignGold
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = EmeraldShield.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = "24/7 RUN",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = EmeraldShield,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Resolves every banking website & www. subdomain to 127.0.0.1 over VaultLock's Zero-Slowdown DNS-Only VPN (10.111.222.2/32) and local hosts blocklist—so mobile data and Wi-Fi run at 100% native speed across Chrome, Firefox, Edge, Brave & all apps.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = (if (uiState.isVpnDnsRunning) EmeraldShield else SovereignGold).copy(alpha = 0.12f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    (if (uiState.isVpnDnsRunning) EmeraldShield else SovereignGold).copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.VpnKey,
+                                            contentDescription = null,
+                                            tint = if (uiState.isVpnDnsRunning) EmeraldShield else SovereignGold,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Column {
+                                            Text(
+                                                text = if (uiState.isVpnDnsRunning) {
+                                                    "DNS VPN Active • Full Data & Wi-Fi Speed"
+                                                } else {
+                                                    "Enable Zero-Slowdown Banking DNS VPN"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (uiState.isVpnDnsRunning) EmeraldShield else SovereignGold
+                                            )
+                                            val lastDns = uiState.config.lastBlockedDnsDomain
+                                            Text(
+                                                text = buildString {
+                                                    append("DNS Blocked: ${uiState.config.vpnDnsQueriesBlocked} / ${uiState.config.vpnDnsQueriesHandled} queries")
+                                                    if (lastDns.isNotBlank()) {
+                                                        append(" • Last: $lastDns")
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (!uiState.isVpnDnsRunning) {
+                                        Button(
+                                            onClick = onActivateVpnDnsShield,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = SovereignGold,
+                                                contentColor = ObsidianVoid
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.testTag("start_vpn_dns_tab_button")
+                                        ) {
+                                            Text("Start VPN", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "/32 LIVE",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = EmeraldShield
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showHostsPreviewDialog = true },
+                                    border = BorderStroke(1.dp, SovereignGold),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .testTag("view_24_7_hosts_button")
+                                ) {
+                                    Text(
+                                        text = "View 127.0.0.1",
+                                        color = SovereignGold,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onExport24x7HostsFile,
+                                    border = BorderStroke(1.dp, EmeraldShield),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .testTag("export_24_7_hosts_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = null,
+                                        tint = EmeraldShield,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Export .hosts",
+                                        color = EmeraldShield,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                                Button(
+                                    onClick = onSync24x7BankingHosts,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = EmeraldShield,
+                                        contentColor = ObsidianVoid
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(0.85f)
+                                        .height(44.dp)
+                                        .testTag("sync_24_7_hosts_tab_button")
+                                ) {
+                                    Text(
+                                        text = "Sync 24/7",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -315,7 +521,7 @@ fun BlockedAppsScreen(
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
-                                            text = "${uiState.forbiddenSites.size} verified bank sites blocked in listen • No DNS/VPS",
+                                            text = "${uiState.forbiddenSites.size} verified bank sites blocked in DNS & Listen • Full Wi-Fi/Data Speed",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = SovereignGold
                                         )
@@ -1030,6 +1236,54 @@ fun BlockedAppsScreen(
             onConfirm = { url ->
                 showAddBlockedLinkDialog = false
                 onRequestAdminAction(PendingAdminAction.AddCustomBlockedLink(url))
+            }
+        )
+    }
+
+    if (showHostsPreviewDialog) {
+        val previewContent = uiState.hostsFilePreview.ifBlank {
+            "# 24/7 All-Banking Hosts file not yet synced.\n# Tap Sync 24/7 to generate 127.0.0.1 entries."
+        }
+        AlertDialog(
+            onDismissRequest = { showHostsPreviewDialog = false },
+            title = { Text("24/7 Banking Hosts (127.0.0.1)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Active 24/7 nonstop hosts blocklist (${uiState.config.hostsEntryCount} entries):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SovereignGold
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp)
+                    ) {
+                        Text(
+                            text = previewContent,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .verticalScroll(rememberScrollState())
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showHostsPreviewDialog = false
+                    onExport24x7HostsFile()
+                }) {
+                    Text("Export File")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHostsPreviewDialog = false }) {
+                    Text("Close")
+                }
             }
         )
     }

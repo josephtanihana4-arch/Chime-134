@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCardOff
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -89,6 +92,9 @@ fun VaultDashboardScreen(
     onActivateDeviceAdmin: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestDefaultLinkGuard: () -> Unit = {},
+    onOpenBatteryOptimization: () -> Unit = {},
+    onActivateVpnDnsShield: () -> Unit = {},
+    onSync24x7BankingHosts: () -> Unit = {},
     onLogMonthlySavings: (amountCents: Long, note: String, monthNumber: Int) -> Unit = { _, _, _ -> },
     onDeleteSavingsDeposit: (Long) -> Unit = {},
     modifier: Modifier = Modifier
@@ -303,7 +309,11 @@ fun VaultDashboardScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val totalLayers = sys.readinessCount + if (uiState.isDefaultLinkGuardActive) 1 else 0
+                    val isVpnActive = sys.vpnDnsPermissionGranted && uiState.isVpnDnsRunning
+                    val totalLayers = sys.readinessCount +
+                        (if (uiState.isDefaultLinkGuardActive) 1 else 0) +
+                        (if (sys.ignoringBatteryOptimizations) 1 else 0) +
+                        (if (isVpnActive) 1 else 0)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -315,7 +325,7 @@ fun VaultDashboardScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "$totalLayers/5 OS & browser layers active",
+                                text = "$totalLayers/7 OS, DNS VPN, browser & 24/7 layers active",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -323,9 +333,29 @@ fun VaultDashboardScreen(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = if (totalLayers == 5) EmeraldShield else SovereignGold
+                            tint = if (totalLayers == 7) EmeraldShield else SovereignGold
                         )
                     }
+
+                    SystemPermissionRow(
+                        icon = Icons.Default.VpnKey,
+                        title = "DNS-Only Banking VPN (Full Data & Wi-Fi Speed)",
+                        subtitle = "Routes only 10.111.222.2/32 DNS queries to block all banks -> 127.0.0.1 while Wi-Fi & cellular data run at full speed.",
+                        isGranted = isVpnActive,
+                        actionLabel = if (sys.vpnDnsPermissionGranted) "Start VPN" else "Enable VPN",
+                        testTag = "perm_vpn_dns_button",
+                        onAction = onActivateVpnDnsShield
+                    )
+
+                    SystemPermissionRow(
+                        icon = Icons.Default.Bolt,
+                        title = "24/7 Unrestricted Battery (Doze Guard)",
+                        subtitle = "Keeps the 24/7 banking hosts, DNS VPN & foreground daemon running nonstop without Android sleeping it.",
+                        isGranted = sys.ignoringBatteryOptimizations,
+                        actionLabel = "Unrestrict",
+                        testTag = "perm_battery_unrestricted_button",
+                        onAction = onOpenBatteryOptimization
+                    )
 
                     SystemPermissionRow(
                         icon = Icons.Default.OpenInBrowser,
@@ -380,6 +410,161 @@ fun VaultDashboardScreen(
             }
         }
 
+        // 24/7 All-Banking Hosts Blocker & Background Watchdog Card
+        item {
+            val heartbeatText = if (config.last24x7HeartbeatMillis > 0L) {
+                eventFormatter.format(Date(config.last24x7HeartbeatMillis))
+            } else {
+                "Waiting for 24/7 service start"
+            }
+            val hostsEntryLabel = if (config.hostsEntryCount > 0) {
+                "${config.hostsEntryCount} hosts (127.0.0.1)"
+            } else {
+                "Syncing..."
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hosts_24_7_status_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = EmeraldShield
+                            )
+                            Column {
+                                Text(
+                                    text = "24/7 All-Banking Hosts Daemon",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "00:00–23:59 Nonstop • Zero off-hours unblocking",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SovereignGold
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = (if (uiState.isMonitorServiceRunning) EmeraldShield else SovereignGold).copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = if (uiState.isMonitorServiceRunning) "24/7 LIVE" else "STANDBY",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (uiState.isMonitorServiceRunning) EmeraldShield else SovereignGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CoveragePill(
+                            icon = Icons.Default.PublicOff,
+                            label = "127.0.0.1 Hosts",
+                            value = hostsEntryLabel,
+                            accent = EmeraldShield,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CoveragePill(
+                            icon = Icons.Default.History,
+                            label = "Watchdog & Heartbeat",
+                            value = "${if (uiState.isWatchdogScheduled) "Job OK" else "Pending"} • $heartbeatText",
+                            accent = SovereignGold,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CoveragePill(
+                            icon = Icons.Default.VpnKey,
+                            label = "DNS VPN (/32 Fast)",
+                            value = "${config.vpnDnsQueriesBlocked} blocked / ${config.vpnDnsQueriesHandled}",
+                            accent = if (uiState.isVpnDnsRunning) EmeraldShield else SovereignGold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val lastDnsLabel = config.lastBlockedDnsDomain.ifBlank { "Full Data & Wi-Fi Speed" }
+                        CoveragePill(
+                            icon = Icons.Default.Shield,
+                            label = if (uiState.isVpnDnsRunning) "Tunnel Mode" else "VPN Status",
+                            value = lastDnsLabel,
+                            accent = EmeraldShield,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!uiState.isVpnDnsRunning) {
+                            Button(
+                                onClick = onActivateVpnDnsShield,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldShield,
+                                    contentColor = ObsidianVoid
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .testTag("start_vpn_dns_dashboard_button")
+                            ) {
+                                Text(
+                                    text = "Start DNS VPN",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onSync24x7BankingHosts,
+                            border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("sync_24_7_hosts_dashboard_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = null,
+                                tint = EmeraldShield,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = "Sync 24/7 Hosts",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = EmeraldShield
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Banking & Prepaid Block Coverage + 2-Year Quarterly Timeline
         item {
             Surface(
@@ -407,7 +592,7 @@ fun VaultDashboardScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "Real OS & HTTP/HTTPS URL blocking — zero VPN/DNS, zero simulation",
+                                text = "Real OS + DNS-only /32 VPN (0% cellular & Wi-Fi slowdown)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

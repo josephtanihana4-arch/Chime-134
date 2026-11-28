@@ -71,6 +71,7 @@ class BlockerMonitorService : Service() {
         ensureNotificationChannel()
         registerDynamicInstallReceiver()
         registerClipboardListener()
+        WatchdogScheduler.ensure24x7WatchdogScheduled(this)
     }
 
     private fun registerClipboardListener() {
@@ -131,6 +132,7 @@ class BlockerMonitorService : Service() {
         }
 
         isRunning = true
+        WatchdogScheduler.ensure24x7WatchdogScheduled(this)
         startAsForeground(buildNotification(isReady = SystemPermissionsHelper.hasUsageStatsPermission(this)))
 
         if (intent?.action == ACTION_SHOW_TAMPER_SHIELD) {
@@ -154,6 +156,8 @@ class BlockerMonitorService : Service() {
         super.onTaskRemoved(rootIntent)
         val config = repository.securityPrefs.getConfig()
         if (config.hasActiveTwoYearLock || config.isProtectionActive) {
+            WatchdogScheduler.scheduleImmediateRestartAlarm(applicationContext)
+            WatchdogScheduler.ensure24x7WatchdogScheduled(applicationContext)
             start(applicationContext)
         }
     }
@@ -186,11 +190,33 @@ class BlockerMonitorService : Service() {
             launch {
                 repository.forbiddenSiteRules.collect { rules ->
                     cachedForbiddenSiteRules = rules.toSet()
+                    val cfg = repository.securityPrefs.getConfig()
+                    val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+                        context = this@BlockerMonitorService,
+                        extraRules = cachedForbiddenSiteRules + cfg.customBlockedUrls + cfg.learnedBankPortals
+                    )
+                    repository.securityPrefs.recordHostsSyncStats(
+                        domainCount = syncStatus.uniqueDomainCount,
+                        entryCount = syncStatus.hostEntryCount,
+                        syncedAtMillis = syncStatus.lastSyncedMillis
+                    )
                 }
             }
 
             cachedBlockedPackages = repository.getActiveBlockedPackages()
             cachedForbiddenSiteRules = repository.getAllForbiddenSiteRules()
+            val initialCfg = repository.securityPrefs.getConfig()
+            val initialHostsSync = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+                context = this@BlockerMonitorService,
+                extraRules = cachedForbiddenSiteRules + initialCfg.customBlockedUrls + initialCfg.learnedBankPortals
+            )
+            repository.securityPrefs.recordHostsSyncStats(
+                domainCount = initialHostsSync.uniqueDomainCount,
+                entryCount = initialHostsSync.hostEntryCount,
+                syncedAtMillis = initialHostsSync.lastSyncedMillis
+            )
+            repository.securityPrefs.record24x7Heartbeat()
+
             var lastReadyState = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
             var scanTickCount = 0
 
@@ -217,6 +243,14 @@ class BlockerMonitorService : Service() {
                 }
 
                 if (scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {
+                    WatchdogScheduler.ensure24x7WatchdogScheduled(this@BlockerMonitorService)
+                    repository.securityPrefs.record24x7Heartbeat()
+                    if (config.isVpnDnsBlockerEnabled &&
+                        BankingDnsVpnService.isPrepared(this@BlockerMonitorService) &&
+                        !BankingDnsVpnService.isRunning
+                    ) {
+                        BankingDnsVpnService.start(this@BlockerMonitorService)
+                    }
                     val detectedBrowsers = DeviceAppScanner.getInstalledBrowserPackageSet(this@BlockerMonitorService)
                     cachedBrowserPackages = detectedBrowsers
                     if (config.isInstallBlockerEnabled) {
@@ -225,6 +259,20 @@ class BlockerMonitorService : Service() {
                             installedLaunchers = installedApps,
                             learnedHabitTerms = config.learnedHabitTerms,
                             detectedBrowserPackages = detectedBrowsers
+                        )
+                    }
+                    // Verify 24/7 hosts blocklist stays intact on disk every scan cycle (zero off-hours removal)
+                    if (BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
+                        !BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
+                    ) {
+                        val repaired = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+                            context = this@BlockerMonitorService,
+                            extraRules = cachedForbiddenSiteRules + config.customBlockedUrls + config.learnedBankPortals
+                        )
+                        repository.securityPrefs.recordHostsSyncStats(
+                            domainCount = repaired.uniqueDomainCount,
+                            entryCount = repaired.hostEntryCount,
+                            syncedAtMillis = repaired.lastSyncedMillis
                         )
                     }
                 }
@@ -681,6 +729,8 @@ class BlockerMonitorService : Service() {
 
     private fun stopMonitoringAndSelf() {
         isRunning = false
+        WatchdogScheduler.cancelWatchdog(this)
+        BankingDnsVpnService.stop(this)
         if (::overlayShieldWindow.isInitialized) {
             overlayShieldWindow.dismiss()
         }
@@ -701,16 +751,18 @@ class BlockerMonitorService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val hostsEntryCount = repository.securityPrefs.getConfig().hostsEntryCount
 
         val title = if (isReady) {
-            "VaultLock Active Protection"
+            "VaultLock 24/7 Active Guard"
         } else {
-            "VaultLock: Usage Access Needed"
+            "VaultLock 24/7: Usage Access Needed"
         }
         val text = if (isReady) {
-            "Chime, banking apps, Yahoo Mail & Admin Settings are actively locked for your 2-year savings lock."
+            val hostsInfo = if (hostsEntryCount > 0) " • $hostsEntryCount banking hosts (127.0.0.1)" else ""
+            "24/7 nonstop guard locking all banking sites, Chime, banks & Yahoo Mail$hostsInfo."
         } else {
-            "Tap to grant Usage Access so VaultLock can detect and block Chime, banks & Yahoo Mail."
+            "Tap to grant Usage Access so VaultLock can enforce 24/7 banking app & hosts blocking."
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)

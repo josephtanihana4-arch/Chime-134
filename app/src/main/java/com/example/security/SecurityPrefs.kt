@@ -34,7 +34,16 @@ data class VaultSecurityConfig(
     val learnedBankPortals: Set<String> = DEFAULT_LEARNED_PORTALS,
     val learnedHabitTerms: Set<String> = DEFAULT_HABIT_TERMS,
     val learnedHabitCounts: Map<String, Int> = emptyMap(),
-    val preferredBrowserPackage: String = ""
+    val preferredBrowserPackage: String = "",
+    val last24x7HeartbeatMillis: Long = 0L,
+    val hostsDomainCount: Int = 0,
+    val hostsEntryCount: Int = 0,
+    val hostsLastSyncedMillis: Long = 0L,
+    val isVpnDnsBlockerEnabled: Boolean = true,
+    val vpnDnsQueriesHandled: Long = 0L,
+    val vpnDnsQueriesBlocked: Long = 0L,
+    val lastBlockedDnsDomain: String = "",
+    val lastBlockedDnsAtMillis: Long = 0L
 ) {
     companion object {
         val DEFAULT_BLOCKED_LOGIN_URLS: Set<String> = setOf("app.chime.com/login")
@@ -408,6 +417,15 @@ class SecurityPrefs(context: Context) {
         return true
     }
 
+    fun setVpnDnsBlockerEnabled(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
+        prefs.edit().putBoolean(KEY_VPN_DNS_BLOCKER_ENABLED, enabled).apply()
+        emitUpdate()
+        return true
+    }
+
     fun setAutoRelockEveryTwoYears(enabled: Boolean): Boolean {
         if (!enabled && readConfig().hasActiveTwoYearLock) {
             return false
@@ -639,6 +657,43 @@ class SecurityPrefs(context: Context) {
         return normalized
     }
 
+    fun record24x7Heartbeat(timestampMillis: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_24_7_HEARTBEAT, timestampMillis).apply()
+        emitUpdate()
+    }
+
+    fun recordHostsSyncStats(
+        domainCount: Int,
+        entryCount: Int,
+        syncedAtMillis: Long = System.currentTimeMillis()
+    ) {
+        prefs.edit()
+            .putInt(KEY_HOSTS_DOMAIN_COUNT, domainCount.coerceAtLeast(0))
+            .putInt(KEY_HOSTS_ENTRY_COUNT, entryCount.coerceAtLeast(0))
+            .putLong(KEY_HOSTS_LAST_SYNCED, syncedAtMillis)
+            .apply()
+        emitUpdate()
+    }
+
+    fun recordDnsStats(
+        handledCount: Long,
+        blockedCount: Long,
+        lastBlockedDomain: String? = null,
+        lastBlockedAtMillis: Long? = null
+    ) {
+        val editor = prefs.edit()
+            .putLong(KEY_VPN_DNS_HANDLED, handledCount.coerceAtLeast(0L))
+            .putLong(KEY_VPN_DNS_BLOCKED, blockedCount.coerceAtLeast(0L))
+        if (!lastBlockedDomain.isNullOrBlank()) {
+            editor.putString(KEY_VPN_LAST_BLOCKED_DOMAIN, lastBlockedDomain.trim().lowercase())
+        }
+        if (lastBlockedAtMillis != null && lastBlockedAtMillis > 0L) {
+            editor.putLong(KEY_VPN_LAST_BLOCKED_AT, lastBlockedAtMillis)
+        }
+        editor.apply()
+        emitUpdate()
+    }
+
     private fun addTwoYears(timeMillis: Long): Long {
         return Calendar.getInstance().apply {
             this.timeInMillis = timeMillis
@@ -672,7 +727,16 @@ class SecurityPrefs(context: Context) {
             learnedBankPortals = getLearnedBankLoginPortals(),
             learnedHabitTerms = getLearnedHabitTerms(),
             learnedHabitCounts = getLearnedHabitCounts(),
-            preferredBrowserPackage = getPreferredBrowserPackage()
+            preferredBrowserPackage = getPreferredBrowserPackage(),
+            last24x7HeartbeatMillis = prefs.getLong(KEY_LAST_24_7_HEARTBEAT, 0L),
+            hostsDomainCount = prefs.getInt(KEY_HOSTS_DOMAIN_COUNT, 0),
+            hostsEntryCount = prefs.getInt(KEY_HOSTS_ENTRY_COUNT, 0),
+            hostsLastSyncedMillis = prefs.getLong(KEY_HOSTS_LAST_SYNCED, 0L),
+            isVpnDnsBlockerEnabled = prefs.getBoolean(KEY_VPN_DNS_BLOCKER_ENABLED, true),
+            vpnDnsQueriesHandled = prefs.getLong(KEY_VPN_DNS_HANDLED, 0L),
+            vpnDnsQueriesBlocked = prefs.getLong(KEY_VPN_DNS_BLOCKED, 0L),
+            lastBlockedDnsDomain = prefs.getString(KEY_VPN_LAST_BLOCKED_DOMAIN, null).orEmpty(),
+            lastBlockedDnsAtMillis = prefs.getLong(KEY_VPN_LAST_BLOCKED_AT, 0L)
         )
     }
 
@@ -708,6 +772,15 @@ class SecurityPrefs(context: Context) {
         private const val KEY_LEARNED_HABIT_TERMS = "learned_habit_terms"
         private const val KEY_LEARNED_HABIT_COUNTS = "learned_habit_counts"
         private const val KEY_PREFERRED_BROWSER_PACKAGE = "preferred_browser_package"
+        private const val KEY_LAST_24_7_HEARTBEAT = "last_24_7_heartbeat_millis"
+        private const val KEY_HOSTS_DOMAIN_COUNT = "hosts_domain_count"
+        private const val KEY_HOSTS_ENTRY_COUNT = "hosts_entry_count"
+        private const val KEY_HOSTS_LAST_SYNCED = "hosts_last_synced_millis"
+        private const val KEY_VPN_DNS_BLOCKER_ENABLED = "vpn_dns_blocker_enabled"
+        private const val KEY_VPN_DNS_HANDLED = "vpn_dns_handled"
+        private const val KEY_VPN_DNS_BLOCKED = "vpn_dns_blocked"
+        private const val KEY_VPN_LAST_BLOCKED_DOMAIN = "vpn_last_blocked_domain"
+        private const val KEY_VPN_LAST_BLOCKED_AT = "vpn_last_blocked_at_millis"
         private const val MAX_ATTEMPTS_BEFORE_COOLDOWN = 5
     }
 }

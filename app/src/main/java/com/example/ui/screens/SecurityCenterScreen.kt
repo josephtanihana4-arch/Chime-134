@@ -219,8 +219,21 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
+                        title = "Zero-Slowdown Banking DNS VPN (/32)",
+                        subtitle = "Routes only DNS queries (10.111.222.2/32) to resolve banking domains to 127.0.0.1 while mobile data and Wi-Fi run natively at full speed.",
+                        checked = config.isVpnDnsBlockerEnabled,
+                        testTag = "switch_vpn_dns_blocker",
+                        onToggle = {
+                            onRequestAdminAction(
+                                PendingAdminAction.SetVpnDnsBlocker(!config.isVpnDnsBlockerEnabled)
+                            )
+                        }
+                    )
+
+                    SecurityToggleRow(
+                        icon = Icons.Default.PublicOff,
                         title = "Link Guard & Play Store Browser Shield",
-                        subtitle = "Works with ANY Play Store third-party browser APK (Chrome, Samsung Internet, Firefox, Brave, Opera, Edge, DuckDuckGo, Vivaldi, etc.) with zero built-in browser and zero VPN/DNS. Learns banking habits in 1 try and blocks every repeat locally.",
+                        subtitle = "Works with ANY Play Store third-party browser APK (Chrome, Samsung Internet, Firefox, Brave, Opera, Edge, DuckDuckGo, Vivaldi, etc.) with zero built-in browser. Learns banking habits in 1 try and blocks every repeat locally.",
                         checked = config.isOnlineBankingWebBlockerEnabled,
                         testTag = "switch_online_banking_web_blocker",
                         onToggle = {
@@ -233,7 +246,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
                         title = "Google Research Engineering & AI Studio Blocker",
-                        subtitle = "Blocks Google Research (research.google, colab), DeepMind, Labs, AI Studio, and Vertex AI links routed through Link Guard & third-party Play Store browsers without VPN or DNS simulation.",
+                        subtitle = "Blocks Google Research (research.google, colab), DeepMind, Labs, AI Studio, and Vertex AI links routed through DNS-Only VPN, Link Guard & Play Store browsers with zero simulation.",
                         checked = config.isAiStudioWebBlockerEnabled,
                         testTag = "switch_ai_studio_web_blocker",
                         onToggle = {
