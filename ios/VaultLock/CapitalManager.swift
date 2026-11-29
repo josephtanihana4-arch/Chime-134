@@ -25,7 +25,7 @@ public class CapitalManager: ObservableObject {
     private let kCapitalGoal = "vl_capital_goal_cents"
 
     @Published public var deposits: [CapitalDeposit] = []
-    @Published public var capitalGoalCents: Int64 = 2400000 // $24,000 default 2-year goal ($1,000/mo)
+    @Published public var capitalGoalCents: Int64 = 300000 // $3,000 default 3-month goal ($1,000/mo)
 
     private init() {
         loadDeposits()
@@ -51,7 +51,7 @@ public class CapitalManager: ObservableObject {
     public func addCapitalDeposit(monthNumber: Int, amountCents: Int64, note: String) {
         guard amountCents > 0 else { return }
         let newDeposit = CapitalDeposit(
-            monthNumber: max(1, min(24, monthNumber)),
+            monthNumber: max(1, min(3, monthNumber)),
             amountCents: amountCents,
             note: note.isEmpty ? "Month \(monthNumber) Capital Deposit" : note,
             timestamp: Int64(Date().timeIntervalSince1970 * 1000)

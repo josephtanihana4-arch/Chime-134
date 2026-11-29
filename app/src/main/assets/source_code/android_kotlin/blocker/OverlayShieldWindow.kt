@@ -385,7 +385,7 @@ class OverlayShieldWindow(context: Context) {
         val remainingMs = (lockEndMillis - now).coerceAtLeast(0L)
         val daysLeft = remainingMs / (1000L * 60 * 60 * 24)
         val hoursLeft = (remainingMs / (1000L * 60 * 60)) % 24
-        val unitLabel = if (isCalAbleShield) "6-Month Lock" else "2-Year Lock"
+        val unitLabel = if (isCalAbleShield) "3-Month CalABLE Lock" else "3-Month Lock"
         val dateStr = if (lockEndMillis > 0L) {
             SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(lockEndMillis))
         } else {
@@ -394,22 +394,22 @@ class OverlayShieldWindow(context: Context) {
 
         badgeText?.text = when {
             isTamperShield -> "PHONE SETTINGS & RESET GUARD"
-            isCalAbleShield -> "CALABLE & GOV SAVINGS 6-MONTH SHIELD"
-            else -> "VAULTLOCK 2-YEAR SHIELD ACTIVE"
+            isCalAbleShield -> "CALABLE & GOV SAVINGS 3-MONTH SHIELD"
+            else -> "VAULTLOCK 3-MONTH SHIELD ACTIVE"
         }
         titleText?.text = blockedAppName
         detailText?.text = when {
             isTamperShield ->
                 "Phone Settings, Factory Reset, App Reset / Clear Data / Force Stop, and Uninstall are locked. Only Bluetooth Settings and OS Software Update Settings stay open forever."
             isCalAbleShield ->
-                "Access to CalABLE and government ABLE savings account apps and web portals is blocked under your recurring 6-month lock unit (auto-locks per 6 months)."
+                "Access to CalABLE and government ABLE savings account apps and web portals is blocked under your recurring 3-month lock unit (auto-locks per 3 months)."
             else ->
-                "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
+                "Access to this banking app, prepaid bank, or recovery email is blocked under your active 3-month VaultLock commitment."
         }
         bluetoothButton?.visibility = if (isTamperShield) View.VISIBLE else View.GONE
         updateButton?.visibility = if (isTamperShield) View.VISIBLE else View.GONE
         countdownText?.text = if (remainingMs > 0L) {
-            val cycleRate = if (isCalAbleShield) "Auto-locks per 6 months" else "Auto-locks per 2 years"
+            val cycleRate = "Auto-locks per 3 months"
             "${daysLeft}d ${hoursLeft}h remaining • $cycleRate ($dateStr)"
         } else {
             "$unitLabel Term Complete"

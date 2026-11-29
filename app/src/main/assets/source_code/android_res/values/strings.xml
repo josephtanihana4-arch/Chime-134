@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">VaultLock</string>
     <string name="device_admin_label">VaultLock Protection Guard</string>
-    <string name="device_admin_description">Prevents uninstalling or deactivating VaultLock during your 2-year banking lock (auto-locks per 2 years).</string>
+    <string name="device_admin_description">Prevents uninstalling or deactivating VaultLock during your 3-month banking lock (auto-locks per 3 months).</string>
     <string name="notification_channel_name">VaultLock Active Guard</string>
-    <string name="notification_channel_desc">Keeps real-time banking and Yahoo Mail blocking active during your 2-year savings lock.</string>
+    <string name="notification_channel_desc">Keeps real-time banking and Yahoo Mail blocking active during your 3-month savings lock.</string>
 </resources>

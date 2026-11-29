@@ -57,10 +57,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.credentials.CredentialManager
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,10 +90,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.remote.VaultCloudRepository
 import com.example.data.repository.VaultRepository
 import com.example.security.PermissionSetupTarget
 import com.example.security.SystemPermissionsHelper
 import com.example.ui.VaultViewModel
+import com.example.ui.auth.GoogleAuthScreen
+import com.example.ui.auth.signOutFromFirebase
 import com.example.ui.components.ADMIN_PIN_LENGTH
 import com.example.ui.components.NumericPinPad
 import com.example.ui.components.PinChallengeDialog
@@ -163,29 +171,69 @@ fun VaultLockRoot(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val vaultViewModel: VaultViewModel = viewModel(
-        factory = viewModelFactory {
-            initializer {
-                VaultViewModel(
-                    appContext = appContext,
-                    repository = VaultRepository.getInstance(appContext)
-                )
-            }
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
         }
-    )
-    VaultLockApp(
-        viewModel = vaultViewModel,
-        externalUrlRequest = externalUrlRequest,
-        onExternalUrlConsumed = onExternalUrlConsumed,
-        openGamesHubRequest = openGamesHubRequest,
-        onGamesHubConsumed = onGamesHubConsumed
-    )
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val signedInUser = currentUser
+    if (signedInUser == null) {
+        GoogleAuthScreen(
+            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+        )
+    } else {
+        val uid = signedInUser.uid
+        key(uid) {
+            val cloudRepository = remember(uid, appContext) {
+                VaultCloudRepository(appContext)
+            }
+            val vaultViewModel: VaultViewModel = viewModel(
+                key = uid,
+                factory = viewModelFactory {
+                    initializer {
+                        VaultViewModel(
+                            appContext = appContext,
+                            repository = VaultRepository.getInstance(appContext),
+                            cloudRepository = cloudRepository,
+                            authenticatedUserId = uid
+                        )
+                    }
+                }
+            )
+            VaultLockApp(
+                viewModel = vaultViewModel,
+                userEmail = signedInUser.email.orEmpty(),
+                onSignOut = {
+                    signOutFromFirebase(
+                        credentialManager = credentialManager,
+                        scope = scope,
+                        onBeforeAuthSignOut = { vaultViewModel.detachCloudListeners() },
+                        onSignOutComplete = { currentUser = null }
+                    )
+                },
+                externalUrlRequest = externalUrlRequest,
+                onExternalUrlConsumed = onExternalUrlConsumed,
+                openGamesHubRequest = openGamesHubRequest,
+                onGamesHubConsumed = onGamesHubConsumed
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultLockApp(
     viewModel: VaultViewModel,
+    userEmail: String = "",
+    onSignOut: () -> Unit = {},
     externalUrlRequest: String? = null,
     onExternalUrlConsumed: () -> Unit = {},
     openGamesHubRequest: Boolean = false,
@@ -194,6 +242,7 @@ fun VaultLockApp(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
     val pendingAction by viewModel.pendingAction.collectAsStateWithLifecycle()
     val pinError by viewModel.pinError.collectAsStateWithLifecycle()
     val showNewCyclePinDialog by viewModel.showNewCyclePinDialog.collectAsStateWithLifecycle()
@@ -739,6 +788,10 @@ fun VaultLockApp(
                                 onExport2GbVaultZip = {
                                     export2GbCodeZipLauncher.launch("vaultlock_2_5gb_download_store.zip")
                                 },
+                                userEmail = userEmail,
+                                cloudSyncState = cloudSyncState,
+                                onSyncCloudNow = { viewModel.syncVaultToCloudNow() },
+                                onSignOut = onSignOut,
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }
@@ -761,9 +814,9 @@ fun VaultLockApp(
             subtitle = action.promptSubtitle,
             badgeLabel = if (action.requiresMasterPin) "Vault Master PIN" else "Separate In-App PIN",
             oneTimeWarning = if (action.requiresMasterPin) {
-                "2-year cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
+                "3-month cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
             } else {
-                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock stay locked per 2 years (installing apps remains allowed)."
+                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock stay locked per 3 months (installing apps remains allowed)."
             },
             errorMessage = pinError,
             onDismiss = { viewModel.dismissPinChallenge() },
@@ -775,7 +828,7 @@ fun VaultLockApp(
         ChangePinModal(
             onDismiss = { viewModel.dismissNewCyclePinDialog() },
             onNewPinsConfirmed = { newMasterPin, newSeparatePin ->
-                viewModel.completeNewTwoYearCyclePin(newMasterPin, newSeparatePin)
+                viewModel.completeNewThreeMonthCyclePin(newMasterPin, newSeparatePin)
             }
         )
     }

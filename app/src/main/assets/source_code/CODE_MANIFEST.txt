@@ -1,43 +1,47 @@
 # VaultLock All Project Files in APK Manifest (2.5 GB Download & Code Store)
-# Total Files: 104 | Total Bundle Bytes: 7121470
+# Total Files: 110 | Total Bundle Bytes: 7231709
 # Allocated On-Device Download & Code Store: 2560 MB (2684354560 bytes)
 
-[Android Kotlin] android_kotlin/MainActivity.kt | 44592 bytes | SHA256: dc7ffbcee3b29b80918b3a12865b9426ca5bfd4f2876a8bb624d1cff43e91c2b
-[Android Kotlin] android_kotlin/blocker/BankingDnsVpnService.kt | 26584 bytes | SHA256: 6814abc873e89424ffd982dee172cd2db6662dbed66840382d53efcaf25ce495
+[Android Kotlin] android_kotlin/MainActivity.kt | 46915 bytes | SHA256: ff5c61d85062e9cfa9487b2e24905c3078308636e03a64bf8ac823afd2b74e25
+[Android Kotlin] android_kotlin/blocker/BankingDnsVpnService.kt | 26598 bytes | SHA256: 3e077bdd9bdf0998718ee0c0d08094dce3cde47174222dbaa4c9f90cdcc5b629
 [Android Kotlin] android_kotlin/blocker/BankingHostsBlockerEngine.kt | 8647 bytes | SHA256: af4e8560ad28ffe65ace6547a59460fe03fb02590c14011718a6265fac468c6f
-[Android Kotlin] android_kotlin/blocker/BlockedOverlayActivity.kt | 27092 bytes | SHA256: aa113c3c6042b581ce9bb2fcc89f64e6fff47a41d06ba708397bc6b6dbd6c2f3
-[Android Kotlin] android_kotlin/blocker/BlockerMonitorService.kt | 48404 bytes | SHA256: 64c572b5d88a7cd766b25254e55b4e925edcd3a664a827879600b1b14d735655
-[Android Kotlin] android_kotlin/blocker/BlockerWatchdogJobService.kt | 5086 bytes | SHA256: 04bb79ed27cc58ac0563ad1cbb4c0878bea85103003c7697836250091e2a61e4
-[Android Kotlin] android_kotlin/blocker/BootCompletedReceiver.kt | 1419 bytes | SHA256: c5dc90f7810838988d854f736518cf95f365daf4b2796880bcd054d37150ce14
+[Android Kotlin] android_kotlin/blocker/BlockedOverlayActivity.kt | 27164 bytes | SHA256: 2d0722bfe1fbaae00bdefaad5f235b5bf6639014b94d9b9cf9799dcac1cc9a69
+[Android Kotlin] android_kotlin/blocker/BlockerMonitorService.kt | 48437 bytes | SHA256: 40009fd7d693a4d61fa418a131e3eb867b7e8996b59dd2380f6769c20a78011d
+[Android Kotlin] android_kotlin/blocker/BlockerWatchdogJobService.kt | 5276 bytes | SHA256: 6cbd146bdfe946c36d530630c0148af937577f988264eeabc6f5ad717746aec8
+[Android Kotlin] android_kotlin/blocker/BootCompletedReceiver.kt | 1574 bytes | SHA256: ba25307dde6339fffc888b22ce678f95d37f060dc6053b6e6c5f2c1998054f8c
 [Android Kotlin] android_kotlin/blocker/DnsPacketCodec.kt | 15776 bytes | SHA256: d21a2c76eee980be6f1687201e42783291af5044fd90aff2c34f3c1f736c5e6a
-[Android Kotlin] android_kotlin/blocker/LinkGuardActivity.kt | 10687 bytes | SHA256: 477ae9d917484ab3232a88551982f0575ff0f669e07847ddc3a62e0d7c8bdb0e
-[Android Kotlin] android_kotlin/blocker/OverlayShieldWindow.kt | 16664 bytes | SHA256: f3e3bbd24e2efd69fc5dc07fde09c9005586d06a922bb6d4517b1045694789db
+[Android Kotlin] android_kotlin/blocker/LinkGuardActivity.kt | 10699 bytes | SHA256: 2fedc3687b285dd38bff82d760ccf3ad2297e2bcb5b0eabe612aa01c6caf8ce7
+[Android Kotlin] android_kotlin/blocker/OverlayShieldWindow.kt | 16624 bytes | SHA256: 07f415aa3f001057155a7f93efc63c8adcaf7d480ba62dcdfab8fd590933607e
 [Android Kotlin] android_kotlin/blocker/PackageInstallReceiver.kt | 1598 bytes | SHA256: 463af09692ca223a33e14fccaef56a4173ae4f0333ce39733836a44e2bb466e2
 [Android Kotlin] android_kotlin/blocker/WebBlockFilter.kt | 43973 bytes | SHA256: 25d44aad30e6c3544f630f0eb3d7c5ae5ad3b2d83c79136baac4485f29d36200
-[Android Kotlin] android_kotlin/data/catalog/BankingAppCatalog.kt | 45165 bytes | SHA256: 7e0ed4e8a5c22af75271ba361f11be0440580c4797db5d3a80a0965a7d9cf4d4
+[Android Kotlin] android_kotlin/data/catalog/BankingAppCatalog.kt | 45165 bytes | SHA256: aa77093a5426e75ad657f5adbc329dc4631eed07962423799dd47daeacc4d916
 [Android Kotlin] android_kotlin/data/catalog/EmbeddedCodeCatalog.kt | 6201 bytes | SHA256: 52a0bdfbc060b6cf48b5d95e23ca5d8dd45e73778d2860147bfa2072004441d6
-[Android Kotlin] android_kotlin/data/catalog/GlobalBankDirectory.kt | 33949 bytes | SHA256: ca8dfb934768e45d657a7ded2d35646a5c366b13896fb75e85a587e32ff6f61b
+[Android Kotlin] android_kotlin/data/catalog/GlobalBankDirectory.kt | 33949 bytes | SHA256: 04e1e3e6c3051b80a673a2f2727ee0ae45b64355ca3d262375001b232b46c707
 [Android Kotlin] android_kotlin/data/catalog/PersistentCodeStoreManager.kt | 14225 bytes | SHA256: 160d3d75cf790ff690e41fcfd9facb7bfa5d4c214be90d3b672b6d0a79fda0bd
 [Android Kotlin] android_kotlin/data/db/VaultDao.kt | 3594 bytes | SHA256: c68cb17c5a5bb846bc633c8eb839c866771ce597ef8a86ee46ab824e4109dd34
 [Android Kotlin] android_kotlin/data/db/VaultDatabase.kt | 1898 bytes | SHA256: abcfdc3983eee1cbbe3f99cc5132e7bd4eb4b9ba6eee11cfad99f1f79e50c8ff
 [Android Kotlin] android_kotlin/data/db/VaultEntities.kt | 1261 bytes | SHA256: 5aaf18093b8c959e4c68459a3e4bd9fe3bb85482da397e40ab686e82d2148e93
 [Android Kotlin] android_kotlin/data/network/InternetBankExplorer.kt | 22997 bytes | SHA256: b1bfca58488b6a30a0c4aadcfed0534d2fae2e10da45280a628dc8d8bc50b3a9
-[Android Kotlin] android_kotlin/data/repository/VaultRepository.kt | 20713 bytes | SHA256: 432b4c80c1eabe7ec51f8a07d292ed594ee92feef9802e24252f51c9598ab8b5
-[Android Kotlin] android_kotlin/security/BlockerDeviceAdminReceiver.kt | 4151 bytes | SHA256: 64f168bafaa71b92c4d652c2761e978630bef5c73994e28f1aac8eb462a9bb23
+[Android Kotlin] android_kotlin/data/remote/FirestoreErrorHandler.kt | 1756 bytes | SHA256: 88930a097d4a70323a3794805a7aed555b21ac737050bd546baeff5dbcfc40b4
+[Android Kotlin] android_kotlin/data/remote/FirestoreSyncModels.kt | 3286 bytes | SHA256: 73f446a7ed02dfa20a85fa0b4a556539d01059b5dfa3669d71fd59bc997d3acb
+[Android Kotlin] android_kotlin/data/remote/VaultCloudRepository.kt | 23694 bytes | SHA256: e7c27d3767454f89529db245dfcb232b8dbc3b15cda0a7c3af828c7b585a030a
+[Android Kotlin] android_kotlin/data/repository/VaultRepository.kt | 20714 bytes | SHA256: 9dbb168d863d79cbbdb9c939b080ada642e2487e9f7521bfe6d02e5505435a0f
+[Android Kotlin] android_kotlin/security/BlockerDeviceAdminReceiver.kt | 4241 bytes | SHA256: f81dba3dda5d001228a4f8f8e32ede8b1b9d3556053db8ca41dbfb97a93ebb2f
 [Android Kotlin] android_kotlin/security/LocationSecurityMonitor.kt | 6020 bytes | SHA256: 000c23648a76c53ee00b65c3a366284d64656ba1f70c684a7cec43e452dcb4ef
 [Android Kotlin] android_kotlin/security/LocationTelemetryHelper.kt | 5012 bytes | SHA256: d0d103727aa30dd446c93164429e0d872e6b5c6d754dbc4f3a961b5765d0cdc7
 [Android Kotlin] android_kotlin/security/PinHasher.kt | 1823 bytes | SHA256: a88a4d99167a1c05133a82a8988271b134e3fc2ddd2926f16f388a5c3443f085
-[Android Kotlin] android_kotlin/security/SecurityPrefs.kt | 41093 bytes | SHA256: 6ff40e85fb4f72ae01dafb3275a6962e49ad26aca32daff9c8d576eae72d09db
-[Android Kotlin] android_kotlin/security/SystemPermissionsHelper.kt | 10927 bytes | SHA256: 1a7bb702100e65d433d5beb200d9273ba2001ee6c1a7706ad2eabdb44974ed3f
-[Android Kotlin] android_kotlin/ui/VaultViewModel.kt | 84053 bytes | SHA256: 7052a2e4be0a27012a7a6aed5eacccafb4f3da9f73cefe212225f6cc1781c230
+[Android Kotlin] android_kotlin/security/SecurityPrefs.kt | 42696 bytes | SHA256: 9c7b34dca02baefabbdf03117af61b1dece38fa8adee125c6c485a418752550f
+[Android Kotlin] android_kotlin/security/SystemPermissionsHelper.kt | 10929 bytes | SHA256: 4ca42ffc0375b6fda6875aad464ddf8dcebad73ce5bb79463741077e14294020
+[Android Kotlin] android_kotlin/ui/VaultViewModel.kt | 90464 bytes | SHA256: ab3d9d56a4ff3d3fb88edcc543b1a8c622e0f4a5b0113d74d6a58ee89ecd25ef
+[Android Kotlin] android_kotlin/ui/auth/GoogleAuthScreen.kt | 14931 bytes | SHA256: a41cf4a795013a3502e20380e42b5a093a0d5e3bfa61e14aa0e2925e211d5cf8
 [Android Kotlin] android_kotlin/ui/components/PinComponents.kt | 14096 bytes | SHA256: fabe525d1c29dc91e248d6296946b8a215dd8e479a540f20e11b0b328232bb4c
-[Android Kotlin] android_kotlin/ui/components/UsageGuideVideoPlayer.kt | 21828 bytes | SHA256: 512419e991143672505971a54c61e2e48bcd2577d5b75326ed9ab14ae5a08064
-[Android Kotlin] android_kotlin/ui/screens/BlockedAppsScreen.kt | 87477 bytes | SHA256: cb95e06be19967e8d94616974b82ccea2ff203b87c4aa4a8ddadddb2953cc08c
+[Android Kotlin] android_kotlin/ui/components/UsageGuideVideoPlayer.kt | 21829 bytes | SHA256: be59c5129538cca2b99785e2844f7f560f9430164a36e9cc3296eb14bf085a18
+[Android Kotlin] android_kotlin/ui/screens/BlockedAppsScreen.kt | 87481 bytes | SHA256: 77d7c26df4c2d7e60ea4594a813b66d27b98ce915fde9455b9f8ccd3308cc428
 [Android Kotlin] android_kotlin/ui/screens/EmbeddedCodeExplorerDialog.kt | 16996 bytes | SHA256: 519f59323362be9bd29a4fb019fd08fd9a003dbf6b8b06a4ce8a8b4812f6cfd8
 [Android Kotlin] android_kotlin/ui/screens/GamesAndGeminiHubScreen.kt | 18618 bytes | SHA256: d26d8cd311cbb36fa5f6e03d2e73d878d3d4b8bd736e277dc9df8bc581003631
-[Android Kotlin] android_kotlin/ui/screens/OnboardingSetupScreen.kt | 28447 bytes | SHA256: 61d4eda36a1b53812e8fedd55322482a376eb1c4fddaad05a2c1ef1c33352abf
-[Android Kotlin] android_kotlin/ui/screens/SecurityCenterScreen.kt | 63295 bytes | SHA256: cc40900b8ed5a639480e8c0266f4ec1f7815d78d51b7c56f48a2048e63f75299
-[Android Kotlin] android_kotlin/ui/screens/VaultDashboardScreen.kt | 66789 bytes | SHA256: 0f54fad7db40c04e298bafd4de9a126afa824ed3efe948a066834c21e55c5cd0
+[Android Kotlin] android_kotlin/ui/screens/OnboardingSetupScreen.kt | 28444 bytes | SHA256: 6ea2da2ac8978918f9f329291ff00772acc9bebe17973e8d639ca0555b3a87da
+[Android Kotlin] android_kotlin/ui/screens/SecurityCenterScreen.kt | 69904 bytes | SHA256: 1f7dd2a569e6d17900b060f8fd3bc3875cb15b823042758ee19112f4cd412a30
+[Android Kotlin] android_kotlin/ui/screens/VaultDashboardScreen.kt | 66142 bytes | SHA256: 8691d9c56b89a4953cb19712bba056b775de088b25d2cb66155c4401dae2d20d
 [Android Kotlin] android_kotlin/ui/theme/Color.kt | 1016 bytes | SHA256: 784644e6f85f3d8317938267d48e3a41c2eea5e681fc137ecdb54dfd011fd2ff
 [Android Kotlin] android_kotlin/ui/theme/Theme.kt | 2560 bytes | SHA256: e6924cfba69de797361fd146b4e37266411afd7426d50a374b8b196bbb5e0b52
 [Android Kotlin] android_kotlin/ui/theme/Type.kt | 3508 bytes | SHA256: 2fe1bf05de0769cdd4af1c9c8e5387d7d331c5daa597ff88fae346eac71121ae
@@ -67,17 +71,17 @@
 [Android Resources] android_res/mipmap-xxxhdpi/ic_launcher_round.png | 39192 bytes | SHA256: 02e1e8270724e6615510618b19cc3e2e1447954fdcef0eaca638bfb5044a1851
 [Android Resources] android_res/raw/vaultlock_usage_guide.mp4 | 2263506 bytes | SHA256: 26240e27eb18ead493b4d8caead754cbbd418e8c4a054d684cdef9a3e28dce47
 [Android Resources] android_res/values/colors.xml | 379 bytes | SHA256: 57681038afd005dcd260eabdd6d16619709c4a3fe20324362ea00e093e85b5fd
-[Android Resources] android_res/values/firebase_applet_config.xml | 214 bytes | SHA256: dc6c2dab6d8e52d89b0bfff499622e4e0af2b3eb4dddf3fb19abcb03228d8947
-[Android Resources] android_res/values/strings.xml | 563 bytes | SHA256: 598c91011c9da265f21aae2e2a7d30c78cf83cc36f163ac3bc2d04aee5a36946
+[Android Resources] android_res/values/firebase_applet_config.xml | 214 bytes | SHA256: 67466264dd404960216253a4b64cfba38e06bca44f97dd2d45ff7312c3f88a21
+[Android Resources] android_res/values/strings.xml | 566 bytes | SHA256: 54d62b090b0e01b77709f24fe3ce319a493fd45a75ce9da42bf061274b4b76e1
 [Android Resources] android_res/values/themes.xml | 155 bytes | SHA256: e8288b65767f4f28854d168c7b19c308579d3703bdf3fc26c2b266e19148f465
 [Android Resources] android_res/xml/backup_rules.xml | 479 bytes | SHA256: 173c90cbeb773e6a65b430581a85720dc5c7ddba17d543cfefe3d2aed9b9a7a4
 [Android Resources] android_res/xml/data_extraction_rules.xml | 552 bytes | SHA256: 30ae995624fd57d839bf0d638900f8d2c17c703d6e7d6c8640708a8a7cac2402
 [Android Resources] android_res/xml/device_admin_policies.xml | 151 bytes | SHA256: cb421177f92d1d4d86a3909f80315396ff317aa801522507661c5ae71ef5ff6c
-[Build & Deploy Scripts] scripts/embed_all_code_in_apk.py | 6858 bytes | SHA256: 9463835f90250cb73a096f2c5abac618b22e0b2160839cb81d73b2ddc8303580
-[Build & Deploy Scripts] scripts/installer_server.py | 10446 bytes | SHA256: 044f8e5ce529fa66f0258737e4c9b6b6091f39920828961e9b3839513ab5f37e
-[Build & Deploy Scripts] scripts/pack_all_code_into_ipa.py | 9252 bytes | SHA256: 5ed042203c170517091fa3af00e165a794b2f5192dd8d9ce70c943581b63e228
-[Build & Deploy Scripts] scripts/update_readme_features.py | 12499 bytes | SHA256: a785a7bdb186c92dd1c03d08556fed9317a1ecd63331c77802b7b65e1f898079
-[Build Configs] build_configs/app_build.gradle.kts | 5117 bytes | SHA256: 1b1d0fe40c2b0ab8ea5b3025032f1d09c2bcb6beef13c963bcd55a0ae8ca765f
+[Build & Deploy Scripts] scripts/embed_all_code_in_apk.py | 7090 bytes | SHA256: e0544d03311e0bea8ccfd049cbeae98925fbd2774e3e49ac3589b18dccbf505b
+[Build & Deploy Scripts] scripts/installer_server.py | 11771 bytes | SHA256: c1a02a56fb8a325138c263dfba9b25ac0ca8998afef6d16503175d523d915185
+[Build & Deploy Scripts] scripts/pack_all_code_into_ipa.py | 15958 bytes | SHA256: 6c688b964960e166494650b7bf53f0a277b762a4acdaeaf6dd9e17498b770359
+[Build & Deploy Scripts] scripts/update_readme_features.py | 12513 bytes | SHA256: 0e65075c1c730c44426d0290159e9ac9ac4f9a1170f166f7df622a1dfc877353
+[Build Configs] build_configs/app_build.gradle.kts | 5096 bytes | SHA256: fb126fb7bd649f917613117314434ed6bfdeaed6c1f7e95cdb363c6dcadec599
 [Build Configs] build_configs/gradle.properties | 1546 bytes | SHA256: f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5
 [Build Configs] build_configs/gradle_wrapper/gradle-wrapper.properties | 252 bytes | SHA256: a180163249c7252412ddaee1c7adcf59f6494b1183136f690fbd9a3b8aaed00e
 [Build Configs] build_configs/libs.versions.toml | 6978 bytes | SHA256: 27ae251b3d1545c8b8c6825d6b2796197931fd8a8c34012936a0c970206ec179
@@ -85,24 +89,26 @@
 [Build Configs] build_configs/root_build.gradle.kts | 311 bytes | SHA256: fd4c80c2c580de61e2692fc64843d1f9037b8dd8a256adc73a46ee653dd7a816
 [Build Configs] build_configs/settings.gradle.kts | 549 bytes | SHA256: 8fadacfa92f61888ad7766a75c0c32ddebc25cac78239a71b6e274f80fbabf0f
 [Docs & Manifest] AndroidManifest.xml | 14153 bytes | SHA256: 6d5382bedd3c0355eddd4c0c8bf8d344ea15140aacab4b803a5790439703af83
-[Docs & Manifest] docs/README.md | 22088 bytes | SHA256: 6fc9f757eba851ba927ed46a90c0c723735bbfbe9490d014697b1fa42537997e
+[Docs & Manifest] docs/README.md | 20762 bytes | SHA256: 93d87d1dce5d4aff33ad8f42e5de20a02a2c9222dd89d1a5dbf3e97c7abee048
 [Docs & Manifest] docs/app.gitignore | 7 bytes | SHA256: 5b46eb48d96e8571e8c93e4ef4f6ffbe6807b6d7350664a36a064e1167a32718
 [Docs & Manifest] docs/env.example | 33 bytes | SHA256: 35ff224374119fcf1db20cb19f0731aef161c53881efafaa62046850a50bc6b9
 [Docs & Manifest] docs/root.gitignore | 292 bytes | SHA256: 8acf6eed121bf999c823ad0931a42205eeee7550b22ae1dae54b4986d068af47
-[Docs & Manifest] metadata.json | 291 bytes | SHA256: d71a3905f3d860009b3261c8c7f6990fa3f85054fea45bb7315869dc99649118
-[Firebase Configs] firebase_configs/firebase-blueprint.json | 503 bytes | SHA256: 3fd8413881c8f06769cd4e3c196a830e1da4d32f541ce819588261944d49b43b
-[Firebase Configs] firebase_configs/firebase.json | 139 bytes | SHA256: 1c8c910d2516bf78af2be6f374b3029b7e1737599f50dba92e9aaecba8d9ef46
-[Firebase Configs] firebase_configs/firestore.rules | 233 bytes | SHA256: 720cd4a6728344504059d84f48ab8a0160a9a576d32de219f184c40ec50449cf
+[Docs & Manifest] metadata.json | 302 bytes | SHA256: daf455fadb0b060c96da7d7c5f033f8bdf52c4bcf8aeebbbde15bc69083b912f
+[Firebase Configs] firebase_configs/firebase-blueprint.json | 11256 bytes | SHA256: 5629935d2e930cabd5e7746259c1ff11ea2b003daca7b377970f0f93465eff74
+[Firebase Configs] firebase_configs/firebase.json | 290 bytes | SHA256: 1f02fd041fa058bfaeffc46545f775a29d978e1f2e1b760bbd12bb2637904bd0
+[Firebase Configs] firebase_configs/firestore.rules | 14202 bytes | SHA256: a4210105fe9039bc7ff23269ed84f5f18c24e00d2d4df2a835b5639ce689522a
+[Firebase Configs] firebase_configs/firestore.test.js | 9670 bytes | SHA256: d062d12f710f40d4a596b3f268b130382b584f77462061c21a04b1910d875f8b
+[Firebase Configs] firebase_configs/google-services.json | 2465 bytes | SHA256: ac469cf7710fc8f80b555d87169097b7795e2d84135360159423deca3605e050
 [Unit Tests] android_tests/androidTest/java/com/example/ExampleInstrumentedTest.kt | 643 bytes | SHA256: c6ef958cafb00dbec798a71f5be604e9cf56189676312bea40f63dd07ca0d674
-[Unit Tests] android_tests/java/com/example/ExampleRobolectricTest.kt | 91164 bytes | SHA256: 216a3f91c948f91baca078b15371e0972aa0ca3dda4228154d6f3d02d753aba2
+[Unit Tests] android_tests/java/com/example/ExampleRobolectricTest.kt | 93436 bytes | SHA256: a0ffb7d9957872c2bb00533de98e4d528e5770436fa30314e55eeea66aca7f16
 [Unit Tests] android_tests/java/com/example/ExampleUnitTest.kt | 325 bytes | SHA256: 23f42e47e120caa28734bae3302e7277bbd805e597302f7cb79354641d441cdb
 [Xcode Project] xcode_project/VaultLock.xcodeproj/project.pbxproj | 9818 bytes | SHA256: decfdd8e72821dc9828456a6680a8919ee62c667179e588c58a99337a602e61e
 [iOS Swift] ios_swift/BlockedAppsView.swift | 5592 bytes | SHA256: 1648d88db6f3d0f8297830038640925e491da06f6a04e7a71ea0b05d9bb7dc83
-[iOS Swift] ios_swift/CapitalManager.swift | 2621 bytes | SHA256: 82e19718f27a86be72f44b0957a93910943e5c0fe100d4dd48c177899de98341
-[iOS Swift] ios_swift/CapitalVaultView.swift | 10266 bytes | SHA256: 7616cfa77175784e373465b9890850060ca094c8e8e829c6f8422910c107076a
+[iOS Swift] ios_swift/CapitalManager.swift | 2619 bytes | SHA256: c9df436f4a0924f3ce0caa10e048fe07ae96bbd9477ce25112ff8744b78ca065
+[iOS Swift] ios_swift/CapitalVaultView.swift | 10281 bytes | SHA256: 5b53d543b720c6a8310225f5a7d629c6589773a8a53c19dc384a1d786fb8d636
 [iOS Swift] ios_swift/ContentView.swift | 1045 bytes | SHA256: c97a3769a126bc94eecf959fa01371b20f41233c9a07e83e77d6a2d18beb2009
-[iOS Swift] ios_swift/Info.plist | 1301 bytes | SHA256: f45e9e771eb0865922169e58c4ec6eade02049b43fc3e6c355d3960ebfea0b95
-[iOS Swift] ios_swift/SecurityCenterView.swift | 7146 bytes | SHA256: a4243a57d09b7370798dce5595011552cbd8f18e6c6702b8bed3a47b6be81c34
-[iOS Swift] ios_swift/SecurityManager.swift | 5603 bytes | SHA256: 25a5ca448563d21df23f398d421677ba00c50981c2853ffe8aa2ec07d20642ba
+[iOS Swift] ios_swift/Info.plist | 1302 bytes | SHA256: f848342213e8c1e2f1eec24421dfc0a079e7210eed231ca0c362d98bf742f06f
+[iOS Swift] ios_swift/SecurityCenterView.swift | 7218 bytes | SHA256: 41980436688ac00498fb60b2579ad8ca9644a09e821d451087d6895c5d9c7439
+[iOS Swift] ios_swift/SecurityManager.swift | 9035 bytes | SHA256: c09c702cb05303e14a05de12be1ce9e0f066fe397c876a156eaf42bcb0cd6ad6
 [iOS Swift] ios_swift/VaultLockApp.swift | 429 bytes | SHA256: e9ceaebf30fc47c2048c4a575ddf0bff7d88aaf6b649259af72deb6a3363c084
 [iOS Swift] ios_swift/WebBlockFilter.swift | 3738 bytes | SHA256: f8048ad6e0605d58b71517ef47ad88b1709c36b78fba0555f42d1563b9599626

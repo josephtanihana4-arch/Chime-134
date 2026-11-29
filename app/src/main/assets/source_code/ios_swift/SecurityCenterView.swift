@@ -15,12 +15,12 @@ struct SecurityCenterView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // 2-Year Lock Status
+                // 3-Month Lock Status
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Image(systemName: "shield.checkered")
                             .foregroundColor(emerald)
-                        Text("2-Year Sealed Security Guard")
+                        Text("3-Month Sealed Security Guard")
                             .font(.headline)
                             .foregroundColor(.white)
                         Spacer()
@@ -29,7 +29,7 @@ struct SecurityCenterView: View {
                             .foregroundColor(gold)
                     }
 
-                    Text("All banking, Capital One, Chime, and Google AI Studio protections are locked until cycle expiration. VaultLock automatically re-locks into the next 2-year cycle upon expiry.")
+                    Text("All banking, Capital One, Chime, CalABLE, and Google AI Studio protections are locked until cycle expiration. VaultLock automatically re-locks into the next 3-month cycle upon expiry.")
                         .font(.subheadline)
                         .foregroundColor(.gray)
                 }
@@ -39,7 +39,7 @@ struct SecurityCenterView: View {
 
                 // Controls
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Protection Toggles (Sealed in 2-Year Unit)")
+                    Text("Protection Toggles (Sealed in 3-Month Unit)")
                         .font(.headline)
                         .foregroundColor(.white)
 
@@ -51,7 +51,7 @@ struct SecurityCenterView: View {
 
                     ToggleRow(
                         title: "Anti-Tamper & Self-Removal Guard",
-                        subtitle: "Prevents removing profile or disabling protection during 2-year lock.",
+                        subtitle: "Prevents removing profile or disabling protection during 3-month lock.",
                         isOn: securityManager.isTamperGuardEnabled
                     )
 
@@ -68,9 +68,9 @@ struct SecurityCenterView: View {
                     )
 
                     ToggleRow(
-                        title: "Auto-Lock Per 2 Years",
-                        subtitle: "Automatically renews into the next 2-year lock upon completion.",
-                        isOn: securityManager.autoRelockEveryTwoYears
+                        title: "Auto-Lock Per 3 Months (Bank & CalABLE)",
+                        subtitle: "Automatically renews both bank/AI and CalABLE locks into the next 3-month cycle upon completion.",
+                        isOn: securityManager.autoRelockEveryThreeMonths
                     )
                 }
                 .padding()
@@ -89,7 +89,7 @@ struct SecurityCenterView: View {
                     Button(action: { showPinSheet = true }) {
                         HStack {
                             Image(systemName: "key.fill")
-                            Text("Configure 2-Year Dual PINs")
+                            Text("Configure 3-Month Dual PINs")
                         }
                         .frame(maxWidth: .infinity)
                         .padding()
@@ -131,7 +131,7 @@ struct SecurityCenterView: View {
                         } else if masterPin.count != 6 || appPin.count != 6 {
                             statusMessage = "Both PINs must be 6 digits."
                         } else {
-                            _ = securityManager.startTwoYearCommitment(masterPin: masterPin, separateAppPin: appPin)
+                            _ = securityManager.startThreeMonthCommitment(masterPin: masterPin, separateAppPin: appPin)
                             showPinSheet = false
                         }
                     }

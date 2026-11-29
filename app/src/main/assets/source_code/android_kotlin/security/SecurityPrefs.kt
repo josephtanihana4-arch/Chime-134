@@ -24,8 +24,8 @@ data class VaultSecurityConfig(
     val isAiStudioWebBlockerEnabled: Boolean = true,
     val isOnlineBankingWebBlockerEnabled: Boolean = true,
     val isCalAbleGovSavingsBlockerEnabled: Boolean = true,
-    val autoRelockEveryTwoYears: Boolean = true,
-    val autoRelockCalAbleEverySixMonths: Boolean = true,
+    val autoRelockEveryThreeMonths: Boolean = true,
+    val autoRelockCalAbleEveryThreeMonths: Boolean = true,
     val lockCycleNumber: Int = 1,
     val lockStartMillis: Long = 0L,
     val lockEndMillis: Long = 0L,
@@ -60,45 +60,45 @@ data class VaultSecurityConfig(
     val isDualPinConfigured: Boolean
         get() = isPinConfigured && isSeparateAppPinConfigured
 
-    val hasActiveTwoYearLock: Boolean
+    val hasActiveThreeMonthLock: Boolean
         get() = lockStartMillis > 0L && lockEndMillis > System.currentTimeMillis()
 
-    val isTwoYearTermComplete: Boolean
+    val isThreeMonthTermComplete: Boolean
         get() = lockEndMillis > 0L && System.currentTimeMillis() >= lockEndMillis
 
     /**
-     * During an active 2-year lock unit, unlocking blocked banking apps and uninstalling or
+     * During an active 3-month lock unit, unlocking blocked banking apps and uninstalling or
      * deactivating VaultLock itself are blocked, while installing apps remains allowed.
-     * Automatically re-locks every 2 years when [autoRelockEveryTwoYears] is enabled.
+     * Automatically re-locks every 3 months when [autoRelockEveryThreeMonths] is enabled.
      */
-    val isUnlockForbiddenInTwoYearUnit: Boolean
-        get() = isPinConfigured && !isTwoYearTermComplete
+    val isUnlockForbiddenInThreeMonthUnit: Boolean
+        get() = isPinConfigured && !isThreeMonthTermComplete
 
-    val hasActiveCalAbleSixMonthLock: Boolean
+    val hasActiveCalAbleThreeMonthLock: Boolean
         get() = calAbleLockStartMillis > 0L && calAbleLockEndMillis > System.currentTimeMillis()
 
-    val isCalAbleSixMonthTermComplete: Boolean
+    val isCalAbleThreeMonthTermComplete: Boolean
         get() = calAbleLockEndMillis > 0L && System.currentTimeMillis() >= calAbleLockEndMillis
 
     /**
-     * During an active 6-month lock unit, CalABLE & government savings apps and websites
-     * remain locked and auto-renew every 6 months when [autoRelockCalAbleEverySixMonths] is enabled.
+     * During an active 3-month lock unit, CalABLE & government savings apps and websites
+     * remain locked and auto-renew every 3 months when [autoRelockCalAbleEveryThreeMonths] is enabled.
      */
-    val isCalAbleUnlockForbiddenInSixMonthUnit: Boolean
-        get() = isPinConfigured && !isCalAbleSixMonthTermComplete
+    val isCalAbleUnlockForbiddenInThreeMonthUnit: Boolean
+        get() = isPinConfigured && !isCalAbleThreeMonthTermComplete
 
     val isOneTimePinConsumed: Boolean
-        get() = isUnlockForbiddenInTwoYearUnit ||
+        get() = isUnlockForbiddenInThreeMonthUnit ||
             (oneTimePinUsedAtMillis > 0L && lockStartMillis > 0L &&
-                oneTimePinUsedAtMillis >= lockStartMillis && !isTwoYearTermComplete)
+                oneTimePinUsedAtMillis >= lockStartMillis && !isThreeMonthTermComplete)
 
     val remainingPinUsesInCycle: Int
-        get() = if (isTwoYearTermComplete) 1 else 0
+        get() = if (isThreeMonthTermComplete) 1 else 0
 }
 
 /**
  * Persists two distinct salted PBKDF2 PINs (Vault Master Lock PIN + Separate In-App PIN),
- * recurring 2-year self-lock timestamps, and lockout timers.
+ * real calendar 3-month self-lock timestamps, and lockout timers.
  */
 class SecurityPrefs(context: Context) {
 
@@ -289,18 +289,14 @@ class SecurityPrefs(context: Context) {
         }
     }
 
-    fun startTwoYearCommitment(
+    fun startThreeMonthCommitment(
         savingsGoalCents: Long = 0L,
         startTimeMillis: Long = System.currentTimeMillis()
     ) {
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = startTimeMillis
-            add(Calendar.YEAR, 2)
-        }
-        val sixMonthEnd = addSixMonths(startTimeMillis)
+        val threeMonthEnd = addThreeMonths(startTimeMillis)
         prefs.edit()
             .putLong(KEY_LOCK_START, startTimeMillis)
-            .putLong(KEY_LOCK_END, cal.timeInMillis)
+            .putLong(KEY_LOCK_END, threeMonthEnd)
             .putLong(KEY_SAVINGS_GOAL_CENTS, savingsGoalCents.coerceAtLeast(0L))
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
@@ -308,53 +304,53 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_2Y, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
+            .putBoolean(KEY_AUTO_RELOCK_3M, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
             .putInt(KEY_LOCK_CYCLE_NUMBER, 1)
             .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1)
             .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
-            .putLong(KEY_CALABLE_LOCK_END, sixMonthEnd)
+            .putLong(KEY_CALABLE_LOCK_END, threeMonthEnd)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
             .apply()
         emitUpdate()
     }
 
-    fun startSixMonthCalAbleCommitment(startTimeMillis: Long = System.currentTimeMillis()) {
-        val calAbleEnd = addSixMonths(startTimeMillis)
+    fun startThreeMonthCalAbleCommitment(startTimeMillis: Long = System.currentTimeMillis()) {
+        val calAbleEnd = addThreeMonths(startTimeMillis)
         prefs.edit()
             .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
             .putLong(KEY_CALABLE_LOCK_END, calAbleEnd)
             .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .apply()
         emitUpdate()
     }
 
-    fun ensureSixMonthCalAbleCycleInitializedIfArmed(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    fun ensureThreeMonthCalAbleCycleInitializedIfArmed(nowMillis: Long = System.currentTimeMillis()): Boolean {
         val config = readConfig()
         if (!config.isPinConfigured || !config.isCalAbleGovSavingsBlockerEnabled) return false
         if (config.calAbleLockStartMillis > 0L && config.calAbleLockEndMillis > 0L) return false
-        startSixMonthCalAbleCommitment(startTimeMillis = nowMillis)
+        startThreeMonthCalAbleCommitment(startTimeMillis = nowMillis)
         return true
     }
 
     /**
-     * Automatically re-locks CalABLE & Government Savings portals/apps into the next 6-month
-     * cycle unit when the current 6-month term expires and [autoRelockCalAbleEverySixMonths] is enabled.
+     * Automatically re-locks CalABLE & Government Savings portals/apps into the next 3-month
+     * cycle unit when the current 3-month term expires and [autoRelockCalAbleEveryThreeMonths] is enabled.
      */
-    fun checkAndRolloverCalAbleSixMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
+    fun checkAndRolloverCalAbleThreeMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
         val config = readConfig()
-        if (!config.isPinConfigured || !config.autoRelockCalAbleEverySixMonths) return null
+        if (!config.isPinConfigured || !config.autoRelockCalAbleEveryThreeMonths) return null
         if (config.calAbleLockEndMillis <= 0L || nowMillis < config.calAbleLockEndMillis) return null
 
         var cycleStart = config.calAbleLockEndMillis
-        var cycleEnd = addSixMonths(cycleStart)
+        var cycleEnd = addThreeMonths(cycleStart)
         var cycleNum = config.calAbleLockCycleNumber + 1
         while (cycleEnd <= nowMillis) {
             cycleStart = cycleEnd
-            cycleEnd = addSixMonths(cycleStart)
+            cycleEnd = addThreeMonths(cycleStart)
             cycleNum += 1
         }
 
@@ -363,7 +359,7 @@ class SecurityPrefs(context: Context) {
             .putLong(KEY_CALABLE_LOCK_END, cycleEnd)
             .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, cycleNum)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .apply()
         emitUpdate()
@@ -371,21 +367,21 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Automatically re-locks VaultLock into the next 2-year cycle when the current
-     * 2-year term expires and autoRelockEveryTwoYears is enabled.
+     * Automatically re-locks VaultLock into the next 3-month cycle when the current
+     * 3-month term expires and autoRelockEveryThreeMonths is enabled.
      * Returns the new cycle number if a rollover occurred, or null otherwise.
      */
-    fun checkAndRolloverTwoYearCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
+    fun checkAndRolloverThreeMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
         val config = readConfig()
-        if (!config.isPinConfigured || !config.autoRelockEveryTwoYears) return null
+        if (!config.isPinConfigured || !config.autoRelockEveryThreeMonths) return null
         if (config.lockEndMillis <= 0L || nowMillis < config.lockEndMillis) return null
 
         var cycleStart = config.lockEndMillis
-        var cycleEnd = addTwoYears(cycleStart)
+        var cycleEnd = addThreeMonths(cycleStart)
         var cycleNum = config.lockCycleNumber + 1
         while (cycleEnd <= nowMillis) {
             cycleStart = cycleEnd
-            cycleEnd = addTwoYears(cycleStart)
+            cycleEnd = addThreeMonths(cycleStart)
             cycleNum += 1
         }
 
@@ -404,7 +400,7 @@ class SecurityPrefs(context: Context) {
         return cycleNum
     }
 
-    fun startNextTwoYearPinCycle(
+    fun startNextThreeMonthPinCycle(
         newMasterPin: String,
         newSeparateAppPin: String,
         startTimeMillis: Long = System.currentTimeMillis()
@@ -413,17 +409,14 @@ class SecurityPrefs(context: Context) {
         val masterHashed = PinHasher.hashPin(newMasterPin)
         val appHashed = PinHasher.hashPin(newSeparateAppPin)
         val currentCycle = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1)
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = startTimeMillis
-            add(Calendar.YEAR, 2)
-        }
+        val threeMonthEnd = addThreeMonths(startTimeMillis)
         prefs.edit()
             .putString(KEY_PIN_HASH, masterHashed.hashBase64)
             .putString(KEY_PIN_SALT, masterHashed.saltBase64)
             .putString(KEY_APP_PIN_HASH, appHashed.hashBase64)
             .putString(KEY_APP_PIN_SALT, appHashed.saltBase64)
             .putLong(KEY_LOCK_START, startTimeMillis)
-            .putLong(KEY_LOCK_END, cal.timeInMillis)
+            .putLong(KEY_LOCK_END, threeMonthEnd)
             .putInt(KEY_LOCK_CYCLE_NUMBER, currentCycle + 1)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
@@ -448,10 +441,10 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Prevents making the VaultLock APK inactive while a 2-year lock term is active.
+     * Prevents making the VaultLock APK inactive while a 3-month lock term is active.
      */
     fun setProtectionActive(active: Boolean): Boolean {
-        if (!active && readConfig().hasActiveTwoYearLock) {
+        if (!active && readConfig().hasActiveThreeMonthLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_PROTECTION_ACTIVE, active).apply()
@@ -460,7 +453,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setTamperGuardEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveTwoYearLock) {
+        if (!enabled && readConfig().hasActiveThreeMonthLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_TAMPER_GUARD, enabled).apply()
@@ -475,7 +468,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setAiStudioWebBlockerEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveTwoYearLock) {
+        if (!enabled && readConfig().hasActiveThreeMonthLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, enabled).apply()
@@ -484,7 +477,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setOnlineBankingWebBlockerEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveTwoYearLock) {
+        if (!enabled && readConfig().hasActiveThreeMonthLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, enabled).apply()
@@ -493,7 +486,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setVpnDnsBlockerEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveTwoYearLock) {
+        if (!enabled && readConfig().hasActiveThreeMonthLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_VPN_DNS_BLOCKER_ENABLED, enabled).apply()
@@ -501,18 +494,18 @@ class SecurityPrefs(context: Context) {
         return true
     }
 
-    fun setAutoRelockEveryTwoYears(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveTwoYearLock) {
+    fun setAutoRelockEveryThreeMonths(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveThreeMonthLock) {
             return false
         }
-        prefs.edit().putBoolean(KEY_AUTO_RELOCK_2Y, enabled).apply()
+        prefs.edit().putBoolean(KEY_AUTO_RELOCK_3M, enabled).apply()
         emitUpdate()
         return true
     }
 
     fun setCalAbleGovSavingsBlockerEnabled(enabled: Boolean): Boolean {
         val cfg = readConfig()
-        if (!enabled && (cfg.hasActiveCalAbleSixMonthLock || cfg.hasActiveTwoYearLock)) {
+        if (!enabled && (cfg.hasActiveCalAbleThreeMonthLock || cfg.hasActiveThreeMonthLock)) {
             return false
         }
         prefs.edit().putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, enabled).apply()
@@ -520,20 +513,20 @@ class SecurityPrefs(context: Context) {
         return true
     }
 
-    fun setAutoRelockCalAbleEverySixMonths(enabled: Boolean): Boolean {
+    fun setAutoRelockCalAbleEveryThreeMonths(enabled: Boolean): Boolean {
         val cfg = readConfig()
-        if (!enabled && (cfg.hasActiveCalAbleSixMonthLock || cfg.hasActiveTwoYearLock)) {
+        if (!enabled && (cfg.hasActiveCalAbleThreeMonthLock || cfg.hasActiveThreeMonthLock)) {
             return false
         }
-        prefs.edit().putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, enabled).apply()
+        prefs.edit().putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, enabled).apply()
         emitUpdate()
         return true
     }
 
-    fun extendLockByTwoYears() {
+    fun extendLockByThreeMonths() {
         val now = System.currentTimeMillis()
         val base = maxOf(now, prefs.getLong(KEY_LOCK_END, now))
-        val newEnd = addTwoYears(base)
+        val newEnd = addThreeMonths(base)
         if (prefs.getLong(KEY_LOCK_START, 0L) == 0L) {
             prefs.edit().putLong(KEY_LOCK_START, now).apply()
         }
@@ -544,17 +537,17 @@ class SecurityPrefs(context: Context) {
         emitUpdate()
     }
 
-    fun extendCalAbleLockBySixMonths() {
+    fun extendCalAbleLockByThreeMonths() {
         val now = System.currentTimeMillis()
         val base = maxOf(now, prefs.getLong(KEY_CALABLE_LOCK_END, now))
-        val newEnd = addSixMonths(base)
+        val newEnd = addThreeMonths(base)
         if (prefs.getLong(KEY_CALABLE_LOCK_START, 0L) == 0L) {
             prefs.edit().putLong(KEY_CALABLE_LOCK_START, now).apply()
         }
         prefs.edit()
             .putLong(KEY_CALABLE_LOCK_END, newEnd)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .apply()
         emitUpdate()
@@ -562,13 +555,13 @@ class SecurityPrefs(context: Context) {
 
     /**
      * Settings grace window is ONLY allowed during initial OS permission onboarding
-     * (before all 4 core layers are active) or after the 2-year lock completes.
-     * It is forbidden once an active 2-year lock has all protections armed so Settings
+     * (before all 4 core layers are active) or after the 3-month lock completes.
+     * It is forbidden once an active 3-month lock has all protections armed so Settings
      * uninstaller / App Info / Force Stop cannot be opened.
      */
     fun grantSettingsGraceWindow(durationMillis: Long = 45_000L, forceOnboardingSetup: Boolean = false): Boolean {
         val config = readConfig()
-        if (config.hasActiveTwoYearLock && !forceOnboardingSetup) {
+        if (config.hasActiveThreeMonthLock && !forceOnboardingSetup) {
             return false
         }
         prefs.edit()
@@ -675,15 +668,15 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Temporary app overrides are strictly blocked during the 2-year lock unit
-     * and during the 6-month CalABLE & government savings lock unit.
+     * Temporary app overrides are strictly blocked during the 3-month lock unit
+     * and during the 3-month CalABLE & government savings lock unit.
      */
     fun grantTempAppOverride(packageName: String, durationMillis: Long = 90_000L): Boolean {
         val cfg = readConfig()
-        if (cfg.hasActiveTwoYearLock) {
+        if (cfg.hasActiveThreeMonthLock) {
             return false
         }
-        if (cfg.hasActiveCalAbleSixMonthLock &&
+        if (cfg.hasActiveCalAbleThreeMonthLock &&
             com.example.data.catalog.BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(packageName, packageName)
         ) {
             return false
@@ -697,8 +690,8 @@ class SecurityPrefs(context: Context) {
 
     fun isTempAppOverrideActive(packageName: String): Boolean {
         val cfg = readConfig()
-        if (cfg.hasActiveTwoYearLock) return false
-        if (cfg.hasActiveCalAbleSixMonthLock &&
+        if (cfg.hasActiveThreeMonthLock) return false
+        if (cfg.hasActiveCalAbleThreeMonthLock &&
             com.example.data.catalog.BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(packageName, packageName)
         ) {
             return false
@@ -852,17 +845,10 @@ class SecurityPrefs(context: Context) {
         emitUpdate()
     }
 
-    private fun addTwoYears(timeMillis: Long): Long {
+    private fun addThreeMonths(timeMillis: Long): Long {
         return Calendar.getInstance().apply {
             this.timeInMillis = timeMillis
-            add(Calendar.YEAR, 2)
-        }.timeInMillis
-    }
-
-    private fun addSixMonths(timeMillis: Long): Long {
-        return Calendar.getInstance().apply {
-            this.timeInMillis = timeMillis
-            add(Calendar.MONTH, 6)
+            add(Calendar.MONTH, 3)
         }.timeInMillis
     }
 
@@ -871,6 +857,46 @@ class SecurityPrefs(context: Context) {
     }
 
     private fun readConfig(): VaultSecurityConfig {
+        val lockStart = prefs.getLong(KEY_LOCK_START, 0L)
+        var lockEnd = prefs.getLong(KEY_LOCK_END, 0L)
+        val calAbleStart = prefs.getLong(KEY_CALABLE_LOCK_START, 0L)
+        var calAbleEnd = prefs.getLong(KEY_CALABLE_LOCK_END, 0L)
+
+        // Real-time upgrade normalization: if an earlier install persisted a >3-month lock term
+        // (legacy 2-year or 6-month commitment), clamp it to a genuine 3-month calendar unit.
+        var migrated = false
+        val edit = prefs.edit()
+        if (lockStart > 0L && lockEnd > 0L && !prefs.getBoolean(KEY_TERM_MIGRATED_3M, false)) {
+            val maxThreeMonthEnd = addThreeMonths(lockStart)
+            if (lockEnd > maxThreeMonthEnd) {
+                lockEnd = maxThreeMonthEnd
+                edit.putLong(KEY_LOCK_END, lockEnd)
+            }
+            migrated = true
+        }
+        if (calAbleStart > 0L && calAbleEnd > 0L && !prefs.getBoolean(KEY_TERM_MIGRATED_3M, false)) {
+            val maxCalAbleThreeMonthEnd = addThreeMonths(calAbleStart)
+            if (calAbleEnd > maxCalAbleThreeMonthEnd) {
+                calAbleEnd = maxCalAbleThreeMonthEnd
+                edit.putLong(KEY_CALABLE_LOCK_END, calAbleEnd)
+            }
+            migrated = true
+        }
+        if (migrated) {
+            edit.putBoolean(KEY_TERM_MIGRATED_3M, true).apply()
+        }
+
+        val autoRelockMain = if (prefs.contains(KEY_AUTO_RELOCK_3M)) {
+            prefs.getBoolean(KEY_AUTO_RELOCK_3M, true)
+        } else {
+            prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true)
+        }
+        val autoRelockCalAble = if (prefs.contains(KEY_AUTO_RELOCK_CALABLE_3M)) {
+            prefs.getBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
+        } else {
+            prefs.getBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
+        }
+
         return VaultSecurityConfig(
             isPinConfigured = isPinConfigured(),
             isSeparateAppPinConfigured = isSeparateAppPinConfigured(),
@@ -880,14 +906,14 @@ class SecurityPrefs(context: Context) {
             isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true),
             isOnlineBankingWebBlockerEnabled = prefs.getBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true),
             isCalAbleGovSavingsBlockerEnabled = prefs.getBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true),
-            autoRelockEveryTwoYears = prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true),
-            autoRelockCalAbleEverySixMonths = prefs.getBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true),
+            autoRelockEveryThreeMonths = autoRelockMain,
+            autoRelockCalAbleEveryThreeMonths = autoRelockCalAble,
             lockCycleNumber = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1),
-            lockStartMillis = prefs.getLong(KEY_LOCK_START, 0L),
-            lockEndMillis = prefs.getLong(KEY_LOCK_END, 0L),
+            lockStartMillis = lockStart,
+            lockEndMillis = lockEnd,
             calAbleLockCycleNumber = prefs.getInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1),
-            calAbleLockStartMillis = prefs.getLong(KEY_CALABLE_LOCK_START, 0L),
-            calAbleLockEndMillis = prefs.getLong(KEY_CALABLE_LOCK_END, 0L),
+            calAbleLockStartMillis = calAbleStart,
+            calAbleLockEndMillis = calAbleEnd,
             savingsGoalCents = prefs.getLong(KEY_SAVINGS_GOAL_CENTS, 0L),
             failedPinAttempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0),
             lockoutUntilMillis = prefs.getLong(KEY_LOCKOUT_UNTIL, 0L),
@@ -922,8 +948,11 @@ class SecurityPrefs(context: Context) {
         private const val KEY_AI_STUDIO_WEB_BLOCKER = "ai_studio_web_blocker_enabled"
         private const val KEY_ONLINE_BANKING_WEB_BLOCKER = "online_banking_web_blocker_enabled"
         private const val KEY_CALABLE_GOV_SAVINGS_BLOCKER = "calable_gov_savings_blocker_enabled"
+        private const val KEY_AUTO_RELOCK_3M = "auto_relock_every_3_months"
+        private const val KEY_AUTO_RELOCK_CALABLE_3M = "auto_relock_calable_every_3_months"
         private const val KEY_AUTO_RELOCK_2Y = "auto_relock_every_2_years"
         private const val KEY_AUTO_RELOCK_CALABLE_6M = "auto_relock_calable_every_6_months"
+        private const val KEY_TERM_MIGRATED_3M = "term_migrated_to_3_months"
         private const val KEY_LOCK_CYCLE_NUMBER = "lock_cycle_number"
         private const val KEY_LOCK_START = "lock_start_millis"
         private const val KEY_LOCK_END = "lock_end_millis"

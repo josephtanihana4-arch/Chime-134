@@ -1,6 +1,17 @@
 {
-  "firestore": {
-    "rules": "firestore.rules",
-    "database": "ai-studio-android-chime134-be9f61b3-85e0-4cb5-aa94-eab26df7fbc0"
+  "firestore": [
+    {
+      "database": "ai-studio-android-chime134-548c7dda-1c91-402e-807c-65c0a213575a",
+      "rules": "firestore.rules"
+    }
+  ],
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8085
+    },
+    "ui": {
+      "enabled": false
+    }
   }
 }

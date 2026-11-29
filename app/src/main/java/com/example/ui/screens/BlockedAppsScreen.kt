@@ -938,8 +938,8 @@ fun BlockedAppsScreen(
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Text(
-                                    text = if (uiState.config.isUnlockForbiddenInTwoYearUnit) {
-                                        "2-Year Unit Sealed — unlocking banking institutions, online banks, prepaid banks, or Yahoo Mail is forbidden until cycle ends. Adding apps uses your Separate In-App PIN."
+                                    text = if (uiState.config.isUnlockForbiddenInThreeMonthUnit) {
+                                        "3-Month Unit Sealed — unlocking banking institutions, online banks, prepaid banks, or Yahoo Mail is forbidden until cycle ends. Adding apps uses your Separate In-App PIN."
                                     } else {
                                         "Blocks banking institutions, online banking, prepaid banks, and Yahoo Mail (managed via Separate In-App PIN)."
                                     },

@@ -110,7 +110,7 @@ object BankingAppCatalog {
         CatalogBankApp("com.schwab.mobile", "Charles Schwab", CAT_TRADING, true),
         CatalogBankApp("com.fidelity.android", "Fidelity", CAT_TRADING, true),
 
-        // CalABLE & Government Savings Account Apps (6-Month Unit Lock)
+        // CalABLE & Government Savings Account Apps (3-Month Unit Lock)
         CatalogBankApp("com.calable.app", "CalABLE Account", CAT_GOV_SAVINGS, true),
         CatalogBankApp("com.mycalable.app", "MyCalABLE Portal", CAT_GOV_SAVINGS, true),
         CatalogBankApp("com.vestwell.able", "Vestwell ABLE Savings", CAT_GOV_SAVINGS, true),

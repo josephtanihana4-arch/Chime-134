@@ -17,12 +17,14 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
         if (isRestartAction) {
             val prefs = SecurityPrefs(context)
-            prefs.checkAndRolloverTwoYearCycleIfNeeded()
+            prefs.checkAndRolloverThreeMonthCycleIfNeeded()
+            prefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded()
             val config = prefs.getConfig()
-            if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
+            val hasAnyActiveLock = config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
+            if (hasAnyActiveLock && !config.isProtectionActive) {
                 prefs.setProtectionActive(true)
             }
-            if (config.isProtectionActive || config.hasActiveTwoYearLock) {
+            if (config.isProtectionActive || hasAnyActiveLock) {
                 BlockerMonitorService.start(context)
                 if (config.isVpnDnsBlockerEnabled && BankingDnsVpnService.isPrepared(context)) {
                     BankingDnsVpnService.start(context)

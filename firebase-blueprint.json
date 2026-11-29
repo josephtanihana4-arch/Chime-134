@@ -1,15 +1,342 @@
 {
   "entities": {
-    "BankingHabit": {
-      "path": "users/{userId}/bankingHabits/{habitId}",
+    "UserVaultProfile": {
+      "title": "UserVaultProfile",
+      "description": "Authenticated user's cloud-synced 3-month vault lock configuration and protection preferences.",
+      "type": "object",
       "properties": {
-        "userId": { "type": "string", "required": true },
-        "portalUrl": { "type": "string", "required": true },
-        "habitName": { "type": "string", "required": true },
-        "category": { "type": "string", "required": true },
-        "isBlocked": { "type": "boolean", "required": true },
-        "createdAt": { "type": "timestamp", "required": true }
-      }
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the vault owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional Google account display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Google account email isolated to owner reads only."
+        },
+        "lockCycleNumber": {
+          "type": "integer",
+          "description": "Current 3-month banking lock cycle index (>= 1)."
+        },
+        "calAbleLockCycleNumber": {
+          "type": "integer",
+          "description": "Current 3-month CalABLE & government savings lock cycle index (>= 1)."
+        },
+        "lockStartMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the current 3-month bank lock began."
+        },
+        "lockEndMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the current 3-month bank lock ends."
+        },
+        "calAbleLockStartMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the current 3-month CalABLE lock began."
+        },
+        "calAbleLockEndMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the current 3-month CalABLE lock ends."
+        },
+        "autoRelockThreeMonths": {
+          "type": "boolean",
+          "description": "Whether the main banking vault automatically re-arms every 3 months."
+        },
+        "autoRelockCalAbleThreeMonths": {
+          "type": "boolean",
+          "description": "Whether CalABLE & government savings automatically re-arm every 3 months."
+        },
+        "protectionActive": {
+          "type": "boolean",
+          "description": "Whether the active blocker shield is armed."
+        },
+        "tamperGuardEnabled": {
+          "type": "boolean",
+          "description": "Whether phone settings, reset, and self-uninstall tamper guard is armed."
+        },
+        "onlineBankingWebBlockerEnabled": {
+          "type": "boolean",
+          "description": "Whether online and prepaid banking web portal blocking is enabled."
+        },
+        "aiStudioWebBlockerEnabled": {
+          "type": "boolean",
+          "description": "Whether AI Studio & AI builder web blocking is enabled."
+        },
+        "calAbleGovSavingsBlockerEnabled": {
+          "type": "boolean",
+          "description": "Whether CalABLE & government savings blocking is enabled."
+        },
+        "preferredBrowserPackage": {
+          "type": "string",
+          "description": "Optional preferred Play Store third-party browser package name."
+        },
+        "totalBlockedAttempts": {
+          "type": "integer",
+          "description": "Cumulative blocked launch attempts recorded across sessions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cloud vault profile was created (clients write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last cloud vault profile sync (clients write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "lockCycleNumber",
+        "calAbleLockCycleNumber",
+        "lockStartMillis",
+        "lockEndMillis",
+        "calAbleLockStartMillis",
+        "calAbleLockEndMillis",
+        "autoRelockThreeMonths",
+        "autoRelockCalAbleThreeMonths",
+        "protectionActive",
+        "tamperGuardEnabled",
+        "onlineBankingWebBlockerEnabled",
+        "aiStudioWebBlockerEnabled",
+        "calAbleGovSavingsBlockerEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingsDeposit": {
+      "title": "SavingsDeposit",
+      "description": "A user-authored savings deposit entry within a 3-month vault cycle.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Positive savings amount in US cents."
+        },
+        "note": {
+          "type": "string",
+          "description": "Deposit description or label."
+        },
+        "monthNumber": {
+          "type": "integer",
+          "description": "Month index within the 3-month cycle (1..3)."
+        },
+        "clientCreatedMillis": {
+          "type": "integer",
+          "description": "Original device timestamp in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "amountCents",
+        "note",
+        "monthNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BankingHabit": {
+      "title": "BankingHabit",
+      "description": "Learned or forbidden banking/government-savings web portal rule.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "portalUrl": {
+          "type": "string",
+          "description": "Canonical blocked domain or login portal rule."
+        },
+        "habitName": {
+          "type": "string",
+          "description": "Institution or learned habit term."
+        },
+        "category": {
+          "type": "string",
+          "description": "Portal classification category."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether this portal is actively blocked."
+        },
+        "hitCount": {
+          "type": "integer",
+          "description": "Number of intercepted access attempts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "portalUrl",
+        "habitName",
+        "category",
+        "blocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlockedAppRecord": {
+      "title": "BlockedAppRecord",
+      "description": "User's blocked Android banking, prepaid, or custom app rule synced to cloud.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Android application package name."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Human-readable app name."
+        },
+        "category": {
+          "type": "string",
+          "description": "App category (bank, prepaid, neobank, gov savings, etc.)."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether launching this package is blocked."
+        },
+        "customEntry": {
+          "type": "boolean",
+          "description": "Whether the user manually added this custom package."
+        },
+        "blockAttemptsCount": {
+          "type": "integer",
+          "description": "Count of intercepted launch attempts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "packageName",
+        "displayName",
+        "category",
+        "blocked",
+        "customEntry",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecurityEventRecord": {
+      "title": "SecurityEventRecord",
+      "description": "Cloud-backed audit log entry for intercepted launches, blocks, and lock events.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "eventType": {
+          "type": "string",
+          "description": "Machine-readable event type constant."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short summary of the security event."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Detailed description of the intercepted or logged event."
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Optional package name or portal identifier."
+        },
+        "clientCreatedMillis": {
+          "type": "integer",
+          "description": "Original device timestamp in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "eventType",
+        "title",
+        "detail",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserVaultProfile"
+      },
+      "description": "Owner-isolated user vault profile and 3-month lock configuration."
+    },
+    "/users/{userId}/savingsDeposits/{depositId}": {
+      "schema": {
+        "$ref": "#/entities/SavingsDeposit"
+      },
+      "description": "Owner-scoped 3-month savings deposit entries."
+    },
+    "/users/{userId}/bankingHabits/{habitId}": {
+      "schema": {
+        "$ref": "#/entities/BankingHabit"
+      },
+      "description": "Owner-scoped learned banking habits and blocked web portals."
+    },
+    "/users/{userId}/blockedApps/{appId}": {
+      "schema": {
+        "$ref": "#/entities/BlockedAppRecord"
+      },
+      "description": "Owner-scoped blocked app rules and intercept counters."
+    },
+    "/users/{userId}/securityEvents/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/SecurityEventRecord"
+      },
+      "description": "Owner-scoped cloud backup of VaultLock security & tamper audit logs."
     }
   }
 }

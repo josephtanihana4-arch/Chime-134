@@ -48,7 +48,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `security prefs enforces dual separate pins, anti-inactivity, and zero unlocks per 2 years`() {
+    fun `security prefs enforces dual separate pins, anti-inactivity, and zero unlocks per 3 months`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
 
@@ -76,22 +76,27 @@ class ExampleRobolectricTest {
 
         prefs.setDualPins("739150", "846209")
         val now = System.currentTimeMillis()
-        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = now)
+        val expectedEndCal = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.MONTH, 3)
+        }
+        prefs.startThreeMonthCommitment(savingsGoalCents = 0L, startTimeMillis = now)
         val config = prefs.getConfig()
         assertTrue(config.isDualPinConfigured)
         assertTrue(config.isProtectionActive)
         assertTrue(config.isTamperGuardEnabled)
-        assertTrue(config.lockEndMillis >= now + (729L * 24 * 60 * 60 * 1000))
-        assertTrue(config.isUnlockForbiddenInTwoYearUnit)
+        assertEquals(expectedEndCal.timeInMillis, config.lockEndMillis)
+        assertTrue(config.hasActiveThreeMonthLock)
+        assertTrue(config.isUnlockForbiddenInThreeMonthUnit)
         assertEquals(0, config.remainingPinUsesInCycle)
 
         // Making APK inactive, disabling tamper/self-uninstall guard, or granting banking unlock overrides
-        // stay locked during the 2-year unit, while install blocking defaults off
+        // stay locked during the 3-month unit, while install blocking defaults off
         assertFalse(prefs.setProtectionActive(false))
         assertFalse(prefs.setTamperGuardEnabled(false))
         assertTrue(prefs.setInstallBlockerEnabled(false))
         assertFalse(prefs.setOnlineBankingWebBlockerEnabled(false))
-        assertFalse(prefs.setAutoRelockEveryTwoYears(false))
+        assertFalse(prefs.setAutoRelockEveryThreeMonths(false))
         assertFalse(prefs.grantSettingsGraceWindow())
         assertFalse(prefs.grantTempAppOverride("com.onedebit.chime"))
         assertTrue(prefs.getConfig().isProtectionActive)
@@ -132,7 +137,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `room database seeds Chime and Yahoo Mail and tracks 2-year deposits`() = runTest {
+    fun `room database seeds Chime and Yahoo Mail and tracks 3-month deposits`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
             .allowMainThreadQueries()
@@ -153,8 +158,8 @@ class ExampleRobolectricTest {
             dao.insertDeposit(
                 SavingsDepositEntity(
                     amountCents = 50_000L,
-                    note = "Month 18 saved",
-                    monthNumber = 18
+                    note = "Month 3 saved",
+                    monthNumber = 3
                 )
             )
             assertEquals(50_000L, dao.observeTotalSavedCents().first())
@@ -176,31 +181,75 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `security prefs automatically relocks itself for next 2-year cycle upon expiry`() {
+    fun `security prefs automatically relocks itself for next 3-month cycle upon expiry and clamps legacy longer terms`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
         assertTrue(prefs.setDualPins("739150", "846209"))
 
-        val pastStart = System.currentTimeMillis() - (735L * 24 * 60 * 60 * 1000)
-        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = pastStart)
-        val firstEnd = prefs.getConfig().lockEndMillis
+        val now = System.currentTimeMillis()
+        val pastStartCal = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.MONTH, -3)
+            add(Calendar.DAY_OF_MONTH, -5)
+        }
+        val pastStart = pastStartCal.timeInMillis
+        val expectedCycle1End = (pastStartCal.clone() as Calendar).apply {
+            add(Calendar.MONTH, 3)
+        }.timeInMillis
+        val expectedCycle2End = Calendar.getInstance().apply {
+            timeInMillis = expectedCycle1End
+            add(Calendar.MONTH, 3)
+        }.timeInMillis
 
-        // Rollover at a timestamp right after Cycle #1 ended (or current time)
+        prefs.startThreeMonthCommitment(savingsGoalCents = 0L, startTimeMillis = pastStart)
+        val firstEnd = prefs.getConfig().lockEndMillis
+        assertEquals(expectedCycle1End, firstEnd)
+
+        // Rollover at current time advances cleanly into genuine Calendar +3-month Cycle #2
         val afterFirstCycle = System.currentTimeMillis()
-        val newCycle = prefs.checkAndRolloverTwoYearCycleIfNeeded(nowMillis = afterFirstCycle)
+        val newCycle = prefs.checkAndRolloverThreeMonthCycleIfNeeded(nowMillis = afterFirstCycle)
         assertEquals(2, newCycle)
 
         val updated = prefs.getConfig()
         assertEquals(2, updated.lockCycleNumber)
+        assertEquals(expectedCycle1End, updated.lockStartMillis)
+        assertEquals(expectedCycle2End, updated.lockEndMillis)
         assertTrue(updated.isProtectionActive)
         assertTrue(updated.isTamperGuardEnabled)
         assertFalse(updated.isInstallBlockerEnabled)
         assertTrue(updated.lockEndMillis > afterFirstCycle)
-        assertTrue(updated.isUnlockForbiddenInTwoYearUnit)
+        assertTrue(updated.isUnlockForbiddenInThreeMonthUnit)
+
+        // Legacy >3-month timestamps persisted from prior versions are clamped to genuine 3-month calendar bounds on load
+        val rawPrefs = context.applicationContext.getSharedPreferences("vaultlock_security_prefs", Context.MODE_PRIVATE)
+        val twoYearsEnd = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.YEAR, 2)
+        }.timeInMillis
+        val sixMonthsEnd = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.MONTH, 6)
+        }.timeInMillis
+        val expectedThreeMonthCap = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.MONTH, 3)
+        }.timeInMillis
+
+        rawPrefs.edit()
+            .putLong("lock_start_millis", now)
+            .putLong("lock_end_millis", twoYearsEnd)
+            .putLong("calable_lock_start_millis", now)
+            .putLong("calable_lock_end_millis", sixMonthsEnd)
+            .putBoolean("term_migrated_to_3_months", false)
+            .commit()
+
+        val migratedConfig = SecurityPrefs(context).getConfig()
+        assertEquals(expectedThreeMonthCap, migratedConfig.lockEndMillis)
+        assertEquals(expectedThreeMonthCap, migratedConfig.calAbleLockEndMillis)
     }
 
     @Test
-    fun `app installs are allowed while VaultLock self-uninstall is blocked per 2 years`() = runTest {
+    fun `app installs are allowed while VaultLock self-uninstall is blocked per 3 months`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.android.vending"))
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.google.android.packageinstaller"))
@@ -212,12 +261,12 @@ class ExampleRobolectricTest {
         try {
             val prefs = SecurityPrefs(context)
             prefs.setDualPins("739150", "846209")
-            prefs.startTwoYearCommitment(1_200_000L)
+            prefs.startThreeMonthCommitment(300_000L)
             assertFalse(prefs.getConfig().isInstallBlockerEnabled)
             assertTrue(prefs.getConfig().isAiStudioWebBlockerEnabled)
             assertFalse(prefs.setAiStudioWebBlockerEnabled(false))
             assertTrue(prefs.getConfig().isOnlineBankingWebBlockerEnabled)
-            assertTrue(prefs.getConfig().autoRelockEveryTwoYears)
+            assertTrue(prefs.getConfig().autoRelockEveryThreeMonths)
             assertTrue(prefs.getConfig().isTamperGuardEnabled)
 
             val repo = VaultRepository(context, db.vaultDao(), prefs)
@@ -239,11 +288,12 @@ class ExampleRobolectricTest {
             assertFalse(prefs.grantOtherAppUninstallGraceWindow(context.packageName, context.packageName))
             assertTrue(prefs.grantOtherAppUninstallGraceWindow("com.onedebit.chime", context.packageName))
 
-            // Device Admin blocks uninstalling VaultLock itself and states per-2-year lock
+            // Device Admin blocks uninstalling VaultLock itself and states per-3-month lock
             val adminReceiver = com.example.security.BlockerDeviceAdminReceiver()
             val disableMsg = adminReceiver.onDisableRequested(context, android.content.Intent()).toString()
             assertTrue(disableMsg.contains("cannot be uninstalled", ignoreCase = true))
             assertTrue(disableMsg.contains("auto-locks", ignoreCase = true))
+            assertTrue(disableMsg.contains("3-month", ignoreCase = true))
         } finally {
             db.close()
         }
@@ -672,7 +722,7 @@ class ExampleRobolectricTest {
 
         // One-time targeted setup grace works only for the specified target and revokes cleanly
         prefs.setDualPins("739150", "846209")
-        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+        prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
         assertTrue(prefs.grantPermissionSetupGrace(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, 60_000L))
         assertTrue(prefs.isInSettingsGraceWindow())
         assertEquals(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, prefs.getSettingsGraceTarget())
@@ -801,7 +851,7 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
         prefs.setDualPins("739150", "846209")
-        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+        prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
 
         val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
             .allowMainThreadQueries()
@@ -911,7 +961,7 @@ class ExampleRobolectricTest {
         try {
             val prefs = SecurityPrefs(context)
             prefs.setDualPins("739150", "846209")
-            prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+            prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
 
             val repo = VaultRepository(context, db.vaultDao(), prefs)
             repo.ensureSeeded()
@@ -946,9 +996,9 @@ class ExampleRobolectricTest {
                 .firstOrNull { it.rule == "secure.oceanicregionalbank.com" }
             assertEquals(1, updatedRow?.blockedCount)
 
-            // 5. Monthly savings deposit logging for 2-year month-start -> Month 24 unlock schedule
+            // 5. Monthly savings deposit logging for 3-month month-start -> Month 3 unlock schedule
             repo.addSavingsDeposit(amountCents = 35_000L, note = "Month 1 saving", monthNumber = 1)
-            repo.addSavingsDeposit(amountCents = 40_000L, note = "Month 24 unlock month", monthNumber = 24)
+            repo.addSavingsDeposit(amountCents = 40_000L, note = "Month 3 unlock month", monthNumber = 3)
             assertEquals(75_000L, repo.totalSavedCents.first())
         } finally {
             db.close()
@@ -1133,7 +1183,7 @@ class ExampleRobolectricTest {
         val httpsReply = DnsPacketCodec.buildBlockedDnsResponse(httpsQuery, parsedHttps)
         assertEquals(0, httpsReply[7].toInt() and 0xFF)
 
-        // 5. Real DNS telemetry & 2-year lock guard persistence in SecurityPrefs
+        // 5. Real DNS telemetry & 3-month lock guard persistence in SecurityPrefs
         val prefs = SecurityPrefs(context)
         prefs.recordDnsStats(
             handledCount = 42L,
@@ -1147,7 +1197,7 @@ class ExampleRobolectricTest {
         assertEquals("app.chime.com", cfg.lastBlockedDnsDomain)
 
         prefs.setDualPins("739150", "846209")
-        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
+        prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
         assertFalse(prefs.setVpnDnsBlockerEnabled(false))
         assertTrue(prefs.getConfig().isVpnDnsBlockerEnabled)
     }
@@ -1365,7 +1415,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `calable and government savings portals and apps are blocked per 6 months without simulation while safe gov and popups stay allowed`() {
+    fun `calable and government savings portals and apps are blocked per 3 months without simulation while safe gov and popups stay allowed`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
 
@@ -1515,43 +1565,43 @@ class ExampleRobolectricTest {
         assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.android.vending", "Google Play Store"))
         assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.google.android.packageinstaller", "Package Installer"))
 
-        // 4. Recurring 6-month lock unit ("unit per 6 month") timestamps, tamper locks, and rollover
+        // 4. Recurring 3-month lock unit ("unit per 3 months") timestamps, tamper locks, and rollover
         prefs.setDualPins("112233", "445566")
         val nowMillis = System.currentTimeMillis()
         val startCal = Calendar.getInstance().apply {
             timeInMillis = nowMillis
         }
-        val expectedSixMonthCal = (startCal.clone() as Calendar).apply {
-            add(Calendar.MONTH, 6)
+        val expectedThreeMonthCal = (startCal.clone() as Calendar).apply {
+            add(Calendar.MONTH, 3)
         }
-        prefs.startSixMonthCalAbleCommitment(startTimeMillis = nowMillis)
+        prefs.startThreeMonthCalAbleCommitment(startTimeMillis = nowMillis)
         val armedConfig = prefs.getConfig()
         assertEquals(1, armedConfig.calAbleLockCycleNumber)
         assertEquals(nowMillis, armedConfig.calAbleLockStartMillis)
-        assertEquals(expectedSixMonthCal.timeInMillis, armedConfig.calAbleLockEndMillis)
-        assertTrue(armedConfig.hasActiveCalAbleSixMonthLock)
-        assertTrue(armedConfig.isCalAbleUnlockForbiddenInSixMonthUnit)
+        assertEquals(expectedThreeMonthCal.timeInMillis, armedConfig.calAbleLockEndMillis)
+        assertTrue(armedConfig.hasActiveCalAbleThreeMonthLock)
+        assertTrue(armedConfig.isCalAbleUnlockForbiddenInThreeMonthUnit)
         assertTrue(armedConfig.isCalAbleGovSavingsBlockerEnabled)
-        assertTrue(armedConfig.autoRelockCalAbleEverySixMonths)
+        assertTrue(armedConfig.autoRelockCalAbleEveryThreeMonths)
 
-        // Disabling or granting temp override for CalABLE during active 6-month cycle is rejected
+        // Disabling or granting temp override for CalABLE during active 3-month cycle is rejected
         assertFalse(prefs.setCalAbleGovSavingsBlockerEnabled(false))
-        assertFalse(prefs.setAutoRelockCalAbleEverySixMonths(false))
+        assertFalse(prefs.setAutoRelockCalAbleEveryThreeMonths(false))
         assertFalse(prefs.grantTempAppOverride("com.calable.app"))
         assertFalse(prefs.isTempAppOverrideActive("com.calable.app"))
 
-        // After 6 months elapse, checkAndRolloverCalAbleSixMonthCycleIfNeeded rolls to Cycle #2 (+6 months)
-        val postSixMonthMillis = expectedSixMonthCal.timeInMillis + 1_000L
-        val nextCycle = prefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded(nowMillis = postSixMonthMillis)
+        // After 3 months elapse, checkAndRolloverCalAbleThreeMonthCycleIfNeeded rolls to Cycle #2 (+3 months)
+        val postThreeMonthMillis = expectedThreeMonthCal.timeInMillis + 1_000L
+        val nextCycle = prefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(nowMillis = postThreeMonthMillis)
         assertEquals(2, nextCycle)
 
         val rolledConfig = prefs.getConfig()
-        val expectedCycle2End = (expectedSixMonthCal.clone() as Calendar).apply {
-            timeInMillis = expectedSixMonthCal.timeInMillis
-            add(Calendar.MONTH, 6)
+        val expectedCycle2End = (expectedThreeMonthCal.clone() as Calendar).apply {
+            timeInMillis = expectedThreeMonthCal.timeInMillis
+            add(Calendar.MONTH, 3)
         }
         assertEquals(2, rolledConfig.calAbleLockCycleNumber)
-        assertEquals(expectedSixMonthCal.timeInMillis, rolledConfig.calAbleLockStartMillis)
+        assertEquals(expectedThreeMonthCal.timeInMillis, rolledConfig.calAbleLockStartMillis)
         assertEquals(expectedCycle2End.timeInMillis, rolledConfig.calAbleLockEndMillis)
     }
 

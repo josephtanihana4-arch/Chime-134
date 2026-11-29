@@ -129,7 +129,7 @@ class VaultRepository(
                 eventType = if (blocked) EVENT_RULE_ENABLED else EVENT_RULE_DISABLED,
                 title = if (blocked) "Blocked $displayName" else "Unblocked $displayName",
                 detail = if (blocked) {
-                    "Access restricted under 2-year savings lock."
+                    "Access restricted under 3-month savings lock."
                 } else {
                     "Administrator removed restriction via PIN verification."
                 },
@@ -287,7 +287,7 @@ class VaultRepository(
         } else {
             "Blocked Banking Login Portal: $portal"
         }
-        val detail = "VaultLock recorded local habit pattern \"$pattern\" (${habitCategory.name.lowercase().replace('_', ' ')}) for $urlOrPortal and reinforced 2-year block."
+        val detail = "VaultLock recorded local habit pattern \"$pattern\" (${habitCategory.name.lowercase().replace('_', ' ')}) for $urlOrPortal and reinforced 3-month block."
         logSecurityEvent(
             eventType = EVENT_WEB_BLOCKED,
             title = title,
@@ -298,7 +298,7 @@ class VaultRepository(
 
     suspend fun addSavingsDeposit(amountCents: Long, note: String, monthNumber: Int) {
         val cleanNote = note.trim().ifBlank { "Month $monthNumber savings deposit" }
-        val safeMonth = monthNumber.coerceIn(1, 24)
+        val safeMonth = monthNumber.coerceIn(1, 3)
         dao.insertDeposit(
             SavingsDepositEntity(
                 amountCents = amountCents,

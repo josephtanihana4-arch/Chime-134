@@ -32,6 +32,6 @@
         <string>UIInterfaceOrientationPortraitUpsideDown</string>
     </array>
     <key>NSFamilyControlsUsageDescription</key>
-    <string>VaultLock uses Screen Time and Family Controls to shield Capital One, Chime, banking apps, and Google AI Studio during your 2-year lock term.</string>
+    <string>VaultLock uses Screen Time and Family Controls to shield Capital One, Chime, banking apps, and Google AI Studio during your 3-month lock term.</string>
 </dict>
 </plist>

@@ -25,10 +25,10 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_LOCK_STARTED,
                     title = "Device Admin Self-Uninstall Lock Enabled",
-                    detail = "Device Administrator enabled. Uninstalling VaultLock is blocked and it auto-locks per 2 years."
+                    detail = "Device Administrator enabled. Uninstalling VaultLock is blocked and it auto-locks per 3 months."
                 )
                 val cfg = repo.securityPrefs.getConfig()
-                if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock) {
+                if (cfg.isProtectionActive || cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock) {
                     BlockerMonitorService.start(context)
                 }
             } finally {
@@ -45,7 +45,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
                     title = "Blocked VaultLock Uninstall / Admin Deactivation",
-                    detail = "Blocked attempt to deactivate Device Admin or uninstall VaultLock during the 2-year lock term."
+                    detail = "Blocked attempt to deactivate Device Admin or uninstall VaultLock during the 3-month lock term."
                 )
             } finally {
                 pendingResult?.finish()
@@ -54,7 +54,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
 
         val prefs = SecurityPrefs(context)
         val config = prefs.getConfig()
-        if (config.isTamperGuardEnabled && (config.isProtectionActive || config.hasActiveTwoYearLock)) {
+        if (config.isTamperGuardEnabled && (config.isProtectionActive || config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock)) {
             BlockerMonitorService.showImmediateTamperShield(
                 context = context,
                 title = "VaultLock Uninstall Blocked",
@@ -76,7 +76,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             }
         }
 
-        return "VaultLock cannot be uninstalled or made inactive during your locked 2-year term (auto-locks every 2 years)."
+        return "VaultLock cannot be uninstalled or made inactive during your locked 3-month term (auto-locks every 3 months)."
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
@@ -88,7 +88,7 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
                     title = "Device Admin Deactivated",
-                    detail = "Device Administrator was disabled; VaultLock 2-year self-lock remains armed and requires Device Admin re-activation."
+                    detail = "Device Administrator was disabled; VaultLock 3-month self-lock remains armed and requires Device Admin re-activation."
                 )
             } finally {
                 pendingResult?.finish()

@@ -40,12 +40,12 @@ class LinkGuardActivity : ComponentActivity() {
         val repository = VaultRepository.getInstance(this)
         val config = repository.securityPrefs.getConfig()
         val host = WebBlockFilter.extractHostFromUrl(targetUrl)
-        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock
+        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
         val isShieldArmed = config.isProtectionActive ||
-            config.hasActiveTwoYearLock ||
-            config.isUnlockForbiddenInTwoYearUnit ||
-            config.hasActiveCalAbleSixMonthLock ||
-            config.isCalAbleUnlockForbiddenInSixMonthUnit
+            config.hasActiveThreeMonthLock ||
+            config.isUnlockForbiddenInThreeMonthUnit ||
+            config.hasActiveCalAbleThreeMonthLock ||
+            config.isCalAbleUnlockForbiddenInThreeMonthUnit
 
         activityScope.launch {
             val forbiddenSiteRules = withContext(Dispatchers.IO) {
@@ -128,8 +128,8 @@ class LinkGuardActivity : ComponentActivity() {
                     if (isCalAbleGovLink) {
                         repository.logSecurityEvent(
                             eventType = VaultRepository.EVENT_WEB_BLOCKED,
-                            title = "Blocked CalABLE / Gov Savings Portal (6-Month Lock)",
-                            detail = "Link Guard blocked $host ($targetUrl) under the recurring 6-month CalABLE & Government Savings lock cycle #${config.calAbleLockCycleNumber}.",
+                            title = "Blocked CalABLE / Gov Savings Portal (3-Month Lock)",
+                            detail = "Link Guard blocked $host ($targetUrl) under the recurring 3-month CalABLE & Government Savings lock cycle #${config.calAbleLockCycleNumber}.",
                             packageName = host
                         )
                     } else if (isBankingLogin && !isAiStudioLink) {

@@ -17,7 +17,7 @@ struct CapitalVaultView: View {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let elapsed = max(0, now - securityManager.lockStartMillis)
         let month = Int(elapsed / (1000 * 60 * 60 * 24 * 30)) + 1
-        return max(1, min(24, month))
+        return max(1, min(3, month))
     }
 
     var body: some View {
@@ -29,7 +29,7 @@ struct CapitalVaultView: View {
                         Image(systemName: "banknote.fill")
                             .foregroundColor(gold)
                             .font(.title2)
-                        Text("2-Year Capital Accumulation Vault")
+                        Text("3-Month Capital Accumulation Vault")
                             .font(.headline)
                             .foregroundColor(.white)
                         Spacer()
@@ -42,7 +42,7 @@ struct CapitalVaultView: View {
                             .cornerRadius(8)
                     }
 
-                    Text("Accumulate capital in your locked vault across Month 1 to Month 24 while Capital One, Chime, and banking portals are sealed.")
+                    Text("Accumulate capital in your locked vault across Month 1 to Month 3 while Capital One, Chime, CalABLE, and banking portals are sealed.")
                         .font(.subheadline)
                         .foregroundColor(.gray)
 
@@ -62,7 +62,7 @@ struct CapitalVaultView: View {
                             Text("Timeline")
                                 .font(.caption)
                                 .foregroundColor(.gray)
-                            Text("Month \(currentMonthIndex) / 24")
+                            Text("Month \(currentMonthIndex) / 3")
                                 .font(.headline)
                                 .foregroundColor(emerald)
                         }
@@ -97,7 +97,7 @@ struct CapitalVaultView: View {
                             .font(.subheadline)
                             .fontWeight(.semibold)
                             .foregroundColor(.white)
-                        Text("Capital One, Texas Capital, Chime, and prepaid banks blocked until Month 24.")
+                        Text("Capital One, Texas Capital, Chime, CalABLE, and prepaid banks blocked until Month 3.")
                             .font(.caption)
                             .foregroundColor(.gray)
                     }

@@ -145,10 +145,10 @@ fun OnboardingSetupScreen(
                     }
                     Text(
                         text = when (step) {
-                            0 -> "2-Year Bank & Prepaid Lock"
+                            0 -> "3-Month Bank & Prepaid Lock"
                             1 -> "Set Vault Master PIN"
                             2 -> "Set Separate In-App PIN"
-                            else -> "Confirm & Seal 2-Year Vault"
+                            else -> "Confirm & Seal 3-Month Vault"
                         },
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
@@ -178,12 +178,12 @@ fun OnboardingSetupScreen(
                                     tint = SovereignGold
                                 )
                                 Text(
-                                    text = "Configure 2-Year Block Scope",
+                                    text = "Configure 3-Month Block Scope",
                                     style = MaterialTheme.typography.titleLarge
                                 )
                             }
                             Text(
-                                text = "VaultLock blocks banking institutions, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), Yahoo Mail, Google AI Studio, and Play Store AI building apps & websites, prevents uninstalling itself, and auto-locks every 2 years (24 months). Installing apps on your phone remains allowed.",
+                                text = "VaultLock blocks banking institutions, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), Yahoo Mail, Google AI Studio, and Play Store AI building apps & websites, prevents uninstalling itself, and auto-locks every 3 months. Installing apps on your phone remains allowed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -312,7 +312,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "This Vault Master PIN seals the 2-year commitment and rotates your cycle after 2 years. You will next set a DIFFERENT Separate In-App PIN.",
+                                text = "This Vault Master PIN seals the 3-month commitment and rotates your cycle after 3 months. You will next set a DIFFERENT Separate In-App PIN.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -454,7 +454,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "Re-enter your Separate In-App PIN to seal your 2-year banking lock. Blocked banking apps and uninstalling VaultLock itself stay locked per 2 years, while installing apps on your phone remains allowed.",
+                                text = "Re-enter your Separate In-App PIN to seal your 3-month banking lock. Blocked banking apps and uninstalling VaultLock itself stay locked per 3 months, while installing apps on your phone remains allowed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -510,7 +510,7 @@ fun OnboardingSetupScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Dual PBKDF2 PINs • Sealed Per 2 Years",
+                                    text = "Dual PBKDF2 PINs • Sealed Per 3 Months",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

@@ -96,13 +96,15 @@ def main():
     copytree_clean("gradle/wrapper", os.path.join(build_dest, "gradle_wrapper"))
     print("✓ Embedded Gradle build configs, version catalogs & wrapper")
 
-    # 6. Firebase Configuration & Security Rules
+    # 6. Firebase Configuration, Security Rules & Rules Tests
     firebase_dest = os.path.join(assets_dir, "firebase_configs")
     os.makedirs(firebase_dest, exist_ok=True)
     copy_if_exists("firebase.json", os.path.join(firebase_dest, "firebase.json"))
     copy_if_exists("firestore.rules", os.path.join(firebase_dest, "firestore.rules"))
+    copy_if_exists("firestore.test.js", os.path.join(firebase_dest, "firestore.test.js"))
     copy_if_exists("firebase-blueprint.json", os.path.join(firebase_dest, "firebase-blueprint.json"))
-    print("✓ Embedded Firebase config & rules")
+    copy_if_exists("app/google-services.json", os.path.join(firebase_dest, "google-services.json"))
+    print("✓ Embedded Firebase config, rules, tests & google-services.json")
 
     # 7. Automation & Packaging Scripts
     copytree_clean("scripts", os.path.join(assets_dir, "scripts"))

@@ -23,6 +23,8 @@ import com.example.data.db.BlockedAppEntity
 import com.example.data.db.ForbiddenSiteEntity
 import com.example.data.db.SavingsDepositEntity
 import com.example.data.db.SecurityEventEntity
+import com.example.data.remote.CloudSyncUiState
+import com.example.data.remote.VaultCloudRepository
 import com.example.data.repository.VaultRepository
 import com.example.security.DeviceTelemetryInfo
 import com.example.security.LocationTelemetryHelper
@@ -31,13 +33,18 @@ import com.example.security.SecurityPrefs
 import com.example.security.SystemPermissionsHelper
 import com.example.security.SystemProtectionStatus
 import com.example.security.VaultSecurityConfig
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,7 +57,7 @@ import java.util.Locale
 sealed interface PendingAdminAction {
     val promptTitle: String
     val promptSubtitle: String
-    val isSealedDuringTwoYearUnit: Boolean
+    val isSealedDuringThreeMonthUnit: Boolean
     val requiresMasterPin: Boolean
         get() = false
 
@@ -59,14 +66,14 @@ sealed interface PendingAdminAction {
         val displayName: String,
         val targetBlocked: Boolean
     ) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !targetBlocked
+        override val isSealedDuringThreeMonthUnit: Boolean = !targetBlocked
         override val promptTitle: String =
             if (targetBlocked) "Lock $displayName" else "Unlock $displayName"
         override val promptSubtitle: String =
             if (targetBlocked) {
                 "Enter your Separate In-App PIN (not your Vault Master PIN) to lock $displayName."
             } else {
-                "Enter your Separate In-App PIN to unblock $displayName after the 2-year lock completes."
+                "Enter your Separate In-App PIN to unblock $displayName after the 3-month lock completes."
             }
     }
 
@@ -75,7 +82,7 @@ sealed interface PendingAdminAction {
         val displayName: String,
         val category: String
     ) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val isSealedDuringThreeMonthUnit: Boolean = false
         override val promptTitle: String = "Add $displayName to VaultLock"
         override val promptSubtitle: String =
             "Enter your Separate In-App PIN (must differ from Master PIN) to lock this app."
@@ -84,45 +91,45 @@ sealed interface PendingAdminAction {
     data class AddCustomBlockedLink(
         val url: String
     ) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val isSealedDuringThreeMonthUnit: Boolean = false
         override val promptTitle: String = "Block Web Login Link"
         override val promptSubtitle: String =
-            "Enter your Separate In-App PIN to lock this banking or login link for the 2-year unit."
+            "Enter your Separate In-App PIN to lock this banking or login link for the 3-month unit."
     }
 
     data class RemoveCustomApp(val app: BlockedAppEntity) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = true
+        override val isSealedDuringThreeMonthUnit: Boolean = true
         override val promptTitle: String = "Remove ${app.displayName}"
         override val promptSubtitle: String =
-            "Removing a blocked app is sealed until your 2-year lock completes."
+            "Removing a blocked app is sealed until your 3-month lock completes."
     }
 
     data class SetProtectionActive(val active: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !active
+        override val isSealedDuringThreeMonthUnit: Boolean = !active
         override val promptTitle: String =
             if (active) "Keep Blocker Shield Active" else "Inactivate VaultLock APK"
         override val promptSubtitle: String =
             if (active) {
                 "Enter your Separate In-App PIN to reinforce real-time Chime, bank & Yahoo Mail protection."
             } else {
-                "Making the VaultLock APK inactive is not allowed during the 2-year lock unit."
+                "Making the VaultLock APK inactive is not allowed during the 3-month lock unit."
             }
     }
 
     data class SetTamperGuard(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val isSealedDuringThreeMonthUnit: Boolean = !enabled
         override val promptTitle: String =
             if (enabled) "Enable Self-Uninstall & Tamper Guard" else "Disable Self-Uninstall Guard"
         override val promptSubtitle: String =
             if (enabled) {
                 "Enter your Separate In-App PIN to lock VaultLock against uninstalling itself or force-stopping."
             } else {
-                "Disabling Self-Uninstall & Tamper Guard is blocked during the 2-year lock unit (auto-locks per 2 years)."
+                "Disabling Self-Uninstall & Tamper Guard is blocked during the 3-month lock unit (auto-locks per 3 months)."
             }
     }
 
     data class SetInstallBlocker(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val isSealedDuringThreeMonthUnit: Boolean = false
         override val promptTitle: String =
             if (enabled) "Enable Manual Scan Auto-Lock" else "Disable Manual Scan Auto-Lock"
         override val promptSubtitle: String =
@@ -130,104 +137,104 @@ sealed interface PendingAdminAction {
     }
 
     data class SetAiStudioWebBlocker(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val isSealedDuringThreeMonthUnit: Boolean = !enabled
         override val promptTitle: String =
             if (enabled) "Block AI Studio & AI Builders" else "Allow AI Studio & AI Builders"
         override val promptSubtitle: String =
             if (enabled) {
                 "Enter your Separate In-App PIN to block Google AI Studio (aistudio.google.com), Play Store AI building apps & AI building websites across DNS-Only VPN, 127.0.0.1 hosts, Link Guard & external browsers."
             } else {
-                "Disabling the AI Studio & AI Builder Blocker is sealed until the 2-year lock unit completes."
+                "Disabling the AI Studio & AI Builder Blocker is sealed until the 3-month lock unit completes."
             }
     }
 
     data class SetOnlineBankingWebBlocker(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val isSealedDuringThreeMonthUnit: Boolean = !enabled
         override val promptTitle: String =
             if (enabled) "Block Online & Prepaid Banking Web" else "Allow Online Banking Web"
         override val promptSubtitle: String =
             if (enabled) {
                 "Enter your Separate In-App PIN to block online banking, bank institutions & prepaid bank URLs via DNS-only VPN, hosts blocklist & Link Guard."
             } else {
-                "Disabling the Online & Prepaid Banking Web Blocker is not allowed during the 2-year unit."
+                "Disabling the Online & Prepaid Banking Web Blocker is not allowed during the 3-month unit."
             }
     }
 
     data class SetVpnDnsBlocker(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val isSealedDuringThreeMonthUnit: Boolean = !enabled
         override val promptTitle: String =
             if (enabled) "Enable Zero-Slowdown Banking DNS VPN" else "Disable Banking DNS VPN"
         override val promptSubtitle: String =
             if (enabled) {
                 "Enter your Separate In-App PIN to enforce DNS-only banking blocking (mobile data & Wi-Fi bypass at native speed)."
             } else {
-                "Disabling the Banking DNS VPN shield is not allowed during the 2-year lock unit."
+                "Disabling the Banking DNS VPN shield is not allowed during the 3-month lock unit."
             }
     }
 
-    data class SetAutoRelockEveryTwoYears(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+    data class SetAutoRelockEveryThreeMonths(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringThreeMonthUnit: Boolean = !enabled
         override val promptTitle: String =
-            if (enabled) "Enable Auto-Lock Per 2 Years" else "Disable Auto-Lock Per 2 Years"
+            if (enabled) "Enable Auto-Lock Per 3 Months" else "Disable Auto-Lock Per 3 Months"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter your Separate In-App PIN so VaultLock automatically re-locks every 2 years."
+                "Enter your Separate In-App PIN so VaultLock automatically re-locks every 3 months."
             } else {
-                "Disabling 2-year auto-relock is not allowed during the 2-year unit."
+                "Disabling 3-month auto-relock is not allowed during the 3-month unit."
             }
     }
 
-    data object ExtendLockTwoYears : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
-        override val promptTitle: String = "Extend 2-Year Commitment"
+    data object ExtendLockThreeMonths : PendingAdminAction {
+        override val isSealedDuringThreeMonthUnit: Boolean = false
+        override val promptTitle: String = "Extend 3-Month Commitment"
         override val promptSubtitle: String =
-            "Enter your Separate In-App PIN to lock in an additional 2 years."
+            "Enter your Separate In-App PIN to lock in an additional 3 months."
     }
 
     data class SetCalAbleGovSavingsBlocker(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+        override val isSealedDuringThreeMonthUnit: Boolean = !enabled
         override val promptTitle: String =
-            if (enabled) "Block CalABLE & Gov Savings (6-Month Unit)" else "Allow CalABLE & Gov Savings"
+            if (enabled) "Block CalABLE & Gov Savings (3-Month Unit)" else "Allow CalABLE & Gov Savings"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter your Separate In-App PIN to lock CalABLE & government ABLE savings apps and websites on a recurring 6-month unit."
+                "Enter your Separate In-App PIN to lock CalABLE & government ABLE savings apps and websites on a recurring 3-month unit."
             } else {
-                "Disabling CalABLE & Gov Savings blocking is sealed until the active 6-month lock unit completes."
+                "Disabling CalABLE & Gov Savings blocking is sealed until the active 3-month lock unit completes."
             }
     }
 
-    data class SetAutoRelockCalAbleSixMonths(val enabled: Boolean) : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = !enabled
+    data class SetAutoRelockCalAbleThreeMonths(val enabled: Boolean) : PendingAdminAction {
+        override val isSealedDuringThreeMonthUnit: Boolean = !enabled
         override val promptTitle: String =
-            if (enabled) "Enable Auto-Lock CalABLE Per 6 Months" else "Disable 6-Month CalABLE Auto-Lock"
+            if (enabled) "Enable Auto-Lock CalABLE Per 3 Months" else "Disable 3-Month CalABLE Auto-Lock"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter your Separate In-App PIN so CalABLE & government savings accounts auto-relock every 6 months."
+                "Enter your Separate In-App PIN so CalABLE & government savings accounts auto-relock every 3 months."
             } else {
-                "Disabling 6-month CalABLE auto-relock is sealed during the active 6-month unit."
+                "Disabling 3-month CalABLE auto-relock is sealed during the active 3-month unit."
             }
     }
 
-    data object ExtendCalAbleLockSixMonths : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
-        override val promptTitle: String = "Extend CalABLE Lock +6 Months"
+    data object ExtendCalAbleLockThreeMonths : PendingAdminAction {
+        override val isSealedDuringThreeMonthUnit: Boolean = false
+        override val promptTitle: String = "Extend CalABLE Lock +3 Months"
         override val promptSubtitle: String =
-            "Enter your Separate In-App PIN to add 6 months to your CalABLE & government savings account lock."
+            "Enter your Separate In-App PIN to add 3 months to your CalABLE & government savings account lock."
     }
 
     data object DeactivateDeviceAdmin : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = true
+        override val isSealedDuringThreeMonthUnit: Boolean = true
         override val promptTitle: String = "Uninstall / Remove VaultLock"
         override val promptSubtitle: String =
-            "Uninstalling VaultLock or deactivating Device Admin is blocked during the 2-year lock unit (auto-locks per 2 years)."
+            "Uninstalling VaultLock or deactivating Device Admin is blocked during the 3-month lock unit (auto-locks per 3 months)."
     }
 
-    data object StartNextTwoYearPinCycle : PendingAdminAction {
-        override val isSealedDuringTwoYearUnit: Boolean = false
+    data object StartNextThreeMonthPinCycle : PendingAdminAction {
+        override val isSealedDuringThreeMonthUnit: Boolean = false
         override val requiresMasterPin: Boolean = true
-        override val promptTitle: String = "Verify Completed 2-Year Master PIN"
+        override val promptTitle: String = "Verify Completed 3-Month Master PIN"
         override val promptSubtitle: String =
-            "Enter your Vault Master PIN to configure a fresh 2-year Master PIN and Separate In-App PIN."
+            "Enter your Vault Master PIN to configure a fresh 3-month Master PIN and Separate In-App PIN."
     }
 }
 
@@ -262,7 +269,9 @@ data class VaultUiState(
 
 class VaultViewModel(
     private val appContext: Context,
-    private val repository: VaultRepository
+    private val repository: VaultRepository,
+    private val cloudRepository: VaultCloudRepository? = null,
+    private val authenticatedUserId: String = ""
 ) : ViewModel() {
 
     private val _systemStatus = MutableStateFlow(SystemPermissionsHelper.getStatus(appContext))
@@ -293,8 +302,23 @@ class VaultViewModel(
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    private val _cloudSyncState = MutableStateFlow<CloudSyncUiState>(CloudSyncUiState.Loading)
+    val cloudSyncState: StateFlow<CloudSyncUiState> = _cloudSyncState.asStateFlow()
+
+    private var cloudObserverJob: Job? = null
+
     fun clearStatusBanner() {
         _statusBanner.value = null
+    }
+
+    fun detachCloudListeners() {
+        cloudObserverJob?.cancel()
+        cloudObserverJob = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        detachCloudListeners()
     }
 
     private val _isWatchdogScheduled = MutableStateFlow(WatchdogScheduler.is24x7WatchdogScheduled(appContext))
@@ -442,9 +466,9 @@ class VaultViewModel(
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
-            repository.securityPrefs.ensureSixMonthCalAbleCycleInitializedIfArmed()
+            repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed()
             val cfg = repository.securityPrefs.getConfig()
-            val hasAnyActiveLock = cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock
+            val hasAnyActiveLock = cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock
             if (hasAnyActiveLock && !cfg.isProtectionActive) {
                 repository.securityPrefs.setProtectionActive(true)
             }
@@ -481,33 +505,40 @@ class VaultViewModel(
                     syncAllBankingHostsInternal(showBanner = false)
                 }
             }
+            if (cloudRepository != null && authenticatedUserId.isNotBlank()) {
+                startCloudSyncEngine(cloudRepository)
+            } else {
+                _cloudSyncState.value = CloudSyncUiState.Synced(
+                    message = "Local device vault active (sign in with Google to sync)."
+                )
+            }
         }
         viewModelScope.launch {
             while (true) {
                 val now = System.currentTimeMillis()
-                repository.securityPrefs.ensureSixMonthCalAbleCycleInitializedIfArmed(now)
-                val rolledCycle = repository.securityPrefs.checkAndRolloverTwoYearCycleIfNeeded(now)
+                repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed(now)
+                val rolledCycle = repository.securityPrefs.checkAndRolloverThreeMonthCycleIfNeeded(now)
                 if (rolledCycle != null) {
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked for 2-Year Cycle #$rolledCycle",
-                        detail = "VaultLock automatically re-locked itself for the next 2-year term."
+                        title = "Auto-Locked for 3-Month Cycle #$rolledCycle",
+                        detail = "VaultLock automatically re-locked itself for the next 3-month term."
                     )
                     WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                     BlockerMonitorService.start(appContext)
                 }
-                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded(now)
+                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(now)
                 if (rolledCalAbleCycle != null) {
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked CalABLE 6-Month Cycle #$rolledCalAbleCycle",
-                        detail = "VaultLock automatically re-locked CalABLE & Government Savings for the next 6-month unit."
+                        title = "Auto-Locked CalABLE 3-Month Cycle #$rolledCalAbleCycle",
+                        detail = "VaultLock automatically re-locked CalABLE & Government Savings for the next 3-month unit."
                     )
                     WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                     BlockerMonitorService.start(appContext)
                 }
                 val cfg = repository.securityPrefs.getConfig()
-                val hasAnyActiveLock = cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock
+                val hasAnyActiveLock = cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock
                 if (hasAnyActiveLock && !BlockerMonitorService.isRunning) {
                     WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
                     BlockerMonitorService.start(appContext)
@@ -536,7 +567,7 @@ class VaultViewModel(
         _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
         _deviceTelemetry.value = LocationTelemetryHelper.getTelemetry(appContext)
         val config = repository.securityPrefs.getConfig()
-        val hasAnyActiveLock = config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
+        val hasAnyActiveLock = config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
         if (hasAnyActiveLock && !config.isProtectionActive) {
             repository.securityPrefs.setProtectionActive(true)
         }
@@ -622,12 +653,12 @@ class VaultViewModel(
     fun uninstallPhoneApp(packageName: String) {
         if (packageName == appContext.packageName) {
             _statusBanner.value =
-                "VaultLock cannot be uninstalled during your locked 2-year term (auto-locks per 2 years)."
+                "VaultLock cannot be uninstalled during your locked 3-month term (auto-locks per 3 months)."
             viewModelScope.launch {
                 repository.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
                     title = "Blocked Self-Uninstall Attempt",
-                    detail = "Blocked attempt to uninstall VaultLock itself during the active 2-year lock term.",
+                    detail = "Blocked attempt to uninstall VaultLock itself during the active 3-month lock term.",
                     packageName = packageName
                 )
             }
@@ -651,18 +682,35 @@ class VaultViewModel(
             return
         }
         viewModelScope.launch {
+            val cleanNote = note.trim().ifBlank { "Month $monthNumber savings deposit" }.take(300)
+            val safeMonth = monthNumber.coerceIn(1, 3)
+            val nowMs = System.currentTimeMillis()
             repository.addSavingsDeposit(
                 amountCents = amountCents,
-                note = note,
-                monthNumber = monthNumber
+                note = cleanNote,
+                monthNumber = safeMonth
             )
-            _statusBanner.value = "Logged $${VaultRepository.formatCents(amountCents)} for Month ${monthNumber.coerceIn(1, 24)}."
+            cloudRepository?.upsertSavingsDeposit(
+                SavingsDepositEntity(
+                    amountCents = amountCents,
+                    note = cleanNote,
+                    monthNumber = safeMonth,
+                    createdAt = nowMs
+                )
+            )?.onFailure { err ->
+                _statusBanner.value = "Saved locally; cloud sync pending: ${err.localizedMessage}"
+            }
+            _statusBanner.value = "Logged $${VaultRepository.formatCents(amountCents)} for Month $safeMonth."
         }
     }
 
     fun deleteSavingsDeposit(id: Long) {
         viewModelScope.launch {
+            val existing = repository.deposits.first().firstOrNull { it.id == id }
             repository.deleteSavingsDeposit(id)
+            if (existing != null) {
+                cloudRepository?.deleteSavingsDeposit(existing)
+            }
             _statusBanner.value = "Removed savings entry."
         }
     }
@@ -701,7 +749,7 @@ class VaultViewModel(
 
     private suspend fun syncAllBankingHostsInternal(showBanner: Boolean) {
         val cfg = repository.securityPrefs.getConfig()
-        val calAbleEnabled = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
+        val calAbleEnabled = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleThreeMonthLock
         val rawRules = repository.getAllForbiddenSiteRules() +
             cfg.customBlockedUrls +
             cfg.learnedBankPortals
@@ -730,7 +778,7 @@ class VaultViewModel(
             val file = BankingHostsBlockerEngine.getHostsFile(appContext)
             if (file.exists()) EmbeddedCodeCatalog.computeSha256Hex(file.readBytes()) else ""
         }.getOrDefault("")
-        if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock) {
+        if (cfg.isProtectionActive || cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock) {
             _isWatchdogScheduled.value = WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
             BlockerMonitorService.start(appContext)
         }
@@ -803,7 +851,7 @@ class VaultViewModel(
 
         viewModelScope.launch {
             val cfg = repository.securityPrefs.getConfig()
-            val calAbleEnabled = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
+            val calAbleEnabled = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleThreeMonthLock
             val forbiddenRules = repository.getAllForbiddenSiteRules()
             val rawBlockedRules = cfg.customBlockedUrls + cfg.learnedBankPortals + forbiddenRules
             val allBlockedRules = rawBlockedRules.filterNot { rule ->
@@ -861,10 +909,10 @@ class VaultViewModel(
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_WEB_BLOCKED,
                         title = "Blocked CalABLE / Gov Savings: ${host.ifBlank { trimmed }}",
-                        detail = "Blocked CalABLE or government ABLE savings portal/query under recurring 6-month lock cycle #${cfg.calAbleLockCycleNumber} ($targetUrl).",
+                        detail = "Blocked CalABLE or government ABLE savings portal/query under recurring 3-month lock cycle #${cfg.calAbleLockCycleNumber} ($targetUrl).",
                         packageName = host.ifBlank { trimmed }
                     )
-                    _statusBanner.value = "Blocked CalABLE & Gov Savings (6-month lock): \"$trimmed\"."
+                    _statusBanner.value = "Blocked CalABLE & Gov Savings (3-month lock): \"$trimmed\"."
                     val shieldIntent = Intent(appContext, BlockedOverlayActivity::class.java).apply {
                         addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -976,7 +1024,7 @@ class VaultViewModel(
         separateAppPin: String,
         includeChimeBanksAndYahoo: Boolean,
         enableOnlineBankingWebBlocker: Boolean = true,
-        enableCalAbleGovSavingsSixMonthLock: Boolean = true
+        enableCalAbleGovSavingsThreeMonthLock: Boolean = true
     ) {
         viewModelScope.launch {
             repository.ensureSeeded()
@@ -984,9 +1032,9 @@ class VaultViewModel(
                 _statusBanner.value = "Separate In-App PIN cannot be the same as your Vault Master PIN."
                 return@launch
             }
-            repository.securityPrefs.startTwoYearCommitment(savingsGoalCents = 0L)
+            repository.securityPrefs.startThreeMonthCommitment(savingsGoalCents = 0L)
             repository.securityPrefs.setOnlineBankingWebBlockerEnabled(enableOnlineBankingWebBlocker)
-            repository.securityPrefs.setCalAbleGovSavingsBlockerEnabled(enableCalAbleGovSavingsSixMonthLock)
+            repository.securityPrefs.setCalAbleGovSavingsBlockerEnabled(enableCalAbleGovSavingsThreeMonthLock)
             if (includeChimeBanksAndYahoo) {
                 BankingAppCatalog.knownBankingApps.forEach { app ->
                     if (app.defaultBlocked) {
@@ -996,11 +1044,12 @@ class VaultViewModel(
             }
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_LOCK_STARTED,
-                title = "2-Year Bank & 6-Month CalABLE Locks Armed",
-                detail = "Dual separate PINs armed for 2-year banking lock and recurring 6-month CalABLE & government savings account lock across apps & websites; VaultLock cannot uninstall itself while other app installs/uninstalls stay allowed."
+                title = "3-Month Bank & CalABLE Locks Armed",
+                detail = "Dual separate PINs armed for 3-month banking lock and recurring 3-month CalABLE & government savings account lock across apps & websites; VaultLock cannot uninstall itself while other app installs/uninstalls stay allowed."
             )
             BlockerMonitorService.start(appContext)
             refreshDeviceState()
+            pushProfileAndVaultToCloud(showBanner = false)
         }
     }
 
@@ -1025,35 +1074,35 @@ class VaultViewModel(
         val dateStr = if (config.lockEndMillis > 0L) {
             SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(config.lockEndMillis))
         } else {
-            "2-year cycle completion"
+            "3-month cycle completion"
         }
 
-        if (action is PendingAdminAction.StartNextTwoYearPinCycle && !config.isTwoYearTermComplete) {
+        if (action is PendingAdminAction.StartNextThreeMonthPinCycle && !config.isThreeMonthTermComplete) {
             _statusBanner.value =
-                "PIN rotation is locked until your 2-year unit completes on $dateStr."
+                "PIN rotation is locked until your 3-month unit completes on $dateStr."
             return
         }
 
-        if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
+        if (config.isUnlockForbiddenInThreeMonthUnit && action.isSealedDuringThreeMonthUnit) {
             _statusBanner.value =
-                "Blocked in 2-year lock unit (until $dateStr): unlocking banking apps and uninstalling VaultLock are blocked (auto-locks per 2 years)."
+                "Blocked in 3-month lock unit (until $dateStr): unlocking banking apps and uninstalling VaultLock are blocked (auto-locks per 3 months)."
             return
         }
 
         val isCalAbleDisableAction = (action is PendingAdminAction.SetCalAbleGovSavingsBlocker && !action.enabled) ||
-            (action is PendingAdminAction.SetAutoRelockCalAbleSixMonths && !action.enabled) ||
+            (action is PendingAdminAction.SetAutoRelockCalAbleThreeMonths && !action.enabled) ||
             (action is PendingAdminAction.ToggleAppBlock && !action.targetBlocked &&
                 BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.packageName, action.displayName)) ||
             (action is PendingAdminAction.RemoveCustomApp &&
                 BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.app.packageName, action.app.displayName))
-        if (config.isCalAbleUnlockForbiddenInSixMonthUnit && isCalAbleDisableAction) {
+        if (config.isCalAbleUnlockForbiddenInThreeMonthUnit && isCalAbleDisableAction) {
             val calAbleDateStr = if (config.calAbleLockEndMillis > 0L) {
                 SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(config.calAbleLockEndMillis))
             } else {
-                "6-month cycle completion"
+                "3-month cycle completion"
             }
             _statusBanner.value =
-                "Blocked in CalABLE 6-month lock unit (until $calAbleDateStr): CalABLE & government savings apps and websites auto-lock per 6 months."
+                "Blocked in CalABLE 3-month lock unit (until $calAbleDateStr): CalABLE & government savings apps and websites auto-lock per 3 months."
             return
         }
 
@@ -1085,7 +1134,7 @@ class VaultViewModel(
             }
             SecurityPrefs.PinCheckResult.OneTimePinAlreadyConsumed -> {
                 _pinError.value =
-                    "Unlocking is blocked for this 2-year unit."
+                    "Unlocking is blocked for this 3-month unit."
             }
             is SecurityPrefs.PinCheckResult.Invalid -> {
                 _pinError.value =
@@ -1101,21 +1150,21 @@ class VaultViewModel(
     private fun executeAuthorizedAction(action: PendingAdminAction) {
         viewModelScope.launch {
             val config = repository.securityPrefs.getConfig()
-            if (config.isUnlockForbiddenInTwoYearUnit && action.isSealedDuringTwoYearUnit) {
+            if (config.isUnlockForbiddenInThreeMonthUnit && action.isSealedDuringThreeMonthUnit) {
                 _statusBanner.value =
-                    "Blocked: unlocking banking apps and uninstalling VaultLock are locked during the 2-year lock unit (auto-locks per 2 years)."
+                    "Blocked: unlocking banking apps and uninstalling VaultLock are locked during the 3-month lock unit (auto-locks per 3 months)."
                 return@launch
             }
 
             val isCalAbleDisableAction = (action is PendingAdminAction.SetCalAbleGovSavingsBlocker && !action.enabled) ||
-                (action is PendingAdminAction.SetAutoRelockCalAbleSixMonths && !action.enabled) ||
+                (action is PendingAdminAction.SetAutoRelockCalAbleThreeMonths && !action.enabled) ||
                 (action is PendingAdminAction.ToggleAppBlock && !action.targetBlocked &&
                     BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.packageName, action.displayName)) ||
                 (action is PendingAdminAction.RemoveCustomApp &&
                     BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(action.app.packageName, action.app.displayName))
-            if (config.isCalAbleUnlockForbiddenInSixMonthUnit && isCalAbleDisableAction) {
+            if (config.isCalAbleUnlockForbiddenInThreeMonthUnit && isCalAbleDisableAction) {
                 _statusBanner.value =
-                    "Blocked: CalABLE & government savings accounts are locked in the active 6-month unit (auto-locks per 6 months)."
+                    "Blocked: CalABLE & government savings accounts are locked in the active 3-month unit (auto-locks per 3 months)."
                 return@launch
             }
 
@@ -1129,7 +1178,7 @@ class VaultViewModel(
                     _statusBanner.value = if (action.targetBlocked) {
                         "${action.displayName} is now locked."
                     } else {
-                        "${action.displayName} unlocked after 2-year completion."
+                        "${action.displayName} unlocked after 3-month completion."
                     }
                 }
 
@@ -1149,7 +1198,7 @@ class VaultViewModel(
 
                 is PendingAdminAction.SetProtectionActive -> {
                     if (!repository.securityPrefs.setProtectionActive(action.active)) {
-                        _statusBanner.value = "VaultLock APK cannot be made inactive during the 2-year term."
+                        _statusBanner.value = "VaultLock APK cannot be made inactive during the 3-month term."
                         return@launch
                     }
                     if (action.active) {
@@ -1165,22 +1214,22 @@ class VaultViewModel(
                         repository.logSecurityEvent(
                             eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
                             title = "Blocker Shield Paused Post-Term",
-                            detail = "Protection paused after 2-year lock completion."
+                            detail = "Protection paused after 3-month lock completion."
                         )
-                        _statusBanner.value = "Protection paused after 2-year completion."
+                        _statusBanner.value = "Protection paused after 3-month completion."
                     }
                 }
 
                 is PendingAdminAction.SetTamperGuard -> {
                     if (!repository.securityPrefs.setTamperGuardEnabled(action.enabled)) {
                         _statusBanner.value =
-                            "Self-uninstall & Tamper Guard cannot be disabled during the 2-year lock."
+                            "Self-uninstall & Tamper Guard cannot be disabled during the 3-month lock."
                         return@launch
                     }
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
                         title = if (action.enabled) "Self-Uninstall & Tamper Guard Enabled" else "Self-Uninstall Guard Paused Post-Term",
-                        detail = "Self-uninstall & Settings tamper protection updated (auto-locks per 2 years)."
+                        detail = "Self-uninstall & Settings tamper protection updated (auto-locks per 3 months)."
                     )
                     _statusBanner.value = if (action.enabled) {
                         "Self-uninstall & Tamper Guard enabled."
@@ -1205,7 +1254,7 @@ class VaultViewModel(
 
                 is PendingAdminAction.SetAiStudioWebBlocker -> {
                     if (!repository.securityPrefs.setAiStudioWebBlockerEnabled(action.enabled)) {
-                        _statusBanner.value = "AI Studio & AI Builder Blocker cannot be disabled during the 2-year term."
+                        _statusBanner.value = "AI Studio & AI Builder Blocker cannot be disabled during the 3-month term."
                         return@launch
                     }
                     syncAllBankingHostsInternal(showBanner = false)
@@ -1223,7 +1272,7 @@ class VaultViewModel(
 
                 is PendingAdminAction.SetOnlineBankingWebBlocker -> {
                     if (!repository.securityPrefs.setOnlineBankingWebBlockerEnabled(action.enabled)) {
-                        _statusBanner.value = "Online banking web blocker cannot be disabled during the 2-year term."
+                        _statusBanner.value = "Online banking web blocker cannot be disabled during the 3-month term."
                         return@launch
                     }
                     repository.logSecurityEvent(
@@ -1240,7 +1289,7 @@ class VaultViewModel(
 
                 is PendingAdminAction.SetVpnDnsBlocker -> {
                     if (!repository.securityPrefs.setVpnDnsBlockerEnabled(action.enabled)) {
-                        _statusBanner.value = "Banking DNS VPN shield cannot be disabled during the 2-year term."
+                        _statusBanner.value = "Banking DNS VPN shield cannot be disabled during the 3-month term."
                         return@launch
                     }
                     if (action.enabled) {
@@ -1261,100 +1310,100 @@ class VaultViewModel(
                     }
                 }
 
-                is PendingAdminAction.SetAutoRelockEveryTwoYears -> {
-                    if (!repository.securityPrefs.setAutoRelockEveryTwoYears(action.enabled)) {
-                        _statusBanner.value = "2-year auto-relock cannot be disabled during an active 2-year term."
+                is PendingAdminAction.SetAutoRelockEveryThreeMonths -> {
+                    if (!repository.securityPrefs.setAutoRelockEveryThreeMonths(action.enabled)) {
+                        _statusBanner.value = "3-month auto-relock cannot be disabled during an active 3-month term."
                         return@launch
                     }
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_LOCK_STARTED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "Per-2-Year Auto-Lock Enabled" else "Per-2-Year Auto-Lock Disabled",
-                        detail = "Recurring 2-year self-lock setting updated."
+                        title = if (action.enabled) "Per-3-Month Auto-Lock Enabled" else "Per-3-Month Auto-Lock Disabled",
+                        detail = "Recurring 3-month self-lock setting updated."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "VaultLock will auto-lock itself every 2 years."
+                        "VaultLock will auto-lock itself every 3 months."
                     } else {
-                        "Per-2-year auto-relock disabled post-term."
+                        "Per-3-month auto-relock disabled post-term."
                     }
                 }
 
-                PendingAdminAction.ExtendLockTwoYears -> {
-                    repository.securityPrefs.extendLockByTwoYears()
+                PendingAdminAction.ExtendLockThreeMonths -> {
+                    repository.securityPrefs.extendLockByThreeMonths()
                     BlockerMonitorService.start(appContext)
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Extended 2-Year Lock",
-                        detail = "Lock period extended by 2 additional years using Separate In-App PIN."
+                        title = "Extended 3-Month Lock",
+                        detail = "Lock period extended by 3 additional months using Separate In-App PIN."
                     )
-                    _statusBanner.value = "Lock extended by 2 years."
+                    _statusBanner.value = "Lock extended by 3 months."
                 }
 
                 is PendingAdminAction.SetCalAbleGovSavingsBlocker -> {
                     if (!repository.securityPrefs.setCalAbleGovSavingsBlockerEnabled(action.enabled)) {
                         _statusBanner.value =
-                            "CalABLE & Gov Savings Blocker cannot be disabled during an active 6-month lock unit."
+                            "CalABLE & Gov Savings Blocker cannot be disabled during an active 3-month lock unit."
                         return@launch
                     }
                     syncAllBankingHostsInternal(showBanner = false)
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "CalABLE & Gov Savings Blocker Enabled (6-Month Unit)" else "CalABLE & Gov Savings Blocker Paused Post-Term",
+                        title = if (action.enabled) "CalABLE & Gov Savings Blocker Enabled (3-Month Unit)" else "CalABLE & Gov Savings Blocker Paused Post-Term",
                         detail = "CalABLE and government ABLE savings portal & app blocking updated across DNS VPN, 127.0.0.1 hosts, Link Guard & Usage Access."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "CalABLE & government savings accounts blocked per 6 months across apps & websites."
+                        "CalABLE & government savings accounts blocked per 3 months across apps & websites."
                     } else {
                         "CalABLE & government savings blocker paused post-term."
                     }
                 }
 
-                is PendingAdminAction.SetAutoRelockCalAbleSixMonths -> {
-                    if (!repository.securityPrefs.setAutoRelockCalAbleEverySixMonths(action.enabled)) {
+                is PendingAdminAction.SetAutoRelockCalAbleThreeMonths -> {
+                    if (!repository.securityPrefs.setAutoRelockCalAbleEveryThreeMonths(action.enabled)) {
                         _statusBanner.value =
-                            "Per-6-month CalABLE auto-relock cannot be disabled during an active 6-month lock unit."
+                            "Per-3-month CalABLE auto-relock cannot be disabled during an active 3-month lock unit."
                         return@launch
                     }
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_LOCK_STARTED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "Per-6-Month CalABLE Auto-Lock Enabled" else "Per-6-Month CalABLE Auto-Lock Disabled",
-                        detail = "Recurring 6-month CalABLE & government savings lock setting updated."
+                        title = if (action.enabled) "Per-3-Month CalABLE Auto-Lock Enabled" else "Per-3-Month CalABLE Auto-Lock Disabled",
+                        detail = "Recurring 3-month CalABLE & government savings lock setting updated."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "CalABLE & Gov Savings will auto-lock every 6 months."
+                        "CalABLE & Gov Savings will auto-lock every 3 months."
                     } else {
-                        "Per-6-month CalABLE auto-relock disabled post-term."
+                        "Per-3-month CalABLE auto-relock disabled post-term."
                     }
                 }
 
-                PendingAdminAction.ExtendCalAbleLockSixMonths -> {
-                    repository.securityPrefs.extendCalAbleLockBySixMonths()
+                PendingAdminAction.ExtendCalAbleLockThreeMonths -> {
+                    repository.securityPrefs.extendCalAbleLockByThreeMonths()
                     syncAllBankingHostsInternal(showBanner = false)
                     BlockerMonitorService.start(appContext)
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Extended CalABLE Lock +6 Months",
-                        detail = "CalABLE & government savings account lock extended by 6 additional months using Separate In-App PIN."
+                        title = "Extended CalABLE Lock +3 Months",
+                        detail = "CalABLE & government savings account lock extended by 3 additional months using Separate In-App PIN."
                     )
-                    _statusBanner.value = "CalABLE & Gov Savings lock extended by 6 months."
+                    _statusBanner.value = "CalABLE & Gov Savings lock extended by 3 months."
                 }
 
                 PendingAdminAction.DeactivateDeviceAdmin -> {
-                    if (config.hasActiveTwoYearLock || config.isUnlockForbiddenInTwoYearUnit) {
+                    if (config.hasActiveThreeMonthLock || config.isUnlockForbiddenInThreeMonthUnit) {
                         _statusBanner.value =
-                            "VaultLock cannot be uninstalled or have Device Admin deactivated during the 2-year lock."
+                            "VaultLock cannot be uninstalled or have Device Admin deactivated during the 3-month lock."
                         return@launch
                     }
                     SystemPermissionsHelper.deactivateDeviceAdmin(appContext)
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
                         title = "Device Admin Deactivated Post-Term",
-                        detail = "Device Administrator deactivated after 2-year lock term completion."
+                        detail = "Device Administrator deactivated after 3-month lock term completion."
                     )
                     refreshDeviceState()
                     _statusBanner.value = "Device Admin deactivated post-term."
                 }
 
-                PendingAdminAction.StartNextTwoYearPinCycle -> {
+                PendingAdminAction.StartNextThreeMonthPinCycle -> {
                     _showNewCyclePinDialog.value = true
                 }
 
@@ -1364,38 +1413,131 @@ class VaultViewModel(
                         habitCategory = HabitCategory.WEB_PORTAL_LOGIN
                     ) ?: repository.securityPrefs.addCustomBlockedUrl(action.url)
                     if (learned != null) {
+                        cloudRepository?.upsertBankingHabit(
+                            portalUrl = learned,
+                            habitName = learned,
+                            category = HabitCategory.WEB_PORTAL_LOGIN.name,
+                            blocked = true,
+                            hitCount = 1
+                        )
                         _statusBanner.value = "Learned and permanently locked portal: $learned. Next login attempt will be blocked!"
                     } else {
                         _statusBanner.value = "Enter a valid website host or URL (e.g., https://app.chime.com/login)."
                     }
                 }
             }
+            pushProfileAndVaultToCloud(showBanner = false)
         }
     }
 
-    fun completeNewTwoYearCyclePin(newMasterPin: String, newSeparateAppPin: String): Boolean {
+    fun completeNewThreeMonthCyclePin(newMasterPin: String, newSeparateAppPin: String): Boolean {
         if (newMasterPin == newSeparateAppPin) {
             return false
         }
         viewModelScope.launch {
-            if (!repository.securityPrefs.startNextTwoYearPinCycle(newMasterPin, newSeparateAppPin)) {
+            if (!repository.securityPrefs.startNextThreeMonthPinCycle(newMasterPin, newSeparateAppPin)) {
                 _statusBanner.value = "Master PIN and Separate In-App PIN cannot be identical."
                 return@launch
             }
             BlockerMonitorService.start(appContext)
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_PIN_CHANGED,
-                title = "New 2-Year Dual PINs Armed",
-                detail = "Fresh 2-year Vault Master PIN and Separate In-App PIN initialized."
+                title = "New 3-Month Dual PINs Armed",
+                detail = "Fresh 3-month Vault Master PIN and Separate In-App PIN initialized."
             )
             _showNewCyclePinDialog.value = false
-            _statusBanner.value = "New 2-year Master & Separate In-App PINs armed."
+            _statusBanner.value = "New 3-Month Master & Separate In-App PINs armed."
+            pushProfileAndVaultToCloud(showBanner = false)
         }
         return true
     }
 
     fun dismissNewCyclePinDialog() {
         _showNewCyclePinDialog.value = false
+    }
+
+    fun syncVaultToCloudNow() {
+        viewModelScope.launch {
+            pushProfileAndVaultToCloud(showBanner = true)
+        }
+    }
+
+    private fun startCloudSyncEngine(cloudRepo: VaultCloudRepository) {
+        detachCloudListeners()
+        cloudObserverJob = viewModelScope.launch {
+            _cloudSyncState.value = CloudSyncUiState.Loading
+            launch {
+                pushProfileAndVaultToCloud(showBanner = false)
+            }
+            combine(
+                cloudRepo.observeSavingsDeposits(),
+                cloudRepo.observeBankingHabits(),
+                cloudRepo.observeBlockedApps(),
+                cloudRepo.observeSecurityEvents()
+            ) { deposits, habits, apps, events ->
+                CloudSyncUiState.Synced(
+                    depositCount = deposits.size,
+                    habitCount = habits.size,
+                    blockedAppCount = apps.size,
+                    eventCount = events.size,
+                    lastSyncedAtMillis = System.currentTimeMillis(),
+                    message = "Live Firebase Firestore sync active"
+                )
+            }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    _cloudSyncState.value = CloudSyncUiState.Error(
+                        rootError.message ?: "Failed to sync with Firebase Firestore"
+                    )
+                }
+                .collect { state ->
+                    _cloudSyncState.value = state
+                }
+        }
+    }
+
+    private suspend fun pushProfileAndVaultToCloud(showBanner: Boolean) {
+        val cloudRepo = cloudRepository ?: return
+        if (authenticatedUserId.isBlank()) return
+        val cfg = repository.securityPrefs.getConfig()
+        val attempts = repository.totalBlockedAttempts.first()
+        val deposits = repository.deposits.first()
+        val apps = repository.blockedApps.first()
+        val sites = repository.forbiddenSites.first()
+        val events = repository.securityEvents.first()
+
+        val result = cloudRepo.syncBatchToCloud(
+            config = cfg,
+            totalBlockedAttempts = attempts,
+            deposits = deposits,
+            blockedApps = apps,
+            forbiddenSites = sites,
+            securityEvents = events
+        )
+        result.onSuccess {
+            val prev = _cloudSyncState.value as? CloudSyncUiState.Synced
+            _cloudSyncState.value = CloudSyncUiState.Synced(
+                depositCount = prev?.depositCount ?: deposits.size,
+                habitCount = prev?.habitCount ?: cfg.learnedBankPortals.size,
+                blockedAppCount = prev?.blockedAppCount ?: apps.count { it.isBlocked },
+                eventCount = prev?.eventCount ?: events.size,
+                lastSyncedAtMillis = System.currentTimeMillis(),
+                message = "Vault synced to Firebase Firestore"
+            )
+            if (showBanner) {
+                _statusBanner.value = "Vault configuration, deposits, banking habits & audit logs synced to Firebase."
+            }
+        }.onFailure { err ->
+            val msg = err.localizedMessage ?: "Firebase sync failed"
+            _cloudSyncState.value = CloudSyncUiState.Error(msg)
+            if (showBanner) {
+                _statusBanner.value = "Firebase sync error: $msg"
+            }
+        }
     }
 
     fun grantPermissionSetupGrace(target: PermissionSetupTarget) {
@@ -1559,22 +1701,22 @@ class VaultViewModel(
         val root = org.json.JSONObject().apply {
             put("appPackage", appContext.packageName)
             put("generatedAtMillis", System.currentTimeMillis())
-            put("twoYearLockUnit", org.json.JSONObject().apply {
+            put("threeMonthLockUnit", org.json.JSONObject().apply {
                 put("cycleNumber", cfg.lockCycleNumber)
                 put("startMillis", cfg.lockStartMillis)
                 put("endMillis", cfg.lockEndMillis)
-                put("isActive", cfg.hasActiveTwoYearLock)
-                put("isSealed", cfg.isUnlockForbiddenInTwoYearUnit)
-                put("autoRelockEveryTwoYears", cfg.autoRelockEveryTwoYears)
+                put("isActive", cfg.hasActiveThreeMonthLock)
+                put("isSealed", cfg.isUnlockForbiddenInThreeMonthUnit)
+                put("autoRelockEveryThreeMonths", cfg.autoRelockEveryThreeMonths)
             })
-            put("calAbleSixMonthLockUnit", org.json.JSONObject().apply {
+            put("calAbleThreeMonthLockUnit", org.json.JSONObject().apply {
                 put("cycleNumber", cfg.calAbleLockCycleNumber)
                 put("startMillis", cfg.calAbleLockStartMillis)
                 put("endMillis", cfg.calAbleLockEndMillis)
-                put("isActive", cfg.hasActiveCalAbleSixMonthLock)
-                put("isSealed", cfg.isCalAbleUnlockForbiddenInSixMonthUnit)
+                put("isActive", cfg.hasActiveCalAbleThreeMonthLock)
+                put("isSealed", cfg.isCalAbleUnlockForbiddenInThreeMonthUnit)
                 put("blockerEnabled", cfg.isCalAbleGovSavingsBlockerEnabled)
-                put("autoRelockEverySixMonths", cfg.autoRelockCalAbleEverySixMonths)
+                put("autoRelockEveryThreeMonths", cfg.autoRelockCalAbleEveryThreeMonths)
             })
             put("enforcementLayers", org.json.JSONObject().apply {
                 put("usageStatsGranted", sys.usageStatsGranted)
@@ -1594,7 +1736,7 @@ class VaultViewModel(
                 put("sha256", hostsSha)
             })
             put("deviceFreedomPolicy", org.json.JSONObject().apply {
-                put("selfUninstallBlocked", cfg.isUnlockForbiddenInTwoYearUnit)
+                put("selfUninstallBlocked", cfg.isUnlockForbiddenInThreeMonthUnit)
                 put("thirdPartyAppInstallsAllowed", true)
                 put("thirdPartyAppUninstallsAllowed", true)
                 put("systemPopupWindowsAllowed", true)

@@ -7,6 +7,7 @@ import urllib.parse
 PORT = 3000
 APK_PATH = os.path.abspath("apk/VaultLock.apk")
 IPA_PATH = os.path.abspath("ipa/VaultLock.ipa")
+BUNDLE_PATH = os.path.abspath("packages/VaultLock-APK-and-IPA.zip")
 
 HTML_PAGE = """<!DOCTYPE html>
 <html lang="en">
@@ -185,7 +186,15 @@ HTML_PAGE = """<!DOCTYPE html>
     <a href="/download/ipa" class="btn btn-ios">⬇️ Download iOS Package (VaultLock.ipa)</a>
     <div class="meta-row">
       <span>iOS 16.0+ (AltStore / TrollStore)</span>
-      <span>__IPA_SIZE_LABEL__ • All Code Files Embedded</span>
+      <span>__IPA_SIZE_LABEL__ • Matched to APK Size • All 110 Code Files Embedded</span>
+    </div>
+  </div>
+
+  <div class="download-card">
+    <a href="/download/bundle" class="btn btn-android" style="background: #8957e5;">📦 Download Both Packages (VaultLock-APK-and-IPA.zip)</a>
+    <div class="meta-row">
+      <span>Android APK + Native iOS IPA Together</span>
+      <span>__BUNDLE_SIZE_LABEL__ • Verified Dual-Platform Archive</span>
     </div>
   </div>
 
@@ -267,6 +276,7 @@ class InstallerHandler(BaseHTTPRequestHandler):
                 HTML_PAGE
                 .replace("__APK_SIZE_LABEL__", _format_size(APK_PATH))
                 .replace("__IPA_SIZE_LABEL__", _format_size(IPA_PATH))
+                .replace("__BUNDLE_SIZE_LABEL__", _format_size(BUNDLE_PATH))
             )
             encoded = rendered.encode("utf-8")
             self.send_response(200)
@@ -305,6 +315,22 @@ class InstallerHandler(BaseHTTPRequestHandler):
             self.end_headers()
             if not head_only:
                 with open(IPA_PATH, "rb") as f:
+                    while chunk := f.read(65536):
+                        self.wfile.write(chunk)
+            return
+
+        if path in ("/download/bundle", "/packages/VaultLock-APK-and-IPA.zip", "/VaultLock-APK-and-IPA.zip"):
+            if not os.path.exists(BUNDLE_PATH):
+                self.send_error(404, "VaultLock-APK-and-IPA.zip not found")
+                return
+            size = os.path.getsize(BUNDLE_PATH)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", 'attachment; filename="VaultLock-APK-and-IPA.zip"')
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            if not head_only:
+                with open(BUNDLE_PATH, "rb") as f:
                     while chunk := f.read(65536):
                         self.wfile.write(chunk)
             return
