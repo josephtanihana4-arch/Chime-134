@@ -37,7 +37,7 @@ object InternetBankExplorer {
 
     private val excludedNonBankDomains: Set<String> = setOf(
         "google.com", "youtube.com", "youtu.be", "wikipedia.org", "wikimedia.org",
-        "wikidata.org", "github.com", "stackoverflow.com", "reddit.com", "facebook.com",
+        "wikidata.org", "stackoverflow.com", "reddit.com", "facebook.com",
         "instagram.com", "twitter.com", "x.com", "linkedin.com", "tiktok.com",
         "apple.com", "play.google.com", "microsoft.com", "amazon.com", "fdic.gov",
         "ncua.gov", "sec.gov", "federalreserve.gov", "consumerfinance.gov"
@@ -155,56 +155,6 @@ object InternetBankExplorer {
         results.values.toList()
     }
 
-    suspend fun exploreGitHubBankingRegistries(query: String? = null): List<ForbiddenSiteEntity> = withContext(Dispatchers.IO) {
-        val cleanQuery = query?.trim()?.lowercase().orEmpty()
-        val results = LinkedHashMap<String, ForbiddenSiteEntity>()
-        val now = System.currentTimeMillis()
-
-        val githubRegistryEndpoints = listOf(
-            "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn/hosts",
-            "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt"
-        )
-
-        for (endpoint in githubRegistryEndpoints) {
-            try {
-                val rawText = httpGetString(endpoint, 5_000) ?: continue
-                val lines = rawText.lineSequence()
-                for (line in lines) {
-                    val trimmed = line.trim()
-                    if (trimmed.isBlank() || trimmed.startsWith("#")) continue
-                    val parts = trimmed.split(Regex("\\s+"))
-                    val domainCandidate = parts.lastOrNull()?.trim()?.lowercase() ?: continue
-                    val normalized = normalizeDiscoveredHost(domainCandidate) ?: continue
-
-                    val isBankDomain = normalized.contains("bank") ||
-                        normalized.contains("chase") ||
-                        normalized.contains("citi") ||
-                        normalized.contains("wells") ||
-                        normalized.contains("chime") ||
-                        normalized.contains("creditunion") ||
-                        normalized.contains("paypal") ||
-                        normalized.contains("venmo") ||
-                        WebBlockFilter.isOnlineBankingOrPrepaidHost(normalized)
-
-                    if (isBankDomain || (cleanQuery.isNotBlank() && normalized.contains(cleanQuery))) {
-                        if (!results.containsKey(normalized)) {
-                            results[normalized] = ForbiddenSiteEntity(
-                                rule = normalized,
-                                institutionName = "GitHub Open Security Registry ($normalized)",
-                                category = GlobalBankDirectory.CAT_US_BANK,
-                                source = GlobalBankDirectory.SRC_GITHUB_REGISTRY,
-                                region = "GITHUB-GLOBAL",
-                                discoveredAt = now
-                            )
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-        results.values.toList()
-    }
-
     /**
      * Explores live banks and login portals on the internet for a specific query
      * (e.g. "chime", "credit union", "chase", or a broad sync when query is blank).
@@ -212,7 +162,9 @@ object InternetBankExplorer {
     suspend fun exploreInternetForBanks(
         query: String,
         fdicOffset: Int = 0,
-        wikidataOffset: Int = 0
+        wikidataOffset: Int = 0,
+        fdicLimitOverride: Int? = null,
+        wikidataLimitOverride: Int? = null
     ): InternetExplorationResult = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         val collected = LinkedHashMap<String, ForbiddenSiteEntity>()
@@ -225,7 +177,7 @@ object InternetBankExplorer {
         try {
             val (fdicList, total) = exploreFdicBanks(
                 offset = fdicOffset,
-                limit = if (cleanQuery.isBlank()) 500 else 250,
+                limit = fdicLimitOverride ?: if (cleanQuery.isBlank()) 500 else 250,
                 query = cleanQuery.ifBlank { null }
             )
             fdicTotal = total
@@ -237,7 +189,7 @@ object InternetBankExplorer {
 
         try {
             val wikiList = exploreWikidataGlobalBanks(
-                limit = if (cleanQuery.isBlank()) 250 else 100,
+                limit = wikidataLimitOverride ?: if (cleanQuery.isBlank()) 250 else 100,
                 offset = wikidataOffset,
                 query = cleanQuery.ifBlank { null }
             )
@@ -245,12 +197,6 @@ object InternetBankExplorer {
             wikiList.forEach { collected.putIfAbsent(it.rule, it) }
         } catch (e: Exception) {
             if (lastError == null) lastError = e.message
-        }
-
-        try {
-            val githubList = exploreGitHubBankingRegistries(cleanQuery)
-            githubList.forEach { collected.putIfAbsent(it.rule, it) }
-        } catch (_: Exception) {
         }
 
         // If exploring Chime or any specific bank query, also run live internet portal probing

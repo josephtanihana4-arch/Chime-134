@@ -61,7 +61,7 @@ fun GamesAndGeminiHubScreen(
                         color = Color.White
                     )
                     Text(
-                        text = "Interactive focus games & Play Store browser redirect",
+                        text = "Interactive focus games & external browser (ChatGPT + 20k AI resume sites open)",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFA0AEC0)
                     )

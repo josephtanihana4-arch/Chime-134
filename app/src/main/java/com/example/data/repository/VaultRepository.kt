@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.blocker.HabitCategory
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.DeviceAppScanner
+import com.example.data.catalog.DomainListRegistry
 import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
@@ -20,6 +21,8 @@ import com.example.security.VaultSecurityConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class VaultRepository(
@@ -27,6 +30,9 @@ class VaultRepository(
     private val dao: VaultDao,
     val securityPrefs: SecurityPrefs
 ) {
+    private val internetSyncMutex = Mutex()
+    @Volatile
+    private var lastAutoSyncAttemptMillis: Long = 0L
     val securityConfig: StateFlow<VaultSecurityConfig> = securityPrefs.configFlow
     val blockedApps: Flow<List<BlockedAppEntity>> = dao.observeBlockedApps()
     val activeBlockedPackageNames: Flow<List<String>> = dao.observeActiveBlockedPackageNames()
@@ -39,6 +45,7 @@ class VaultRepository(
     val forbiddenSiteRules: Flow<List<String>> = dao.observeForbiddenSiteRules()
 
     suspend fun ensureSeeded() {
+        DomainListRegistry.ensureLoaded(context)
         dao.insertBlockedAppsIfMissing(BankingAppCatalog.toSeedEntities())
         dao.insertForbiddenSitesIfMissing(GlobalBankDirectory.toSeedForbiddenSites())
     }
@@ -60,27 +67,42 @@ class VaultRepository(
     }
 
     suspend fun syncBanksFromInternetIfNeeded(): InternetExplorationResult? = withContext(Dispatchers.IO) {
-        val existingFdic = dao.countForbiddenSitesBySource(GlobalBankDirectory.SRC_FDIC_API)
-        if (existingFdic > 0) return@withContext null
-        exploreAndBlockBanksOnInternet(query = "", fdicOffset = 0, wikidataOffset = 0)
+        internetSyncMutex.withLock {
+            val existingFdic = dao.countForbiddenSitesBySource(GlobalBankDirectory.SRC_FDIC_API)
+            if (existingFdic > 0) return@withContext null
+            val now = System.currentTimeMillis()
+            if (lastAutoSyncAttemptMillis > 0L && (now - lastAutoSyncAttemptMillis) < AUTO_SYNC_RETRY_COOLDOWN_MS) {
+                return@withContext null
+            }
+            lastAutoSyncAttemptMillis = now
+            exploreAndBlockBanksOnInternet(
+                query = "",
+                fdicOffset = 0,
+                wikidataOffset = 0,
+                fdicLimitOverride = 150,
+                wikidataLimitOverride = 100
+            )
+        }
     }
 
     suspend fun exploreAndBlockBanksOnInternet(
         query: String,
         fdicOffset: Int = 0,
-        wikidataOffset: Int = 0
+        wikidataOffset: Int = 0,
+        fdicLimitOverride: Int? = null,
+        wikidataLimitOverride: Int? = null
     ): InternetExplorationResult = withContext(Dispatchers.IO) {
         val result = InternetBankExplorer.exploreInternetForBanks(
             query = query,
             fdicOffset = fdicOffset,
-            wikidataOffset = wikidataOffset
+            wikidataOffset = wikidataOffset,
+            fdicLimitOverride = fdicLimitOverride,
+            wikidataLimitOverride = wikidataLimitOverride
         )
         if (result.discoveredSites.isNotEmpty()) {
             dao.insertForbiddenSitesIfMissing(result.discoveredSites)
-            result.discoveredSites.forEach { site ->
-                securityPrefs.addCustomBlockedUrl(site.rule)
-            }
             if (query.isNotBlank()) {
+                securityPrefs.addCustomBlockedUrlsBatch(result.discoveredSites.map { it.rule })
                 securityPrefs.recordLearnedBankingHabit(
                     rawUrlOrPortal = result.discoveredSites.firstOrNull()?.rule,
                     rawQueryOrTitle = query
@@ -454,6 +476,7 @@ class VaultRepository(
         const val EVENT_INTERNET_BANK_SYNC = "INTERNET_BANK_SYNC"
         const val EVENT_GOOGLE_RESEARCH_BLOCKED = "GOOGLE_RESEARCH_BLOCKED"
         const val EVENT_DEVICE_AUDIT = "DEVICE_AUDIT"
+        private const val AUTO_SYNC_RETRY_COOLDOWN_MS = 10L * 60L * 1000L
 
         @Volatile
         private var INSTANCE: VaultRepository? = null

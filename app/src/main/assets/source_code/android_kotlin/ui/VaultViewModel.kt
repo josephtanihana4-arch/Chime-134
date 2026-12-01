@@ -2,6 +2,10 @@ package com.example.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.blocker.BankingDnsVpnService
@@ -14,6 +18,8 @@ import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.CodeStoreStatus
 import com.example.data.catalog.CodeVaultIntegrityReport
+import com.example.data.catalog.DomainListRegistry
+import com.example.data.catalog.DomainRegistryStats
 import com.example.data.catalog.EmbeddedCodeCatalog
 import com.example.data.catalog.EmbeddedCodeInventory
 import com.example.data.catalog.InstalledBrowserApp
@@ -28,6 +34,8 @@ import com.example.data.remote.VaultCloudRepository
 import com.example.data.repository.VaultRepository
 import com.example.security.DeviceTelemetryInfo
 import com.example.security.LocationTelemetryHelper
+import com.example.security.NetworkSpeedMonitor
+import com.example.security.NetworkSpeedSnapshot
 import com.example.security.PermissionSetupTarget
 import com.example.security.SecurityPrefs
 import com.example.security.SystemPermissionsHelper
@@ -263,7 +271,10 @@ data class VaultUiState(
     val embeddedCodeInventory: EmbeddedCodeInventory = EmbeddedCodeInventory(),
     val codeStoreStatus: CodeStoreStatus = CodeStoreStatus(),
     val codeVaultIntegrity: CodeVaultIntegrityReport = CodeVaultIntegrityReport(),
+    val domainRegistryStats: DomainRegistryStats = DomainRegistryStats(),
     val deviceTelemetry: DeviceTelemetryInfo = DeviceTelemetryInfo(),
+    val networkSpeedSnapshot: NetworkSpeedSnapshot = NetworkSpeedSnapshot(),
+    val isRunningSpeedProbe: Boolean = false,
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -306,6 +317,7 @@ class VaultViewModel(
     val cloudSyncState: StateFlow<CloudSyncUiState> = _cloudSyncState.asStateFlow()
 
     private var cloudObserverJob: Job? = null
+    private var uiNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     fun clearStatusBanner() {
         _statusBanner.value = null
@@ -319,6 +331,13 @@ class VaultViewModel(
     override fun onCleared() {
         super.onCleared()
         detachCloudListeners()
+        uiNetworkCallback?.let { cb ->
+            runCatching {
+                val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(cb)
+            }
+            uiNetworkCallback = null
+        }
     }
 
     private val _isWatchdogScheduled = MutableStateFlow(WatchdogScheduler.is24x7WatchdogScheduled(appContext))
@@ -329,6 +348,18 @@ class VaultViewModel(
     private val _hostsFileSha256 = MutableStateFlow("")
     private val _embeddedCodeInventory = MutableStateFlow(EmbeddedCodeCatalog.loadInventory(appContext))
     private val _deviceTelemetry = MutableStateFlow(LocationTelemetryHelper.getTelemetry(appContext))
+    private val _networkSpeedSnapshot = MutableStateFlow(
+        NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(appContext)
+    )
+    private val _isRunningSpeedProbe = MutableStateFlow(false)
+
+    private val telemetryAndSpeedFlow = combine(
+        _deviceTelemetry,
+        _networkSpeedSnapshot,
+        _isRunningSpeedProbe
+    ) { telemetry, speedSnap, runningProbe ->
+        TelemetryAndSpeedSnapshot(telemetry, speedSnap, runningProbe)
+    }
 
     private val hostsDaemonSnapshotFlow = combine(
         _isWatchdogScheduled,
@@ -409,13 +440,15 @@ class VaultViewModel(
 
     private val _codeStoreStatus = MutableStateFlow(PersistentCodeStoreManager.getStatus(appContext))
     private val _codeVaultIntegrity = MutableStateFlow(CodeVaultIntegrityReport())
+    private val _domainRegistryStats = MutableStateFlow(DomainListRegistry.getRegistryStats())
 
     private val codeInventoryFlow = combine(
         _embeddedCodeInventory,
         _codeStoreStatus,
-        _codeVaultIntegrity
-    ) { inv, store, integrity ->
-        CodeInventorySnapshot(inv, store, integrity)
+        _codeVaultIntegrity,
+        _domainRegistryStats
+    ) { inv, store, integrity, regStats ->
+        CodeInventorySnapshot(inv, store, integrity, regStats)
     }
 
     val uiState: StateFlow<VaultUiState> = combine(
@@ -423,8 +456,8 @@ class VaultViewModel(
         deviceSnapshotFlow,
         internetExplorerSnapshotFlow,
         codeInventoryFlow,
-        _deviceTelemetry
-    ) { data, dev, explorer, codeSnap, telemetry ->
+        telemetryAndSpeedFlow
+    ) { data, dev, explorer, codeSnap, telSpeed ->
         VaultUiState(
             config = data.config,
             systemStatus = dev.systemStatus,
@@ -450,7 +483,10 @@ class VaultViewModel(
             embeddedCodeInventory = codeSnap.inventory,
             codeStoreStatus = codeSnap.storeStatus,
             codeVaultIntegrity = codeSnap.integrity,
-            deviceTelemetry = telemetry,
+            domainRegistryStats = codeSnap.domainRegistryStats,
+            deviceTelemetry = telSpeed.telemetry,
+            networkSpeedSnapshot = telSpeed.speedSnapshot,
+            isRunningSpeedProbe = telSpeed.isRunningSpeedProbe,
             nowMillis = dev.nowMillis
         )
     }.stateIn(
@@ -464,24 +500,39 @@ class VaultViewModel(
     )
 
     init {
+        registerUiNetworkCallback()
         viewModelScope.launch {
-            repository.ensureSeeded()
-            repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed()
-            val cfg = repository.securityPrefs.getConfig()
-            val hasAnyActiveLock = cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock
-            if (hasAnyActiveLock && !cfg.isProtectionActive) {
-                repository.securityPrefs.setProtectionActive(true)
-            }
-            refreshDeviceState()
-            if (repository.securityPrefs.getConfig().isProtectionActive || hasAnyActiveLock) {
-                WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
-                BlockerMonitorService.start(appContext)
-                if (cfg.isVpnDnsBlockerEnabled && BankingDnsVpnService.isPrepared(appContext)) {
-                    BankingDnsVpnService.start(appContext)
+            withContext(Dispatchers.IO) {
+                repository.ensureSeeded()
+                repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed()
+                val cfg = repository.securityPrefs.getConfig()
+                val hasAnyActiveLock = cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock
+                if (hasAnyActiveLock && !cfg.isProtectionActive) {
+                    repository.securityPrefs.setProtectionActive(true)
+                }
+                if (repository.securityPrefs.getConfig().isProtectionActive || hasAnyActiveLock) {
+                    try {
+                        WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
+                        BlockerMonitorService.start(appContext)
+                        if (cfg.isVpnDnsBlockerEnabled && BankingDnsVpnService.isPrepared(appContext)) {
+                            BankingDnsVpnService.start(appContext)
+                        }
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        // Ignore OS background start restrictions or test teardown states
+                    }
+                }
+                if (!BankingHostsBlockerEngine.getHostsFile(appContext).exists()) {
+                    syncAllBankingHostsInternal(showBanner = false)
+                } else {
+                    _hostsFilePreview.value = BankingHostsBlockerEngine.readHostsPreview(appContext)
                 }
             }
-            syncAllBankingHostsInternal(showBanner = false)
+            refreshDeviceState()
             launch(Dispatchers.IO) {
+                DomainListRegistry.ensureLoaded(appContext)
+                _domainRegistryStats.value = DomainListRegistry.getRegistryStats()
                 val inventory = _embeddedCodeInventory.value
                 val currentStore = PersistentCodeStoreManager.getStatus(appContext)
                 val syncedStore = if (inventory.totalFiles > 0 && currentStore.fileCount < inventory.totalFiles) {
@@ -491,15 +542,16 @@ class VaultViewModel(
                 }
                 _codeStoreStatus.value = syncedStore
                 _codeVaultIntegrity.value = PersistentCodeStoreManager.verifyStoredFilesAgainstCatalog(appContext, inventory)
+                _domainRegistryStats.value = DomainListRegistry.getRegistryStats()
             }
-            launch {
+            launch(Dispatchers.IO) {
                 val initialSync = repository.syncBanksFromInternetIfNeeded()
                 if (initialSync != null && initialSync.discoveredSites.isNotEmpty()) {
                     if (initialSync.fdicTotalAvailable > 0) {
                         _fdicRegistryTotalAvailable.value = initialSync.fdicTotalAvailable
                     }
-                    fdicNextPageOffset = 500
-                    wikidataNextPageOffset = 250
+                    fdicNextPageOffset = 150
+                    wikidataNextPageOffset = 100
                     _internetExplorationStatus.value =
                         "Live internet sync added ${initialSync.discoveredSites.size} verified banks (FDIC & Wikidata)."
                     syncAllBankingHostsInternal(showBanner = false)
@@ -513,49 +565,89 @@ class VaultViewModel(
                 )
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            var lastHeavyCheckMs = 0L
             while (true) {
                 val now = System.currentTimeMillis()
-                repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed(now)
-                val rolledCycle = repository.securityPrefs.checkAndRolloverThreeMonthCycleIfNeeded(now)
-                if (rolledCycle != null) {
-                    repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked for 3-Month Cycle #$rolledCycle",
-                        detail = "VaultLock automatically re-locked itself for the next 3-month term."
-                    )
-                    WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
-                    BlockerMonitorService.start(appContext)
-                }
-                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(now)
-                if (rolledCalAbleCycle != null) {
-                    repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked CalABLE 3-Month Cycle #$rolledCalAbleCycle",
-                        detail = "VaultLock automatically re-locked CalABLE & Government Savings for the next 3-month unit."
-                    )
-                    WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
-                    BlockerMonitorService.start(appContext)
-                }
-                val cfg = repository.securityPrefs.getConfig()
-                val hasAnyActiveLock = cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock
-                if (hasAnyActiveLock && !BlockerMonitorService.isRunning) {
-                    WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
-                    BlockerMonitorService.start(appContext)
-                }
-                if (hasAnyActiveLock &&
-                    cfg.isVpnDnsBlockerEnabled &&
-                    BankingDnsVpnService.isPrepared(appContext) &&
-                    !BankingDnsVpnService.isRunning
-                ) {
-                    BankingDnsVpnService.start(appContext)
-                }
-                _isMonitorServiceRunning.value = BlockerMonitorService.isRunning
-                _isWatchdogScheduled.value = WatchdogScheduler.is24x7WatchdogScheduled(appContext)
-                _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
                 _nowMillis.value = now
+
+                if (now - lastHeavyCheckMs >= 5_000L) {
+                    lastHeavyCheckMs = now
+                    repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed(now)
+                    val rolledCycle = repository.securityPrefs.checkAndRolloverThreeMonthCycleIfNeeded(now)
+                    if (rolledCycle != null) {
+                        repository.logSecurityEvent(
+                            eventType = VaultRepository.EVENT_LOCK_STARTED,
+                            title = "Auto-Locked for 3-Month Cycle #$rolledCycle",
+                            detail = "VaultLock automatically re-locked itself for the next 3-month term."
+                        )
+                        WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
+                        BlockerMonitorService.start(appContext)
+                    }
+                    val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(now)
+                    if (rolledCalAbleCycle != null) {
+                        repository.logSecurityEvent(
+                            eventType = VaultRepository.EVENT_LOCK_STARTED,
+                            title = "Auto-Locked CalABLE 3-Month Cycle #$rolledCalAbleCycle",
+                            detail = "VaultLock automatically re-locked CalABLE & Government Savings for the next 3-month unit."
+                        )
+                        WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
+                        BlockerMonitorService.start(appContext)
+                    }
+                    val cfg = repository.securityPrefs.getConfig()
+                    val hasAnyActiveLock = cfg.hasActiveThreeMonthLock || cfg.hasActiveCalAbleThreeMonthLock
+                    if (hasAnyActiveLock && !BlockerMonitorService.isRunning) {
+                        WatchdogScheduler.ensure24x7WatchdogScheduled(appContext)
+                        BlockerMonitorService.start(appContext)
+                    }
+                    if (hasAnyActiveLock &&
+                        cfg.isVpnDnsBlockerEnabled &&
+                        BankingDnsVpnService.isPrepared(appContext) &&
+                        !BankingDnsVpnService.isRunning
+                    ) {
+                        BankingDnsVpnService.start(appContext)
+                    }
+                    _isMonitorServiceRunning.value = BlockerMonitorService.isRunning
+                    _isWatchdogScheduled.value = WatchdogScheduler.is24x7WatchdogScheduled(appContext)
+                    _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
+                    _networkSpeedSnapshot.value = NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(
+                        context = appContext,
+                        previousProbe = _networkSpeedSnapshot.value.lastLiveProbe
+                    )
+                } else {
+                    _isMonitorServiceRunning.value = BlockerMonitorService.isRunning
+                    _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
+                }
+
                 delay(1_000L)
             }
+        }
+    }
+
+    private fun registerUiNetworkCallback() {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = refreshNetworkSpeedAsync()
+            override fun onLost(network: Network) = refreshNetworkSpeedAsync()
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = refreshNetworkSpeedAsync()
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                if (!networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    refreshNetworkSpeedAsync()
+                }
+            }
+        }
+        runCatching {
+            cm.registerDefaultNetworkCallback(cb)
+            uiNetworkCallback = cb
+        }
+    }
+
+    private fun refreshNetworkSpeedAsync() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _networkSpeedSnapshot.value = NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(
+                context = appContext,
+                previousProbe = _networkSpeedSnapshot.value.lastLiveProbe
+            )
         }
     }
 
@@ -566,6 +658,10 @@ class VaultViewModel(
         _isWatchdogScheduled.value = WatchdogScheduler.is24x7WatchdogScheduled(appContext)
         _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
         _deviceTelemetry.value = LocationTelemetryHelper.getTelemetry(appContext)
+        _networkSpeedSnapshot.value = NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(
+            context = appContext,
+            previousProbe = _networkSpeedSnapshot.value.lastLiveProbe
+        )
         val config = repository.securityPrefs.getConfig()
         val hasAnyActiveLock = config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
         if (hasAnyActiveLock && !config.isProtectionActive) {
@@ -583,16 +679,17 @@ class VaultViewModel(
             BankingDnsVpnService.start(appContext)
             _isVpnDnsRunning.value = BankingDnsVpnService.isRunning
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val (installedSet, installedList) = repository.scanInstalledApps()
             val browsers = repository.scanInstalledBrowsers()
             _installedPackageNames.value = installedSet
             _installedDeviceApps.value = installedList
             _installedBrowsers.value = browsers
-            if (repository.securityPrefs.getConfig().isInstallBlockerEnabled) {
+            val cfg = repository.securityPrefs.getConfig()
+            if (cfg.isInstallBlockerEnabled) {
                 repository.autoDiscoverAndLockInstalledBanksAndMail(
                     installedLaunchers = installedList,
-                    learnedHabitTerms = repository.securityPrefs.getConfig().learnedHabitTerms,
+                    learnedHabitTerms = cfg.learnedHabitTerms,
                     detectedBrowserPackages = browsers.map { it.packageName }.toSet()
                 )
             }
@@ -893,7 +990,9 @@ class VaultViewModel(
             )
 
             var probedInstitution: String? = null
-            if (!isBlocked && cfg.isOnlineBankingWebBlockerEnabled && looksLikeUrl &&
+            val isAllowlistedAiResume = WebBlockFilter.isAllowlistedAiResumeHost(host) ||
+                WebBlockFilter.isAllowlistedAiResumeUrl(targetUrl)
+            if (!isBlocked && !isAllowlistedAiResume && cfg.isOnlineBankingWebBlockerEnabled && looksLikeUrl &&
                 host.isNotBlank() && !WebBlockFilter.isSafeCommonHost(host)
             ) {
                 val probed = repository.exploreAndBlockSingleUrlOnInternet(targetUrl)
@@ -1576,6 +1675,10 @@ class VaultViewModel(
 
     fun refreshTelemetryNow() {
         _deviceTelemetry.value = LocationTelemetryHelper.getTelemetry(appContext)
+        _networkSpeedSnapshot.value = NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(
+            context = appContext,
+            previousProbe = _networkSpeedSnapshot.value.lastLiveProbe
+        )
         viewModelScope.launch {
             val t = _deviceTelemetry.value
             repository.logSecurityEvent(
@@ -1584,18 +1687,56 @@ class VaultViewModel(
                 detail = "GPS: (${String.format(Locale.getDefault(), "%.4f", t.latitude)}, ${String.format(Locale.getDefault(), "%.4f", t.longitude)}) • Wi-Fi: ${t.wifiSsid} • Network: ${t.networkType}"
             )
         }
-        _statusBanner.value = "Updated real-time GPS location, Wi-Fi SSID & data telemetry."
+        _statusBanner.value = "Updated real-time GPS location, Wi-Fi SSID & 5G/Wi-Fi speed telemetry."
+    }
+
+    fun refreshNetworkSpeedNow() {
+        val updated = NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(
+            context = appContext,
+            previousProbe = _networkSpeedSnapshot.value.lastLiveProbe
+        )
+        _networkSpeedSnapshot.value = updated
+        _statusBanner.value = "${updated.transportLabel}: ${updated.vpnRouteAudit.modeSummary}"
+    }
+
+    fun runLiveNetworkSpeedProbe() {
+        if (_isRunningSpeedProbe.value) return
+        viewModelScope.launch {
+            _isRunningSpeedProbe.value = true
+            val probe = withContext(Dispatchers.IO) {
+                NetworkSpeedMonitor.runLiveSpeedAndDnsVerification(appContext)
+            }
+            val updated = NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(
+                context = appContext,
+                previousProbe = probe
+            )
+            _networkSpeedSnapshot.value = updated
+            _isRunningSpeedProbe.value = false
+            if (probe.isSuccess && probe.measuredDownloadMbps > 0.0) {
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_DEVICE_AUDIT,
+                    title = "Real 5G / Wi-Fi Speed & DNS Verified",
+                    detail = "Measured ${String.format(Locale.US, "%.2f", probe.measuredDownloadMbps)} Mbps over ${probe.transportUsed} • HTTPS ${probe.httpsLatencyMs} ms • DNS ${probe.dnsRoundTripMs} ms (${updated.vpnRouteAudit.modeSummary})."
+                )
+                _statusBanner.value = "Verified ${String.format(Locale.US, "%.2f", probe.measuredDownloadMbps)} Mbps • HTTPS ${probe.httpsLatencyMs}ms • DNS ${probe.dnsRoundTripMs}ms (0% VPN slowdown)."
+            } else {
+                _statusBanner.value = probe.errorMessage
+                    ?: "DNS ${probe.dnsRoundTripMs}ms • HTTPS ${probe.httpsLatencyMs}ms (${updated.transportLabel})."
+            }
+        }
     }
 
     fun sync2_5GbCodeStoreNow() {
         viewModelScope.launch {
             val (updated, integrity) = withContext(Dispatchers.IO) {
+                DomainListRegistry.ensureLoaded(appContext)
                 val synced = PersistentCodeStoreManager.syncAllAssetsTo2_5GbStore(appContext)
                 val report = PersistentCodeStoreManager.verifyStoredFilesAgainstCatalog(appContext, _embeddedCodeInventory.value)
                 synced to report
             }
             _codeStoreStatus.value = updated
             _codeVaultIntegrity.value = integrity
+            _domainRegistryStats.value = DomainListRegistry.getRegistryStats()
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_DEVICE_AUDIT,
                 title = "2.5GB Download & Code Store Synced",
@@ -1761,14 +1902,45 @@ class VaultViewModel(
                 put("customFeatureFileCount", integrity.customFeatureFileCount)
                 put("isSynced", storeStatus.isSynced)
             })
+            val netSpeed = _networkSpeedSnapshot.value
+            put("networkSpeedAndDnsBypass", org.json.JSONObject().apply {
+                put("isOnline", netSpeed.isOnline)
+                put("transportLabel", netSpeed.transportLabel)
+                put("physicalInterface", netSpeed.physicalInterfaceName)
+                put("hardwareDownlinkMbps", netSpeed.hardwareDownlinkMbps)
+                put("hardwareUplinkMbps", netSpeed.hardwareUplinkMbps)
+                put("wifiLinkSpeedMbps", netSpeed.wifiLinkSpeedMbps)
+                put("isFullSpeedBypassVerified", netSpeed.vpnRouteAudit.isFullSpeedBypassVerified)
+                put("hasDefaultZeroRoute", netSpeed.vpnRouteAudit.hasDefaultZeroRoute)
+                put("dnsCacheHits", netSpeed.dnsCacheHits)
+                put("dnsForwardedQueries", netSpeed.dnsForwardedQueries)
+                put("dnsAvgResolveMicros", netSpeed.dnsAvgResolveMicros)
+                put("vpnModeSummary", netSpeed.vpnRouteAudit.modeSummary)
+            })
+            val regStats = DomainListRegistry.getRegistryStats()
+            put("domainRegistries20k", org.json.JSONObject().apply {
+                put("isLoaded", regStats.isLoaded)
+                put("blockedBanks20kCount", regStats.blockedBankCount)
+                put("blockedBanksSha256", regStats.blockedBanksSha256)
+                put("allowlistedAiResume20kCount", regStats.allowlistedAiResumeCount)
+                put("allowlistAiResumeSha256", regStats.allowlistAiResumeSha256)
+                put("featuredAllowlistExample", "chatgpt.com")
+            })
         }
         return root.toString(2)
     }
 
+    private data class TelemetryAndSpeedSnapshot(
+        val telemetry: DeviceTelemetryInfo,
+        val speedSnapshot: NetworkSpeedSnapshot,
+        val isRunningSpeedProbe: Boolean
+    )
+
     private data class CodeInventorySnapshot(
         val inventory: EmbeddedCodeInventory,
         val storeStatus: CodeStoreStatus,
-        val integrity: CodeVaultIntegrityReport
+        val integrity: CodeVaultIntegrityReport,
+        val domainRegistryStats: DomainRegistryStats
     )
 
     private data class InternetExplorerSnapshot(

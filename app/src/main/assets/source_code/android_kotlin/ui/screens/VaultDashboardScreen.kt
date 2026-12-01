@@ -691,11 +691,18 @@ fun VaultDashboardScreen(
                             accent = if (uiState.isVpnDnsRunning) EmeraldShield else SovereignGold,
                             modifier = Modifier.weight(1f)
                         )
-                        val lastDnsLabel = config.lastBlockedDnsDomain.ifBlank { "Full Data & Wi-Fi Speed" }
+                        val net = uiState.networkSpeedSnapshot
+                        val speedLabel = if (config.lastBlockedDnsDomain.isNotBlank()) {
+                            config.lastBlockedDnsDomain
+                        } else if (net.isOnline) {
+                            "${net.transportLabel} • 0% VPN drag"
+                        } else {
+                            "Full 5G Data & Wi-Fi Speed"
+                        }
                         CoveragePill(
                             icon = Icons.Default.Shield,
-                            label = if (uiState.isVpnDnsRunning) "Tunnel Mode" else "VPN Status",
-                            value = lastDnsLabel,
+                            label = if (net.vpnRouteAudit.isFullSpeedBypassVerified) "100% Native Speed" else "Tunnel Mode",
+                            value = speedLabel,
                             accent = EmeraldShield,
                             modifier = Modifier.weight(1f)
                         )

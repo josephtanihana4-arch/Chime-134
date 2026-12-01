@@ -1,5 +1,6 @@
 package com.example.blocker
 
+import com.example.data.catalog.DomainListRegistry
 import java.net.InetAddress
 import java.nio.ByteBuffer
 
@@ -66,9 +67,110 @@ object DnsPacketCodec {
     fun isRcsOrCarrierMessagingDomain(domain: String): Boolean {
         val clean = domain.trim().lowercase().trimEnd('.')
         if (clean.isBlank()) return false
-        return rcsAndTelephonySafeDomains.any { safe ->
-            clean == safe || clean.endsWith(".$safe")
+        return WebBlockFilter.matchesDomainInSet(clean, rcsAndTelephonySafeDomains)
+    }
+
+    private const val IPV4_PROTO_TCP = 6
+
+    /**
+     * Builds an immediate RFC 793 TCP RST (or RST+ACK for SYN) when a client attempts TCP
+     * connections (e.g., DNS-over-TCP fallback on port 53) to the local DNS TUN endpoint
+     * so sockets fail cleanly in <1 ms instead of stalling for Linux TCP SYN retransmission timeouts.
+     */
+    fun buildTcpIpv4RstIfApplicable(rawPacket: ByteArray, length: Int): ByteArray? {
+        if (length < 40 || length > rawPacket.size) return null
+        val version = (rawPacket[0].toInt() ushr 4) and 0x0F
+        if (version != 4) return null
+
+        val ihlBytes = (rawPacket[0].toInt() and 0x0F) * 4
+        if (ihlBytes < 20 || length < ihlBytes + 20) return null
+
+        val totalIpLen = ((rawPacket[2].toInt() and 0xFF) shl 8) or (rawPacket[3].toInt() and 0xFF)
+        val effectiveLen = minOf(length, totalIpLen)
+        if (effectiveLen < ihlBytes + 20) return null
+
+        val protocol = rawPacket[9].toInt() and 0xFF
+        if (protocol != IPV4_PROTO_TCP) return null
+
+        val tcpFlags = rawPacket[ihlBytes + 13].toInt() and 0xFF
+        // Never reply to an incoming RST to avoid loops
+        if ((tcpFlags and 0x04) != 0) return null
+
+        val srcIp = rawPacket.copyOfRange(12, 16)
+        val dstIp = rawPacket.copyOfRange(16, 20)
+        val srcPort = ((rawPacket[ihlBytes].toInt() and 0xFF) shl 8) or (rawPacket[ihlBytes + 1].toInt() and 0xFF)
+        val dstPort = ((rawPacket[ihlBytes + 2].toInt() and 0xFF) shl 8) or (rawPacket[ihlBytes + 3].toInt() and 0xFF)
+
+        val incomingSeq = ((rawPacket[ihlBytes + 4].toLong() and 0xFFL) shl 24) or
+            ((rawPacket[ihlBytes + 5].toLong() and 0xFFL) shl 16) or
+            ((rawPacket[ihlBytes + 6].toLong() and 0xFFL) shl 8) or
+            (rawPacket[ihlBytes + 7].toLong() and 0xFFL)
+        val incomingAck = ((rawPacket[ihlBytes + 8].toLong() and 0xFFL) shl 24) or
+            ((rawPacket[ihlBytes + 9].toLong() and 0xFFL) shl 16) or
+            ((rawPacket[ihlBytes + 10].toLong() and 0xFFL) shl 8) or
+            (rawPacket[ihlBytes + 11].toLong() and 0xFFL)
+
+        val hasAck = (tcpFlags and 0x10) != 0
+        val hasSyn = (tcpFlags and 0x02) != 0
+        val outSeq = if (hasAck) incomingAck else 0L
+        val outAck = if (hasAck) 0L else ((incomingSeq + if (hasSyn) 1L else 0L) and 0xFFFFFFFFL)
+        val outFlags = if (hasAck) 0x04 else 0x14 // RST or RST+ACK
+
+        val packet = ByteArray(40)
+        // IPv4 header
+        packet[0] = 0x45.toByte()
+        packet[2] = 0x00.toByte()
+        packet[3] = 40.toByte()
+        packet[6] = 0x40.toByte()
+        packet[8] = 64.toByte()
+        packet[9] = IPV4_PROTO_TCP.toByte()
+        System.arraycopy(dstIp, 0, packet, 12, 4)
+        System.arraycopy(srcIp, 0, packet, 16, 4)
+        val ipChecksum = computeIpv4Checksum(packet, 0, 20)
+        packet[10] = ((ipChecksum ushr 8) and 0xFF).toByte()
+        packet[11] = (ipChecksum and 0xFF).toByte()
+
+        // TCP header (20 bytes at offset 20)
+        packet[20] = ((dstPort ushr 8) and 0xFF).toByte()
+        packet[21] = (dstPort and 0xFF).toByte()
+        packet[22] = ((srcPort ushr 8) and 0xFF).toByte()
+        packet[23] = (srcPort and 0xFF).toByte()
+
+        packet[24] = ((outSeq ushr 24) and 0xFF).toByte()
+        packet[25] = ((outSeq ushr 16) and 0xFF).toByte()
+        packet[26] = ((outSeq ushr 8) and 0xFF).toByte()
+        packet[27] = (outSeq and 0xFF).toByte()
+
+        packet[28] = ((outAck ushr 24) and 0xFF).toByte()
+        packet[29] = ((outAck ushr 16) and 0xFF).toByte()
+        packet[30] = ((outAck ushr 8) and 0xFF).toByte()
+        packet[31] = (outAck and 0xFF).toByte()
+
+        packet[32] = 0x50.toByte() // Data offset = 5 (20 bytes)
+        packet[33] = outFlags.toByte()
+
+        // Compute TCP checksum (pseudo-header + 20 bytes TCP)
+        var sum = 0L
+        for (i in 0 until 4 step 2) {
+            sum += ((dstIp[i].toInt() and 0xFF) shl 8) or (dstIp[i + 1].toInt() and 0xFF)
+            sum += ((srcIp[i].toInt() and 0xFF) shl 8) or (srcIp[i + 1].toInt() and 0xFF)
         }
+        sum += IPV4_PROTO_TCP.toLong()
+        sum += 20L
+        var idx = 20
+        while (idx < 40) {
+            if (idx != 36) {
+                sum += ((packet[idx].toInt() and 0xFF) shl 8) or (packet[idx + 1].toInt() and 0xFF)
+            }
+            idx += 2
+        }
+        while ((sum ushr 16) != 0L) {
+            sum = (sum and 0xFFFFL) + (sum ushr 16)
+        }
+        val tcpChecksum = (sum.inv() and 0xFFFFL).toInt()
+        packet[36] = ((tcpChecksum ushr 8) and 0xFF).toByte()
+        packet[37] = (tcpChecksum and 0xFF).toByte()
+        return packet
     }
 
     fun parseIpv4UdpDnsPacket(rawPacket: ByteArray, length: Int): ParsedUdpDnsPacket? {
@@ -364,6 +466,14 @@ object DnsPacketCodec {
             return false
         }
 
+        if (blockOnlineAndPrepaidBanks && DomainListRegistry.isBlockedBank20kHost(cleanDomain)) {
+            return true
+        }
+
+        if (WebBlockFilter.isAllowlistedAiResumeHost(cleanDomain)) {
+            return false
+        }
+
         if (blockAiStudio && WebBlockFilter.isBlockedHost(
                 host = cleanDomain,
                 blockAiStudio = true,
@@ -435,5 +545,76 @@ object DnsPacketCodec {
         } catch (_: Exception) {
             ""
         }
+    }
+
+    /**
+     * Parses a real upstream RFC 1035 DNS response wire packet and returns the minimum TTL
+     * across answer resource records, clamped to [15, 300] seconds (0 if not cacheable).
+     */
+    fun extractMinDnsTtlSeconds(dnsResponse: ByteArray): Int {
+        if (dnsResponse.size < 12) return 0
+        val flags = ((dnsResponse[2].toInt() and 0xFF) shl 8) or (dnsResponse[3].toInt() and 0xFF)
+        val isResponse = (flags and 0x8000) != 0
+        val rcode = flags and 0x000F
+        if (!isResponse || rcode != 0) return 0
+
+        val qdCount = ((dnsResponse[4].toInt() and 0xFF) shl 8) or (dnsResponse[5].toInt() and 0xFF)
+        val anCount = ((dnsResponse[6].toInt() and 0xFF) shl 8) or (dnsResponse[7].toInt() and 0xFF)
+        if (anCount <= 0) return 0
+
+        var offset = 12
+        repeat(qdCount) {
+            offset = skipDnsName(dnsResponse, offset) ?: return 0
+            if (offset + 4 > dnsResponse.size) return 0
+            offset += 4
+        }
+
+        var minTtl = Int.MAX_VALUE
+        repeat(anCount) {
+            offset = skipDnsName(dnsResponse, offset) ?: return 0
+            if (offset + 10 > dnsResponse.size) return 0
+            val ttl = ((dnsResponse[offset + 4].toInt() and 0xFF) shl 24) or
+                ((dnsResponse[offset + 5].toInt() and 0xFF) shl 16) or
+                ((dnsResponse[offset + 6].toInt() and 0xFF) shl 8) or
+                (dnsResponse[offset + 7].toInt() and 0xFF)
+            val rdLength = ((dnsResponse[offset + 8].toInt() and 0xFF) shl 8) or
+                (dnsResponse[offset + 9].toInt() and 0xFF)
+            offset += 10 + rdLength
+            if (offset > dnsResponse.size) return 0
+            if (ttl > 0 && ttl < minTtl) {
+                minTtl = ttl
+            }
+        }
+
+        return if (minTtl == Int.MAX_VALUE || minTtl <= 0) 0 else minTtl.coerceIn(15, 300)
+    }
+
+    /**
+     * Clones a cached real DNS wire response and updates only its 2-byte Transaction ID
+     * to match the new incoming client query.
+     */
+    fun rewriteDnsTransactionId(cachedResponse: ByteArray, transactionId: Int): ByteArray {
+        val copy = cachedResponse.copyOf()
+        if (copy.size >= 2) {
+            copy[0] = ((transactionId ushr 8) and 0xFF).toByte()
+            copy[1] = (transactionId and 0xFF).toByte()
+        }
+        return copy
+    }
+
+    private fun skipDnsName(packet: ByteArray, startOffset: Int): Int? {
+        var offset = startOffset
+        var steps = 0
+        while (offset < packet.size && steps < 128) {
+            steps++
+            val len = packet[offset].toInt() and 0xFF
+            if (len == 0) return offset + 1
+            if ((len and 0xC0) == 0xC0) {
+                return if (offset + 2 <= packet.size) offset + 2 else null
+            }
+            if (len > 63 || offset + 1 + len > packet.size) return null
+            offset += 1 + len
+        }
+        return null
     }
 }

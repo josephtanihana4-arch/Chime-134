@@ -33,9 +33,11 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +85,8 @@ fun SecurityCenterScreen(
     onOpenBluetoothSettings: () -> Unit,
     onExportDiagnosticReport: () -> Unit = {},
     onRefreshTelemetry: () -> Unit = {},
+    onRefreshNetworkSpeed: () -> Unit = {},
+    onRunLiveSpeedProbe: () -> Unit = {},
     onRequestLocationPermission: () -> Unit = {},
     onSync2GbCodeStore: () -> Unit = {},
     onSaveFeatureCodeFile: (String, String) -> Unit = { _, _ -> },
@@ -401,7 +405,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
                         title = "AI Studio & AI Builder Blocker (Play Store & Web)",
-                        subtitle = "Blocks Google AI Studio (aistudio.google.com), Google Research, Play Store AI building apps (ChatGPT, Claude, Replit, Cursor, Lovable, Bolt, Perplexity, etc.), and AI building websites (v0.dev, bolt.new, replit.com, lovable.dev, windsurf.ai, etc.) via DNS-Only VPN, 127.0.0.1 hosts, Usage Access & Link Guard.",
+                        subtitle = "Blocks Google AI Studio (aistudio.google.com), Google Research, Play Store AI code/app builders (Replit, Cursor, Lovable, Bolt, Blackbox), and AI app-building sites (v0.dev, bolt.new, replit.com, lovable.dev, windsurf.ai), while 20,000 AI resume & cover-letter websites (ChatGPT, Claude, Gemini, Resume.io, Zety) stay allowlisted.",
                         checked = config.isAiStudioWebBlockerEnabled,
                         testTag = "switch_ai_studio_web_blocker",
                         onToggle = {
@@ -851,6 +855,181 @@ fun SecurityCenterScreen(
             }
         }
 
+        // Real 5G Cellular Data, Wi-Fi & Zero-Slowdown DNS/VPN Speed Monitor Card
+        item {
+            val net = uiState.networkSpeedSnapshot
+            val probe = net.lastLiveProbe
+            val bypassOk = net.vpnRouteAudit.isFullSpeedBypassVerified
+            val cardAccent = if (bypassOk && net.isOnline) EmeraldShield else SovereignGold
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardAccent.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("network_speed_zero_slowdown_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (net.isWifiActive) Icons.Default.Wifi else Icons.Default.Speed,
+                                contentDescription = null,
+                                tint = cardAccent
+                            )
+                            Column {
+                                Text(
+                                    text = "5G Data, Wi-Fi & DNS Full Speed",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Zero-simulation hardware link, VPN /32 bypass & live throughput.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = cardAccent.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = if (bypassOk) "100% NATIVE" else "TUNNEL CHECK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cardAccent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            TelemetryRow(
+                                label = "Physical Transport",
+                                value = if (net.physicalInterfaceName.isNotBlank()) {
+                                    "${net.transportLabel} (${net.physicalInterfaceName})"
+                                } else {
+                                    net.transportLabel
+                                }
+                            )
+                            if (net.isWifiActive && net.wifiLinkSpeedMbps > 0) {
+                                val rxTx = if (net.wifiRxLinkSpeedMbps > 0 && net.wifiTxLinkSpeedMbps > 0) {
+                                    "Rx ${net.wifiRxLinkSpeedMbps} / Tx ${net.wifiTxLinkSpeedMbps} Mbps"
+                                } else {
+                                    "${net.wifiLinkSpeedMbps} Mbps"
+                                }
+                                TelemetryRow(
+                                    label = "Wi-Fi PHY Link Speed",
+                                    value = "$rxTx (${net.wifiRssiDbm} dBm)"
+                                )
+                            }
+                            TelemetryRow(
+                                label = "OS Link Capacity",
+                                value = if (net.hardwareDownlinkMbps > 0.0) {
+                                    "Down %.1f Mbps / Up %.1f Mbps".format(Locale.US, net.hardwareDownlinkMbps, net.hardwareUplinkMbps)
+                                } else if (net.isOnline) {
+                                    "Active Direct Link"
+                                } else {
+                                    "Offline"
+                                }
+                            )
+                            TelemetryRow(
+                                label = "VPN Traffic Bypass",
+                                value = net.vpnRouteAudit.modeSummary
+                            )
+                            TelemetryRow(
+                                label = "DNS TTL Cache Speed",
+                                value = "${net.dnsCacheHits} cached • ${net.dnsForwardedQueries} upstream • avg ${net.dnsAvgResolveMicros} µs"
+                            )
+                            TelemetryRow(
+                                label = "Upstream DNS",
+                                value = net.upstreamDnsServers.joinToString(", ").ifBlank { "1.1.1.1, 8.8.8.8" }
+                            )
+                            TelemetryRow(
+                                label = "Live Network Probe",
+                                value = when {
+                                    uiState.isRunningSpeedProbe -> "Measuring real 5G / Wi-Fi..."
+                                    !probe.completed -> "Tap below to measure"
+                                    probe.isSuccess && probe.measuredDownloadMbps > 0.0 ->
+                                        "%.2f Mbps • HTTPS %d ms • DNS %d ms".format(
+                                            Locale.US,
+                                            probe.measuredDownloadMbps,
+                                            probe.httpsLatencyMs,
+                                            probe.dnsRoundTripMs
+                                        )
+                                    probe.httpsLatencyMs > 0L || probe.dnsRoundTripMs > 0L ->
+                                        "HTTPS ${probe.httpsLatencyMs} ms • DNS ${probe.dnsRoundTripMs} ms"
+                                    else -> probe.errorMessage ?: "Unavailable"
+                                }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onRunLiveSpeedProbe,
+                            enabled = !uiState.isRunningSpeedProbe,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldShield,
+                                contentColor = ObsidianVoid
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("run_live_speed_probe_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Speed,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (uiState.isRunningSpeedProbe) "Measuring..." else "Run Real Speed Test")
+                        }
+                        OutlinedButton(
+                            onClick = onRefreshNetworkSpeed,
+                            border = BorderStroke(1.dp, cardAccent.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("refresh_network_speed_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = null,
+                                tint = cardAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Refresh", color = cardAccent)
+                        }
+                    }
+                }
+            }
+        }
+
         // 2 GB Persistent Code & Feature Storage Vault Card
         item {
             val store = uiState.codeStoreStatus
@@ -905,6 +1084,14 @@ fun SecurityCenterScreen(
                             TelemetryRow(
                                 label = "Stored & Downloaded Files",
                                 value = "${store.fileCount} files (${store.usedKb} KB)"
+                            )
+                            TelemetryRow(
+                                label = "20K Blocked Banks Registry",
+                                value = "${uiState.domainRegistryStats.blockedBankCount} banks blocked (O(1))"
+                            )
+                            TelemetryRow(
+                                label = "20K AI Resume Allowlist",
+                                value = "${uiState.domainRegistryStats.allowlistedAiResumeCount} sites (ChatGPT, etc.)"
                             )
                             TelemetryRow(
                                 label = "SHA-256 Verified Files",

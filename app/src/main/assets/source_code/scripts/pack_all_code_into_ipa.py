@@ -159,6 +159,22 @@ def main():
     copytree_clean("ios/VaultLock", src_code_dir)
     print("✓ Embedded all iOS Swift code files into SourceCode/")
 
+    # 4b. Copy bundled MP4 guide video and 5 How-To-Use guide images into VaultLock.app root
+    copy_if_exists("app/src/main/res/raw/vaultlock_usage_guide.mp4", os.path.join(app_dir, "vaultlock_usage_guide.mp4"))
+    for guide_img in [
+        "img_guide_setup_shield.jpg",
+        "img_guide_calable_six_month.jpg",
+        "img_guide_habit_learning.jpg",
+        "img_guide_internet_explorer.jpg",
+        "img_guide_apk_code_diagnostics.jpg",
+    ]:
+        copy_if_exists(f"app/src/main/res/drawable/{guide_img}", os.path.join(app_dir, guide_img))
+    print("✓ Embedded MP4 video walkthrough & 5 guide pictures into VaultLock.app bundle")
+
+    # 4c. Copy 20,000 Blocked Banks & 20,000 AI Resume Allowlist registries into VaultLock.app/registries
+    copytree_clean("app/src/main/assets/registries", os.path.join(app_dir, "registries"))
+    print("✓ Embedded 20,000 blocked bank & 20,000 AI resume allowlist registries into VaultLock.app/registries/")
+
     # 5. Copy Xcode Project
     xcode_dir = os.path.join(app_dir, "XcodeProject")
     copytree_clean("ios/VaultLock.xcodeproj", os.path.join(xcode_dir, "VaultLock.xcodeproj"))
@@ -200,7 +216,8 @@ def main():
     copy_if_exists("metadata.json", os.path.join(all_code_dir, "metadata.json"))
     copy_if_exists("app/src/main/assets/source_code/CODE_CATALOG.json", os.path.join(all_code_dir, "CODE_CATALOG.json"))
     copy_if_exists("app/src/main/assets/source_code/CODE_MANIFEST.txt", os.path.join(all_code_dir, "CODE_MANIFEST.txt"))
-    print("✓ Embedded all Android Kotlin, tests, resources, iOS, Xcode, Gradle, Firebase, scripts & docs into AllProjectCode/")
+    copytree_clean("app/src/main/assets/registries", os.path.join(all_code_dir, "registries"))
+    print("✓ Embedded all Android Kotlin, tests, resources, 20k registries, iOS, Xcode, Gradle, Firebase, scripts & docs into AllProjectCode/")
 
     # 6b. Embed compiled Android native runtime components (DEX, ARSC, JNI libs, Kotlin metadata)
     if os.path.exists(apk_path):

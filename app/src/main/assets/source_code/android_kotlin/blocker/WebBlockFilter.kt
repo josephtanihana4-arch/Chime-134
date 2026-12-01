@@ -1,5 +1,6 @@
 package com.example.blocker
 
+import com.example.data.catalog.DomainListRegistry
 import com.example.data.catalog.GlobalBankDirectory
 import java.net.URI
 
@@ -31,7 +32,6 @@ object WebBlockFilter {
         "developers.generativeai.google",
         "aistudio.dev",
         "aiplatform.google",
-        "gemini.google.com",
         "bard.google.com",
         "idx.google.com",
         "idx.dev",
@@ -82,47 +82,55 @@ object WebBlockFilter {
         "wix.com",
         "durable.co",
         "10web.io",
-        "huggingface.co",
-        "hf.co",
-        "chatgpt.com",
-        "openai.com",
-        "platform.openai.com",
-        "claude.ai",
-        "anthropic.com",
-        "console.anthropic.com",
-        "perplexity.ai",
-        "poe.com",
-        "deepseek.com",
-        "chat.deepseek.com",
-        "groq.com",
-        "console.groq.com",
-        "openrouter.ai",
-        "mistral.ai",
-        "console.mistral.ai",
-        "cohere.com",
         "civitai.com",
         "midjourney.com",
         "elevenlabs.io",
-        "grok.com",
-        "x.ai",
-        "copilot.microsoft.com",
-        "meta.ai",
-        "character.ai",
-        "suno.com",
         "runwayml.com",
         "replicate.com",
+        "openrouter.ai",
         "together.ai",
         "fireworks.ai",
         "fal.ai",
         "blackbox.ai",
-        "phind.com",
-        "you.com",
         "krea.ai",
         "ideogram.ai",
         "leonardo.ai",
         "stability.ai",
         "dreamstudio.ai"
     )
+
+    val allowlistedAiResumeDomains: Set<String>
+        get() = DomainListRegistry.getAllowlistedAiResumeDomainSet()
+
+    fun isAllowlistedAiResumeHost(host: String): Boolean {
+        val clean = normalizeHost(host)
+        if (clean.isEmpty()) return false
+        if (isCalAbleOrGovSavingsHost(clean)) return false
+        if (DomainListRegistry.isBlockedBank20kHost(clean)) return false
+        return DomainListRegistry.isAllowlistedAiResumeHost(clean)
+    }
+
+    fun isAllowlistedAiResumeUrl(url: String?): Boolean {
+        val raw = url?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val effective = unwrapIntentUrl(raw)
+        val host = extractHostFromUrl(effective)
+        if (host.isNotBlank() && isAllowlistedAiResumeHost(host)) {
+            return true
+        }
+        val query = extractSearchQueryFromUrl(effective)?.lowercase()
+        if (!query.isNullOrBlank()) {
+            val isCareerQuery = query.contains("resume") ||
+                query.contains("cover letter") ||
+                query.contains("cv builder") ||
+                query.contains("chatgpt")
+            val hasBlockedBankOrCalAble = isForbiddenCalAbleQueryText(query) || isForbiddenBankQueryText(query)
+            if (isCareerQuery && !hasBlockedBankOrCalAble) {
+                return true
+            }
+        }
+        return false
+    }
 
     val googleResearchEngineeringDomains: Set<String> = setOf(
         "research.google",
@@ -149,7 +157,6 @@ object WebBlockFilter {
         "aistudio.google",
         "aistudio.dev",
         "aiplatform.google",
-        "gemini.google.com",
         "bard.google.com",
         "idx.google.com",
         "idx.dev",
@@ -168,8 +175,6 @@ object WebBlockFilter {
         "console.cloud.google.com/ai-platform",
         "cloud.google.com/generative-ai-studio",
         "firebase.google.com/products/studio",
-        "github.com/features/copilot",
-        "github.com/copilot",
         "google.com/research",
         "google.com/labs"
     )
@@ -338,7 +343,6 @@ object WebBlockFilter {
         "googlevideo.com",
         "wikipedia.org",
         "wikimedia.org",
-        "github.com",
         "stackoverflow.com",
         "reddit.com",
         "vimeo.com",
@@ -396,12 +400,26 @@ object WebBlockFilter {
     val onlineBankingAndPrepaidDomains: Set<String> =
         prepaidBankDomains + bankingInstitutionDomains + GlobalBankDirectory.allSeedDomainHosts
 
+    fun matchesDomainInSet(cleanHost: String, domainSet: Set<String>): Boolean {
+        if (cleanHost.isEmpty() || domainSet.isEmpty()) return false
+        if (domainSet.contains(cleanHost)) return true
+        var dotIdx = cleanHost.indexOf('.')
+        while (dotIdx >= 0 && dotIdx + 1 < cleanHost.length) {
+            val parent = cleanHost.substring(dotIdx + 1)
+            if (domainSet.contains(parent)) return true
+            dotIdx = cleanHost.indexOf('.', dotIdx + 1)
+        }
+        return false
+    }
+
     fun isSafeCommonHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        if (isAiStudioOrGoogleResearchHost(clean)) return false
         if (isCalAbleOrGovSavingsHost(clean)) return false
-        return researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") } ||
+        if (DomainListRegistry.isBlockedBank20kHost(clean)) return false
+        if (isAllowlistedAiResumeHost(clean)) return true
+        if (isAiStudioOrGoogleResearchHost(clean)) return false
+        return matchesDomainInSet(clean, researchAndVideoSafeDomains) ||
             clean.endsWith(".edu") ||
             clean.endsWith(".gov") ||
             clean.endsWith(".ac.uk")
@@ -430,6 +448,16 @@ object WebBlockFilter {
     fun extractHostFromUrl(url: String?): String {
         val raw = url?.trim().orEmpty()
         if (raw.isEmpty()) return ""
+        // Fast path for plain hostnames without scheme, path, query, fragment, or port
+        if (!raw.contains("://") &&
+            !raw.contains('/') &&
+            !raw.contains('?') &&
+            !raw.contains('#') &&
+            !raw.contains(':') &&
+            !raw.contains(' ')
+        ) {
+            return normalizeHost(raw)
+        }
         val effective = unwrapIntentUrl(raw)
         val withScheme = if (effective.contains("://")) effective else "https://$effective"
         return try {
@@ -513,20 +541,10 @@ object WebBlockFilter {
     )
 
     private val aiPlayStorePackageIds: List<String> = listOf(
-        "com.google.android.apps.bard",
-        "com.openai.chatgpt",
-        "com.anthropic.claude",
-        "ai.perplexity.app.android",
         "com.replit.app",
-        "com.quora.poe",
-        "com.microsoft.copilot",
-        "com.deepseek.chat",
-        "ai.x.grok",
-        "com.huggingface.chat",
         "co.lovable.app",
         "com.cursor.ai",
         "com.stackblitz.bolt",
-        "com.character.ai",
         "com.blackbox.ai"
     )
 
@@ -547,14 +565,6 @@ object WebBlockFilter {
         "flutterflow",
         "bubble.io",
         "thunkable",
-        "chatgpt",
-        "claude ai",
-        "openai",
-        "anthropic",
-        "perplexity ai",
-        "deepseek",
-        "grok ai",
-        "huggingface",
         "ai app builder",
         "ai website builder",
         "ai web builder",
@@ -566,19 +576,24 @@ object WebBlockFilter {
     fun isForbiddenAiBuilderQueryText(rawText: String?): Boolean {
         val decoded = rawText?.trim()?.lowercase()?.replace('+', ' ').orEmpty()
         if (decoded.isBlank()) return false
+        if ((decoded.contains("resume") || decoded.contains("cover letter") || decoded.contains("chatgpt")) &&
+            !decoded.contains("aistudio") && !decoded.contains("ai studio")
+        ) {
+            return false
+        }
         return strictForbiddenAiSearchTerms.any { decoded.contains(it) }
     }
 
     fun isAiStudioHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        if ((aiStudioDomains + googleResearchEngineeringDomains).any { target ->
-                clean == target || clean.endsWith(".$target")
-            }
+        if (isAllowlistedAiResumeHost(clean)) return false
+        if (matchesDomainInSet(clean, aiStudioDomains) ||
+            matchesDomainInSet(clean, googleResearchEngineeringDomains)
         ) {
             return true
         }
-        if (researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") } ||
+        if (matchesDomainInSet(clean, researchAndVideoSafeDomains) ||
             clean.endsWith(".edu") || clean.endsWith(".gov") || clean.endsWith(".ac.uk")
         ) {
             return false
@@ -589,9 +604,8 @@ object WebBlockFilter {
     fun isGoogleResearchEngineeringHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        return googleResearchEngineeringDomains.any { target ->
-            clean == target || clean.endsWith(".$target")
-        }
+        if (isAllowlistedAiResumeHost(clean)) return false
+        return matchesDomainInSet(clean, googleResearchEngineeringDomains)
     }
 
     fun isGoogleResearchEngineeringUrl(url: String?): Boolean {
@@ -671,7 +685,7 @@ object WebBlockFilter {
     fun isCalAbleOrGovSavingsHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        if (calAbleAndGovSavingsDomains.any { target -> clean == target || clean.endsWith(".$target") }) {
+        if (matchesDomainInSet(clean, calAbleAndGovSavingsDomains)) {
             return true
         }
         return clean.contains("calable") ||
@@ -708,14 +722,15 @@ object WebBlockFilter {
     fun isOnlineBankingOrPrepaidHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        if (researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") }) {
+        if (isAllowlistedAiResumeHost(clean)) return false
+        if (matchesDomainInSet(clean, researchAndVideoSafeDomains)) {
             return false
         }
         if (clean.endsWith(".bank") || clean.endsWith(".creditunion")) return true
-        if (onlineBankingAndPrepaidDomains.any { target ->
-                clean == target || clean.endsWith(".$target")
-            }
-        ) {
+        if (DomainListRegistry.isBlockedBank20kHost(clean)) {
+            return true
+        }
+        if (matchesDomainInSet(clean, onlineBankingAndPrepaidDomains)) {
             return true
         }
         if (clean.endsWith(".edu") || clean.endsWith(".gov") || clean.endsWith(".ac.uk")) {
@@ -839,7 +854,14 @@ object WebBlockFilter {
         val normalizedTarget = normalizeUrlRule(url.orEmpty())
         val targetHost = extractHostFromUrl(url)
         if (normalizedTarget.isEmpty() && targetHost.isEmpty()) return false
+        if (targetHost.isNotEmpty() && matchesDomainInSet(targetHost, customBlockedUrls)) {
+            return true
+        }
         return customBlockedUrls.any { rule ->
+            // Bare lowercase host rules without path/scheme/uppercase were already checked via O(labels) matchesDomainInSet above
+            if (!rule.contains('/') && !rule.contains(':') && !rule.contains(' ') && rule == rule.lowercase()) {
+                return@any false
+            }
             val cleanRule = normalizeUrlRule(rule)
             if (cleanRule.isEmpty()) return@any false
             val ruleHost = extractHostFromUrl(rule)
@@ -1323,6 +1345,8 @@ object WebBlockFilter {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
         if (blockCalAbleGovSavings && isCalAbleOrGovSavingsHost(clean)) return true
+        if (blockOnlineAndPrepaidBanks && DomainListRegistry.isBlockedBank20kHost(clean)) return true
+        if (isAllowlistedAiResumeHost(clean)) return false
         if (blockAiStudio && (isAiStudioHost(clean) || isGoogleResearchEngineeringHost(clean))) return true
         if (blockOnlineAndPrepaidBanks && isOnlineBankingOrPrepaidHost(clean)) return true
         return false
@@ -1343,6 +1367,8 @@ object WebBlockFilter {
         val host = extractHostFromUrl(effective)
         if (host.isEmpty()) return false
         if (blockCalAbleGovSavings && isCalAbleOrGovSavingsUrl(effective)) return true
+        if (blockOnlineAndPrepaidBanks && DomainListRegistry.isBlockedBank20kHost(host)) return true
+        if (isAllowlistedAiResumeHost(host) || isAllowlistedAiResumeUrl(effective)) return false
         if (blockOnlineAndPrepaidBanks && (isBankingLoginUrl(effective) || isBlockedSearchQuery(effective, learnedHabitTerms, blockCalAbleGovSavings))) {
             return true
         }
@@ -1357,7 +1383,7 @@ object WebBlockFilter {
             return true
         }
         if (blockOnlineAndPrepaidBanks &&
-            researchAndVideoSafeDomains.none { safe -> host == safe || host.endsWith(".$safe") } &&
+            !matchesDomainInSet(host, researchAndVideoSafeDomains) &&
             matchesLearnedHabitTerms(host, learnedHabitTerms)
         ) {
             return true

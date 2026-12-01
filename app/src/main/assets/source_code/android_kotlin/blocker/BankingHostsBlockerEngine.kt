@@ -1,6 +1,7 @@
 package com.example.blocker
 
 import android.content.Context
+import com.example.data.catalog.DomainListRegistry
 import com.example.data.catalog.GlobalBankDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -9,7 +10,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TreeSet
 
 data class BankingHostsSyncStatus(
     val filePath: String,
@@ -54,9 +54,10 @@ object BankingHostsBlockerEngine {
         includeAiDomains: Boolean = true,
         includeCalAbleGovSavings: Boolean = true
     ): List<String> {
-        val rawRules = LinkedHashSet<String>()
+        val rawRules = LinkedHashSet<String>(24_000)
         rawRules.addAll(WebBlockFilter.onlineBankingAndPrepaidDomains)
         rawRules.addAll(WebBlockFilter.explicitBlockedLoginPrefixes)
+        rawRules.addAll(DomainListRegistry.getBlockedBankDomains())
         if (includeCalAbleGovSavings) {
             rawRules.addAll(WebBlockFilter.calAbleAndGovSavingsDomains)
         }
@@ -76,7 +77,7 @@ object BankingHostsBlockerEngine {
         }
         rawRules.addAll(extraRules)
 
-        val entries = TreeSet<String>()
+        val entries = LinkedHashSet<String>(42_000)
         for (rule in rawRules) {
             if (rule.startsWith("treasurer.ca.gov", ignoreCase = true) ||
                 rule.startsWith("www.treasurer.ca.gov", ignoreCase = true)
@@ -85,6 +86,7 @@ object BankingHostsBlockerEngine {
             }
             val host = WebBlockFilter.extractHostFromUrl(rule)
             if (host.isBlank() || !host.contains('.')) continue
+            if (WebBlockFilter.isAllowlistedAiResumeHost(host)) continue
             val isAiDomain = includeAiDomains && WebBlockFilter.isAiStudioOrGoogleResearchHost(host)
             val isCalAbleGovDomain = includeCalAbleGovSavings && WebBlockFilter.isCalAbleOrGovSavingsHost(host)
             if (!isAiDomain && !isCalAbleGovDomain && WebBlockFilter.isSafeCommonHost(host)) continue
@@ -94,13 +96,14 @@ object BankingHostsBlockerEngine {
 
             entries.add(host)
             if (!host.startsWith("www.")) {
-                val labels = host.split('.')
-                if (labels.size == 2) {
+                val firstDot = host.indexOf('.')
+                val secondDot = if (firstDot >= 0) host.indexOf('.', firstDot + 1) else -1
+                if (firstDot > 0 && secondDot < 0) {
                     entries.add("www.$host")
                 }
             }
         }
-        return entries.toList()
+        return entries.sorted()
     }
 
     fun generateHostsFileContent(
@@ -137,15 +140,15 @@ object BankingHostsBlockerEngine {
             includeCalAbleGovSavings = includeCalAbleGovSavings
         )
         val now = System.currentTimeMillis()
-        val content = generateHostsFileContent(entries, now)
         val targetFile = File(context.filesDir, HOSTS_FILENAME)
+        val uniqueApexCount = entries.mapTo(HashSet(entries.size)) { it.removePrefix("www.") }.size
+        val content = generateHostsFileContent(entries, now)
         val tempFile = File(context.filesDir, "$HOSTS_FILENAME.tmp")
         tempFile.writeText(content, Charsets.UTF_8)
         if (!tempFile.renameTo(targetFile)) {
             targetFile.writeText(content, Charsets.UTF_8)
             tempFile.delete()
         }
-        val uniqueApexCount = entries.map { it.removePrefix("www.") }.toSet().size
         BankingHostsSyncStatus(
             filePath = targetFile.absolutePath,
             uniqueDomainCount = uniqueApexCount,
@@ -181,15 +184,34 @@ object BankingHostsBlockerEngine {
         }
     }
 
+    fun buildNormalizedApexSet(hostEntries: Set<String>): Set<String> {
+        val apexes = HashSet<String>(hostEntries.size)
+        for (entry in hostEntries) {
+            val clean = entry.trim().lowercase().trimEnd('.').removePrefix("www.")
+            if (clean.isNotEmpty()) {
+                apexes.add(clean)
+            }
+        }
+        return apexes
+    }
+
     fun matchesHostsEntries(urlOrHost: String?, hostEntries: Set<String>): Boolean {
+        if (hostEntries.isEmpty()) return false
         val host = WebBlockFilter.extractHostFromUrl(urlOrHost)
         if (host.isBlank()) return false
-        if (hostEntries.contains(host)) return true
+        if (hostEntries.contains(host) || hostEntries.contains("www.$host")) return true
         val stripped = host.removePrefix("www.")
-        if (hostEntries.contains(stripped)) return true
-        return hostEntries.any { entry ->
-            val apex = entry.removePrefix("www.")
-            host == apex || host.endsWith(".$apex")
+        if (stripped != host && hostEntries.contains(stripped)) return true
+
+        // Walk parent domain labels in O(labelCount) HashSet lookups instead of scanning all host entries.
+        var dotIdx = host.indexOf('.')
+        while (dotIdx >= 0 && dotIdx + 1 < host.length) {
+            val parent = host.substring(dotIdx + 1)
+            if (hostEntries.contains(parent) || hostEntries.contains("www.$parent")) {
+                return true
+            }
+            dotIdx = host.indexOf('.', dotIdx + 1)
         }
+        return false
     }
 }

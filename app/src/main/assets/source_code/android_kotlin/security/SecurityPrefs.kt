@@ -50,7 +50,10 @@ data class VaultSecurityConfig(
     val vpnDnsQueriesHandled: Long = 0L,
     val vpnDnsQueriesBlocked: Long = 0L,
     val lastBlockedDnsDomain: String = "",
-    val lastBlockedDnsAtMillis: Long = 0L
+    val lastBlockedDnsAtMillis: Long = 0L,
+    val paydayScheduleText: String = "Every Friday / 24-Hour Payday Lock",
+    val hourlyPayRateCents: Long = 2500L,
+    val paydayEpochMillis: Long = 0L
 ) {
     companion object {
         val DEFAULT_BLOCKED_LOGIN_URLS: Set<String> = setOf("app.chime.com/login")
@@ -105,10 +108,24 @@ class SecurityPrefs(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val _configFlow = MutableStateFlow(readConfig())
+    @Volatile
+    private var cachedConfig: VaultSecurityConfig = readConfig()
+
+    private val _configFlow = MutableStateFlow(cachedConfig)
     val configFlow: StateFlow<VaultSecurityConfig> = _configFlow.asStateFlow()
 
-    fun getConfig(): VaultSecurityConfig = readConfig()
+    // Keep strong reference because SharedPreferences stores listeners in a WeakHashMap
+    private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        val latest = readConfig()
+        cachedConfig = latest
+        _configFlow.value = latest
+    }
+
+    init {
+        prefs.registerOnSharedPreferenceChangeListener(prefsChangeListener)
+    }
+
+    fun getConfig(): VaultSecurityConfig = cachedConfig
 
     fun isPinConfigured(): Boolean {
         return !prefs.getString(KEY_PIN_HASH, null).isNullOrBlank() &&
@@ -289,14 +306,19 @@ class SecurityPrefs(context: Context) {
         }
     }
 
-    fun startThreeMonthCommitment(
+    fun startPaydayHourlyCommitment(
+        paydayScheduleText: String = "Every Friday / 24-Hour Payday",
+        hourlyPayRateCents: Long = 2500L,
         savingsGoalCents: Long = 0L,
         startTimeMillis: Long = System.currentTimeMillis()
     ) {
-        val threeMonthEnd = addThreeMonths(startTimeMillis)
+        val payCycleEnd = add24Hours(startTimeMillis)
         prefs.edit()
             .putLong(KEY_LOCK_START, startTimeMillis)
-            .putLong(KEY_LOCK_END, threeMonthEnd)
+            .putLong(KEY_LOCK_END, payCycleEnd)
+            .putString(KEY_PAYDAY_SCHEDULE, paydayScheduleText)
+            .putLong(KEY_HOURLY_PAY_CENTS, hourlyPayRateCents.coerceAtLeast(0L))
+            .putLong(KEY_PAYDAY_EPOCH, startTimeMillis)
             .putLong(KEY_SAVINGS_GOAL_CENTS, savingsGoalCents.coerceAtLeast(0L))
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
@@ -309,14 +331,21 @@ class SecurityPrefs(context: Context) {
             .putInt(KEY_LOCK_CYCLE_NUMBER, 1)
             .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1)
             .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
-            .putLong(KEY_CALABLE_LOCK_END, threeMonthEnd)
+            .putLong(KEY_CALABLE_LOCK_END, payCycleEnd)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
             .apply()
         emitUpdate()
     }
 
+    fun startThreeMonthCommitment(
+        savingsGoalCents: Long = 0L,
+        startTimeMillis: Long = System.currentTimeMillis()
+    ) {
+        startPaydayHourlyCommitment("Every Friday / 24-Hour Payday", 2500L, savingsGoalCents, startTimeMillis)
+    }
+
     fun startThreeMonthCalAbleCommitment(startTimeMillis: Long = System.currentTimeMillis()) {
-        val calAbleEnd = addThreeMonths(startTimeMillis)
+        val calAbleEnd = add24Hours(startTimeMillis)
         prefs.edit()
             .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
             .putLong(KEY_CALABLE_LOCK_END, calAbleEnd)
@@ -346,11 +375,11 @@ class SecurityPrefs(context: Context) {
         if (config.calAbleLockEndMillis <= 0L || nowMillis < config.calAbleLockEndMillis) return null
 
         var cycleStart = config.calAbleLockEndMillis
-        var cycleEnd = addThreeMonths(cycleStart)
+        var cycleEnd = add24Hours(cycleStart)
         var cycleNum = config.calAbleLockCycleNumber + 1
         while (cycleEnd <= nowMillis) {
             cycleStart = cycleEnd
-            cycleEnd = addThreeMonths(cycleStart)
+            cycleEnd = add24Hours(cycleStart)
             cycleNum += 1
         }
 
@@ -367,8 +396,8 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Automatically re-locks VaultLock into the next 3-month cycle when the current
-     * 3-month term expires and autoRelockEveryThreeMonths is enabled.
+     * Automatically re-locks VaultLock into the next 24-hour pay cycle when the current
+     * term expires and autoRelockEveryThreeMonths is enabled.
      * Returns the new cycle number if a rollover occurred, or null otherwise.
      */
     fun checkAndRolloverThreeMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
@@ -377,11 +406,11 @@ class SecurityPrefs(context: Context) {
         if (config.lockEndMillis <= 0L || nowMillis < config.lockEndMillis) return null
 
         var cycleStart = config.lockEndMillis
-        var cycleEnd = addThreeMonths(cycleStart)
+        var cycleEnd = add24Hours(cycleStart)
         var cycleNum = config.lockCycleNumber + 1
         while (cycleEnd <= nowMillis) {
             cycleStart = cycleEnd
-            cycleEnd = addThreeMonths(cycleStart)
+            cycleEnd = add24Hours(cycleStart)
             cycleNum += 1
         }
 
@@ -409,14 +438,14 @@ class SecurityPrefs(context: Context) {
         val masterHashed = PinHasher.hashPin(newMasterPin)
         val appHashed = PinHasher.hashPin(newSeparateAppPin)
         val currentCycle = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1)
-        val threeMonthEnd = addThreeMonths(startTimeMillis)
+        val payCycleEnd = add24Hours(startTimeMillis)
         prefs.edit()
             .putString(KEY_PIN_HASH, masterHashed.hashBase64)
             .putString(KEY_PIN_SALT, masterHashed.saltBase64)
             .putString(KEY_APP_PIN_HASH, appHashed.hashBase64)
             .putString(KEY_APP_PIN_SALT, appHashed.saltBase64)
             .putLong(KEY_LOCK_START, startTimeMillis)
-            .putLong(KEY_LOCK_END, threeMonthEnd)
+            .putLong(KEY_LOCK_END, payCycleEnd)
             .putInt(KEY_LOCK_CYCLE_NUMBER, currentCycle + 1)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
@@ -526,7 +555,7 @@ class SecurityPrefs(context: Context) {
     fun extendLockByThreeMonths() {
         val now = System.currentTimeMillis()
         val base = maxOf(now, prefs.getLong(KEY_LOCK_END, now))
-        val newEnd = addThreeMonths(base)
+        val newEnd = add24Hours(base)
         if (prefs.getLong(KEY_LOCK_START, 0L) == 0L) {
             prefs.edit().putLong(KEY_LOCK_START, now).apply()
         }
@@ -540,7 +569,7 @@ class SecurityPrefs(context: Context) {
     fun extendCalAbleLockByThreeMonths() {
         val now = System.currentTimeMillis()
         val base = maxOf(now, prefs.getLong(KEY_CALABLE_LOCK_END, now))
-        val newEnd = addThreeMonths(base)
+        val newEnd = add24Hours(base)
         if (prefs.getLong(KEY_CALABLE_LOCK_START, 0L) == 0L) {
             prefs.edit().putLong(KEY_CALABLE_LOCK_START, now).apply()
         }
@@ -808,6 +837,27 @@ class SecurityPrefs(context: Context) {
         return normalized
     }
 
+    fun addCustomBlockedUrlsBatch(rawUrls: Collection<String>): Int {
+        if (rawUrls.isEmpty()) return 0
+        val current = getCustomBlockedUrls()
+        val updated = current.toMutableSet()
+        var added = 0
+        for (rawUrl in rawUrls) {
+            val normalized = rawUrl.trim().lowercase()
+                .substringAfter("://")
+                .substringBefore('#')
+                .trimEnd('/')
+            if (normalized.isNotBlank() && normalized.contains('.') && updated.add(normalized)) {
+                added++
+            }
+        }
+        if (added > 0) {
+            prefs.edit().putStringSet(KEY_CUSTOM_BLOCKED_URLS, updated).apply()
+            emitUpdate()
+        }
+        return added
+    }
+
     fun record24x7Heartbeat(timestampMillis: Long = System.currentTimeMillis()) {
         prefs.edit().putLong(KEY_LAST_24_7_HEARTBEAT, timestampMillis).apply()
         emitUpdate()
@@ -845,15 +895,14 @@ class SecurityPrefs(context: Context) {
         emitUpdate()
     }
 
-    private fun addThreeMonths(timeMillis: Long): Long {
-        return Calendar.getInstance().apply {
-            this.timeInMillis = timeMillis
-            add(Calendar.MONTH, 3)
-        }.timeInMillis
+    private fun add24Hours(timeMillis: Long): Long {
+        return timeMillis + 24L * 60L * 60L * 1000L
     }
 
     private fun emitUpdate() {
-        _configFlow.value = readConfig()
+        val latest = readConfig()
+        cachedConfig = latest
+        _configFlow.value = latest
     }
 
     private fun readConfig(): VaultSecurityConfig {
@@ -862,22 +911,20 @@ class SecurityPrefs(context: Context) {
         val calAbleStart = prefs.getLong(KEY_CALABLE_LOCK_START, 0L)
         var calAbleEnd = prefs.getLong(KEY_CALABLE_LOCK_END, 0L)
 
-        // Real-time upgrade normalization: if an earlier install persisted a >3-month lock term
-        // (legacy 2-year or 6-month commitment), clamp it to a genuine 3-month calendar unit.
         var migrated = false
         val edit = prefs.edit()
         if (lockStart > 0L && lockEnd > 0L && !prefs.getBoolean(KEY_TERM_MIGRATED_3M, false)) {
-            val maxThreeMonthEnd = addThreeMonths(lockStart)
-            if (lockEnd > maxThreeMonthEnd) {
-                lockEnd = maxThreeMonthEnd
+            val maxPaydayEnd = add24Hours(lockStart)
+            if (lockEnd > maxPaydayEnd) {
+                lockEnd = maxPaydayEnd
                 edit.putLong(KEY_LOCK_END, lockEnd)
             }
             migrated = true
         }
         if (calAbleStart > 0L && calAbleEnd > 0L && !prefs.getBoolean(KEY_TERM_MIGRATED_3M, false)) {
-            val maxCalAbleThreeMonthEnd = addThreeMonths(calAbleStart)
-            if (calAbleEnd > maxCalAbleThreeMonthEnd) {
-                calAbleEnd = maxCalAbleThreeMonthEnd
+            val maxCalAbleEnd = add24Hours(calAbleStart)
+            if (calAbleEnd > maxCalAbleEnd) {
+                calAbleEnd = maxCalAbleEnd
                 edit.putLong(KEY_CALABLE_LOCK_END, calAbleEnd)
             }
             migrated = true
@@ -932,7 +979,10 @@ class SecurityPrefs(context: Context) {
             vpnDnsQueriesHandled = prefs.getLong(KEY_VPN_DNS_HANDLED, 0L),
             vpnDnsQueriesBlocked = prefs.getLong(KEY_VPN_DNS_BLOCKED, 0L),
             lastBlockedDnsDomain = prefs.getString(KEY_VPN_LAST_BLOCKED_DOMAIN, null).orEmpty(),
-            lastBlockedDnsAtMillis = prefs.getLong(KEY_VPN_LAST_BLOCKED_AT, 0L)
+            lastBlockedDnsAtMillis = prefs.getLong(KEY_VPN_LAST_BLOCKED_AT, 0L),
+            paydayScheduleText = prefs.getString(KEY_PAYDAY_SCHEDULE, "Every Friday / 24-Hour Payday").orEmpty(),
+            hourlyPayRateCents = prefs.getLong(KEY_HOURLY_PAY_CENTS, 2500L),
+            paydayEpochMillis = prefs.getLong(KEY_PAYDAY_EPOCH, 0L)
         )
     }
 
@@ -989,6 +1039,9 @@ class SecurityPrefs(context: Context) {
         private const val KEY_VPN_DNS_BLOCKED = "vpn_dns_blocked"
         private const val KEY_VPN_LAST_BLOCKED_DOMAIN = "vpn_last_blocked_domain"
         private const val KEY_VPN_LAST_BLOCKED_AT = "vpn_last_blocked_at_millis"
+        private const val KEY_PAYDAY_SCHEDULE = "payday_schedule_text"
+        private const val KEY_HOURLY_PAY_CENTS = "hourly_pay_rate_cents"
+        private const val KEY_PAYDAY_EPOCH = "payday_epoch_millis"
         private const val MAX_ATTEMPTS_BEFORE_COOLDOWN = 5
     }
 }

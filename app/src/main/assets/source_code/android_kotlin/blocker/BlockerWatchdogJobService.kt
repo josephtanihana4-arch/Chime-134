@@ -38,15 +38,17 @@ class BlockerWatchdogJobService : JobService() {
                 }
                 val updated = repo.securityPrefs.getConfig()
                 if (updated.isProtectionActive || updated.hasActiveThreeMonthLock || updated.hasActiveCalAbleThreeMonthLock) {
-                    val rules = repo.getAllForbiddenSiteRules() +
-                        updated.customBlockedUrls +
-                        updated.learnedBankPortals
-                    val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(appContext, rules)
-                    repo.securityPrefs.recordHostsSyncStats(
-                        domainCount = syncStatus.uniqueDomainCount,
-                        entryCount = syncStatus.hostEntryCount,
-                        syncedAtMillis = syncStatus.lastSyncedMillis
-                    )
+                    if (!BankingHostsBlockerEngine.getHostsFile(appContext).exists()) {
+                        val rules = repo.getAllForbiddenSiteRules() +
+                            updated.customBlockedUrls +
+                            updated.learnedBankPortals
+                        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(appContext, rules)
+                        repo.securityPrefs.recordHostsSyncStats(
+                            domainCount = syncStatus.uniqueDomainCount,
+                            entryCount = syncStatus.hostEntryCount,
+                            syncedAtMillis = syncStatus.lastSyncedMillis
+                        )
+                    }
                     repo.securityPrefs.record24x7Heartbeat()
                     if (!BlockerMonitorService.isRunning) {
                         BlockerMonitorService.start(appContext)

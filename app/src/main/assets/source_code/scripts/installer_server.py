@@ -186,7 +186,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <a href="/download/ipa" class="btn btn-ios">⬇️ Download iOS Package (VaultLock.ipa)</a>
     <div class="meta-row">
       <span>iOS 16.0+ (AltStore / TrollStore)</span>
-      <span>__IPA_SIZE_LABEL__ • Matched to APK Size • All 110 Code Files Embedded</span>
+      <span>__IPA_SIZE_LABEL__ • Matched to APK Size • All 124 Code Files &amp; 20K/20K Registries Embedded</span>
     </div>
   </div>
 

@@ -3,6 +3,8 @@ import SwiftUI
 struct CapitalVaultView: View {
     @EnvironmentObject var capitalManager: CapitalManager
     @EnvironmentObject var securityManager: SecurityManager
+    @EnvironmentObject var networkMonitor: NetworkAndLocationMonitor
+
     @State private var showDepositSheet: Bool = false
     @State private var depositAmount: String = ""
     @State private var depositNote: String = ""
@@ -23,7 +25,7 @@ struct CapitalVaultView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // Header Card
+                // Header Capital Accumulation Card
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Image(systemName: "banknote.fill")
@@ -42,7 +44,7 @@ struct CapitalVaultView: View {
                             .cornerRadius(8)
                     }
 
-                    Text("Accumulate capital in your locked vault across Month 1 to Month 3 while Capital One, Chime, CalABLE, and banking portals are sealed.")
+                    Text("Accumulate capital in your locked vault across Month 1 to Month 3 while Capital One, Texas Capital, Chime, CalABLE, Yahoo Mail, and AI Studio stay sealed.")
                         .font(.subheadline)
                         .foregroundColor(.gray)
 
@@ -88,16 +90,41 @@ struct CapitalVaultView: View {
                 .cornerRadius(18)
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(gold.opacity(0.3), lineWidth: 1))
 
-                // Capital One & Financial Institutions Protection Badge
+                // Recurring 3-Month CalABLE & Government Savings Lock Unit Card
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Image(systemName: "building.columns.fill")
+                            .foregroundColor(gold)
+                        Text("CalABLE & Gov Savings 3-Month Unit")
+                            .font(.subheadline.bold())
+                            .foregroundColor(.white)
+                        Spacer()
+                        Text("Cycle #\(securityManager.calAbleLockCycleNumber)")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(emerald.opacity(0.2))
+                            .foregroundColor(emerald)
+                            .cornerRadius(6)
+                    }
+                    Text("calable.ca.gov, mycalable.com, treasurydirect.gov, and state ABLE portals renew automatically every 3 months while keeping unrelated .gov sites open.")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+                .padding()
+                .background(cardBg)
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(emerald.opacity(0.35), lineWidth: 1))
+
+                // Zero-Slowdown 5G & Wi-Fi DNS Bypass Status Badge
                 HStack(spacing: 10) {
-                    Image(systemName: "lock.shield.fill")
+                    Image(systemName: "speedometer")
                         .foregroundColor(emerald)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Capital One & Banking Protection Active")
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
+                        Text("Full-Speed 5G & Wi-Fi (/32 DNS-Only Bypass Active)")
+                            .font(.subheadline.bold())
                             .foregroundColor(.white)
-                        Text("Capital One, Texas Capital, Chime, CalABLE, and prepaid banks blocked until Month 3.")
+                        Text("Transport: \(networkMonitor.networkSnapshot.transportType) • 0% data payload throttled")
                             .font(.caption)
                             .foregroundColor(.gray)
                     }
@@ -199,7 +226,6 @@ struct DepositSheetView: View {
     var onCancel: () -> Void
 
     private let gold = Color(red: 212/255, green: 175/255, blue: 55/255)
-    private let darkBg = Color(red: 10/255, green: 15/255, blue: 25/255)
 
     var body: some View {
         NavigationView {
@@ -212,14 +238,10 @@ struct DepositSheetView: View {
 
                 Section(header: Text("Quick Presets")) {
                     HStack {
-                        Button("$100") { amountText = "100" }
-                            .buttonStyle(.bordered)
-                        Button("$250") { amountText = "250" }
-                            .buttonStyle(.bordered)
-                        Button("$500") { amountText = "500" }
-                            .buttonStyle(.bordered)
-                        Button("$1000") { amountText = "1000" }
-                            .buttonStyle(.bordered)
+                        Button("$100") { amountText = "100" }.buttonStyle(.bordered)
+                        Button("$250") { amountText = "250" }.buttonStyle(.bordered)
+                        Button("$500") { amountText = "500" }.buttonStyle(.bordered)
+                        Button("$1000") { amountText = "1000" }.buttonStyle(.bordered)
                     }
                 }
             }

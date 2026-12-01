@@ -118,17 +118,8 @@ object BankingAppCatalog {
         CatalogBankApp("com.ascensus.able", "Ascensus ABLE Savings", CAT_GOV_SAVINGS, true),
         CatalogBankApp("gov.treasury.treasurydirect", "TreasuryDirect", CAT_GOV_SAVINGS, true),
 
-        // Google AI Studio & Play Store AI Building / Coding / Assistant Apps
-        CatalogBankApp("com.google.android.apps.bard", "Google Gemini", CAT_AI_BUILDER, true),
-        CatalogBankApp("com.openai.chatgpt", "ChatGPT", CAT_AI_BUILDER, true),
-        CatalogBankApp("com.anthropic.claude", "Claude by Anthropic", CAT_AI_BUILDER, true),
-        CatalogBankApp("ai.perplexity.app.android", "Perplexity AI", CAT_AI_BUILDER, true),
+        // Google AI Studio & App/Code Builders (Allowlisted AI Resume/Cover-Letter apps like ChatGPT remain open)
         CatalogBankApp("com.replit.app", "Replit App Builder", CAT_AI_BUILDER, true),
-        CatalogBankApp("com.quora.poe", "Poe AI", CAT_AI_BUILDER, true),
-        CatalogBankApp("com.microsoft.copilot", "Microsoft Copilot", CAT_AI_BUILDER, true),
-        CatalogBankApp("com.deepseek.chat", "DeepSeek AI", CAT_AI_BUILDER, true),
-        CatalogBankApp("ai.x.grok", "Grok AI", CAT_AI_BUILDER, true),
-        CatalogBankApp("com.huggingface.chat", "HuggingChat", CAT_AI_BUILDER, true),
         CatalogBankApp("co.lovable.app", "Lovable AI Builder", CAT_AI_BUILDER, true),
         CatalogBankApp("com.cursor.ai", "Cursor AI", CAT_AI_BUILDER, true),
         CatalogBankApp("com.stackblitz.bolt", "Bolt.new AI Builder", CAT_AI_BUILDER, true),
@@ -137,6 +128,24 @@ object BankingAppCatalog {
         CatalogBankApp("io.elevenlabs.app", "ElevenLabs AI", CAT_AI_BUILDER, true),
         CatalogBankApp("com.midjourney.app", "Midjourney AI", CAT_AI_BUILDER, true),
         CatalogBankApp("com.civitai.app", "Civitai", CAT_AI_BUILDER, true)
+    )
+
+    /**
+     * AI assistant & resume/cover-letter apps (e.g. ChatGPT, Claude, Gemini, Perplexity, Copilot)
+     * stay open so users can build resumes and cover letters anytime.
+     */
+    val allowlistedAiResumeAppPackages: Set<String> = setOf(
+        "com.openai.chatgpt",
+        "com.anthropic.claude",
+        "ai.perplexity.app.android",
+        "com.google.android.apps.bard",
+        "com.microsoft.copilot",
+        "com.quora.poe",
+        "com.deepseek.chat",
+        "ai.x.grok",
+        "com.huggingface.chat",
+        "com.grammarly.android.keyboard",
+        "com.canva.editor"
     )
 
     /**
@@ -671,14 +680,12 @@ object BankingAppCatalog {
         "aicode", "ai code", "ai code generator", "code generator", "vibecode", "vibe code",
         "vibe coding", "nocode", "no-code", "gptengineer",
         "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab",
-        "google.android.apps.bard", "gemini", "openai", "chatgpt", "anthropic", "claude",
-        "perplexity", "huggingface", "hugging face", "replit",
+        "replit",
         "com.cursor.ai", "cursor.com", "cursor.sh", "cursor ai", "cursor ide",
         "bolt.new", "bolt ai", "stackblitz", "v0.dev", "v0 ai", "lovable", "windsurf",
         "flutterflow", "thunkable", "bubble.io", "devin.ai", "emergent.sh", "emergent ai",
-        "deepseek", "openrouter", "mistral", "cohere", "midjourney", "elevenlabs",
-        "microsoft.copilot", "copilot ai", "github copilot", "grok",
-        "quora.poe", "poe ai", "character.ai", "civitai", "blackbox.ai", "suno ai", "runwayml"
+        "midjourney", "elevenlabs",
+        "character.ai", "civitai", "blackbox.ai", "suno ai", "runwayml"
     )
 
     private val calAbleAndGovSavingsKeywords = listOf(
@@ -822,6 +829,7 @@ object BankingAppCatalog {
         detectedBrowserPackages: Set<String> = emptySet()
     ): Boolean {
         if (packageName.isBlank()) return false
+        if (allowlistedAiResumeAppPackages.contains(packageName.lowercase())) return false
         getCatalogMatch(packageName)?.let { return it.category == CAT_AI_BUILDER }
         if (isBrowserApp(packageName, detectedBrowserPackages) ||
             isBluetoothOrMusicApp(packageName, displayName) ||
@@ -881,6 +889,7 @@ object BankingAppCatalog {
         detectedBrowserPackages: Set<String> = emptySet()
     ): Boolean {
         if (packageName.isBlank()) return false
+        if (allowlistedAiResumeAppPackages.contains(packageName.lowercase())) return false
         if (getCatalogMatch(packageName) != null) return true
         if (isLikelyCalAbleOrGovSavingsApp(packageName, displayName, activeClassName, detectedBrowserPackages)) {
             return true

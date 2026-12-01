@@ -67,6 +67,11 @@ class BlockerMonitorService : Service() {
     private var lastClipboardText: String = ""
     private var clipboardBaselineCaptured: Boolean = false
     private var clipboardListener: ClipboardManager.OnPrimaryClipChangedListener? = null
+    private var lastUsageStatsFallbackMillis: Long = 0L
+    private var lastUsagePermCheckMillis: Long = 0L
+    private var lastPeriodicHousekeepingMillis: Long = 0L
+    @Volatile
+    private var lastSyncedHostsSignature: String = ""
 
     override fun onCreate() {
         super.onCreate()
@@ -183,6 +188,32 @@ class BlockerMonitorService : Service() {
         }
     }
 
+    private suspend fun syncHostsIfRulesChanged(
+        rules: Set<String>,
+        config: com.example.security.VaultSecurityConfig,
+        forceIfMissing: Boolean = false
+    ) {
+        val includeCalAble = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
+        val mergedRules = rules + config.customBlockedUrls + config.learnedBankPortals
+        val signature = "${config.isAiStudioWebBlockerEnabled}|$includeCalAble|${mergedRules.size}|${mergedRules.hashCode()}"
+        val fileExists = BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
+        if (signature == lastSyncedHostsSignature && (!forceIfMissing || fileExists)) {
+            return
+        }
+        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+            context = this@BlockerMonitorService,
+            extraRules = mergedRules,
+            includeAiDomains = config.isAiStudioWebBlockerEnabled,
+            includeCalAbleGovSavings = includeCalAble
+        )
+        lastSyncedHostsSignature = signature
+        repository.securityPrefs.recordHostsSyncStats(
+            domainCount = syncStatus.uniqueDomainCount,
+            entryCount = syncStatus.hostEntryCount,
+            syncedAtMillis = syncStatus.lastSyncedMillis
+        )
+    }
+
     private fun startMonitoringLoop() {
         if (monitorJob?.isActive == true) return
         monitorJob = serviceScope.launch {
@@ -199,18 +230,10 @@ class BlockerMonitorService : Service() {
             launch {
                 repository.forbiddenSiteRules.collect { rules ->
                     cachedForbiddenSiteRules = rules.toSet()
-                    val cfg = repository.securityPrefs.getConfig()
-                    val includeCalAble = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleThreeMonthLock
-                    val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
-                        context = this@BlockerMonitorService,
-                        extraRules = cachedForbiddenSiteRules + cfg.customBlockedUrls + cfg.learnedBankPortals,
-                        includeAiDomains = cfg.isAiStudioWebBlockerEnabled,
-                        includeCalAbleGovSavings = includeCalAble
-                    )
-                    repository.securityPrefs.recordHostsSyncStats(
-                        domainCount = syncStatus.uniqueDomainCount,
-                        entryCount = syncStatus.hostEntryCount,
-                        syncedAtMillis = syncStatus.lastSyncedMillis
+                    syncHostsIfRulesChanged(
+                        rules = cachedForbiddenSiteRules,
+                        config = repository.securityPrefs.getConfig(),
+                        forceIfMissing = true
                     )
                 }
             }
@@ -218,45 +241,66 @@ class BlockerMonitorService : Service() {
             cachedBlockedPackages = repository.getActiveBlockedPackages()
             cachedForbiddenSiteRules = repository.getAllForbiddenSiteRules()
             val initialCfg = repository.securityPrefs.getConfig()
-            val initialIncludeCalAble = initialCfg.isCalAbleGovSavingsBlockerEnabled || initialCfg.hasActiveCalAbleThreeMonthLock
-            val initialHostsSync = BankingHostsBlockerEngine.syncHostsBlocklistFile(
-                context = this@BlockerMonitorService,
-                extraRules = cachedForbiddenSiteRules + initialCfg.customBlockedUrls + initialCfg.learnedBankPortals,
-                includeAiDomains = initialCfg.isAiStudioWebBlockerEnabled,
-                includeCalAbleGovSavings = initialIncludeCalAble
-            )
-            repository.securityPrefs.recordHostsSyncStats(
-                domainCount = initialHostsSync.uniqueDomainCount,
-                entryCount = initialHostsSync.hostEntryCount,
-                syncedAtMillis = initialHostsSync.lastSyncedMillis
+            syncHostsIfRulesChanged(
+                rules = cachedForbiddenSiteRules,
+                config = initialCfg,
+                forceIfMissing = true
             )
             repository.securityPrefs.record24x7Heartbeat()
 
             var lastReadyState = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
-            var scanTickCount = 0
 
             while (isActive) {
-                repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed()
-                val rolledCycle = repository.securityPrefs.checkAndRolloverThreeMonthCycleIfNeeded()
-                if (rolledCycle != null) {
-                    repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked for 3-Month Cycle #$rolledCycle",
-                        detail = "VaultLock automatically re-engaged its 3-month self-lock and issued a fresh cycle."
-                    )
-                }
-                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded()
-                if (rolledCalAbleCycle != null) {
-                    repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked CalABLE 3-Month Cycle #$rolledCalAbleCycle",
-                        detail = "VaultLock automatically re-engaged its 3-month CalABLE & Government Savings unit lock."
-                    )
-                }
-
-                revokeCompletedPermissionSetupGraceIfNeeded()
-
+                val now = System.currentTimeMillis()
                 var config = repository.securityPrefs.getConfig()
+
+                if (now - lastPeriodicHousekeepingMillis >= HOUSEKEEPING_INTERVAL_MS) {
+                    lastPeriodicHousekeepingMillis = now
+
+                    repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed(now)
+                    val rolledCycle = repository.securityPrefs.checkAndRolloverThreeMonthCycleIfNeeded(now)
+                    if (rolledCycle != null) {
+                        repository.logSecurityEvent(
+                            eventType = VaultRepository.EVENT_LOCK_STARTED,
+                            title = "Auto-Locked for 3-Month Cycle #$rolledCycle",
+                            detail = "VaultLock automatically re-engaged its 3-month self-lock and issued a fresh cycle."
+                        )
+                    }
+                    val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(now)
+                    if (rolledCalAbleCycle != null) {
+                        repository.logSecurityEvent(
+                            eventType = VaultRepository.EVENT_LOCK_STARTED,
+                            title = "Auto-Locked CalABLE 3-Month Cycle #$rolledCalAbleCycle",
+                            detail = "VaultLock automatically re-engaged its 3-month CalABLE & Government Savings unit lock."
+                        )
+                    }
+
+                    revokeCompletedPermissionSetupGraceIfNeeded()
+                    config = repository.securityPrefs.getConfig()
+
+                    WatchdogScheduler.ensure24x7WatchdogScheduled(this@BlockerMonitorService)
+                    repository.securityPrefs.record24x7Heartbeat()
+                    if (config.isVpnDnsBlockerEnabled &&
+                        BankingDnsVpnService.isPrepared(this@BlockerMonitorService) &&
+                        !BankingDnsVpnService.isRunning
+                    ) {
+                        BankingDnsVpnService.start(this@BlockerMonitorService)
+                    }
+                    cachedBrowserPackages = DeviceAppScanner.getInstalledBrowserPackageSet(this@BlockerMonitorService)
+                    if (BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
+                        !BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
+                    ) {
+                        syncHostsIfRulesChanged(
+                            rules = cachedForbiddenSiteRules,
+                            config = config,
+                            forceIfMissing = true
+                        )
+                    }
+                } else if (config.settingsGraceUntilMillis > now) {
+                    revokeCompletedPermissionSetupGraceIfNeeded()
+                    config = repository.securityPrefs.getConfig()
+                }
+
                 val hasAnyActiveLock = config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
                 if (hasAnyActiveLock && !config.isProtectionActive) {
                     repository.securityPrefs.setProtectionActive(true)
@@ -267,63 +311,37 @@ class BlockerMonitorService : Service() {
                     break
                 }
 
-                if (scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {
-                    WatchdogScheduler.ensure24x7WatchdogScheduled(this@BlockerMonitorService)
-                    repository.securityPrefs.record24x7Heartbeat()
-                    if (config.isVpnDnsBlockerEnabled &&
-                        BankingDnsVpnService.isPrepared(this@BlockerMonitorService) &&
-                        !BankingDnsVpnService.isRunning
-                    ) {
-                        BankingDnsVpnService.start(this@BlockerMonitorService)
-                    }
-                    val detectedBrowsers = DeviceAppScanner.getInstalledBrowserPackageSet(this@BlockerMonitorService)
-                    cachedBrowserPackages = detectedBrowsers
-                    // Verify 24/7 hosts blocklist stays intact on disk every scan cycle (zero off-hours removal)
-                    if (BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
-                        !BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
-                    ) {
-                        val includeCalAble = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
-                        val repaired = BankingHostsBlockerEngine.syncHostsBlocklistFile(
-                            context = this@BlockerMonitorService,
-                            extraRules = cachedForbiddenSiteRules + config.customBlockedUrls + config.learnedBankPortals,
-                            includeAiDomains = config.isAiStudioWebBlockerEnabled,
-                            includeCalAbleGovSavings = includeCalAble
-                        )
-                        repository.securityPrefs.recordHostsSyncStats(
-                            domainCount = repaired.uniqueDomainCount,
-                            entryCount = repaired.hostEntryCount,
-                            syncedAtMillis = repaired.lastSyncedMillis
-                        )
+                if (now - lastUsagePermCheckMillis >= USAGE_PERM_CHECK_INTERVAL_MS) {
+                    lastUsagePermCheckMillis = now
+                    val hasUsage = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
+                    if (hasUsage != lastReadyState) {
+                        lastReadyState = hasUsage
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        nm?.notify(NOTIFICATION_ID, buildNotification(isReady = hasUsage))
                     }
                 }
-                scanTickCount++
 
-                val hasUsage = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
-                if (hasUsage != lastReadyState) {
-                    lastReadyState = hasUsage
-                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                    nm?.notify(NOTIFICATION_ID, buildNotification(isReady = hasUsage))
-                }
-
-                if (hasUsage) {
+                if (lastReadyState) {
                     checkForegroundUsageEvents(
                         isTamperGuardEnabled = config.isTamperGuardEnabled,
                         learnedHabitTerms = config.learnedHabitTerms
                     )
                 }
 
-                // Automatic clipboard auto-learning fallback poll: only inspects NEWLY copied text after service startup
-                try {
-                    val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    val clipText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                    if (!clipboardBaselineCaptured) {
-                        lastClipboardText = clipText
-                        clipboardBaselineCaptured = true
-                    } else if (clipText.isNotBlank() && clipText != lastClipboardText) {
-                        lastClipboardText = clipText
-                        inspectClipboardAndBlockIfBankPortal(clipText)
+                // Only poll clipboard if OnPrimaryClipChangedListener failed to register
+                if (clipboardListener == null) {
+                    try {
+                        val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                        if (!clipboardBaselineCaptured) {
+                            lastClipboardText = clipText
+                            clipboardBaselineCaptured = true
+                        } else if (clipText.isNotBlank() && clipText != lastClipboardText) {
+                            lastClipboardText = clipText
+                            inspectClipboardAndBlockIfBankPortal(clipText)
+                        }
+                    } catch (_: Exception) {
                     }
-                } catch (_: Exception) {
                 }
 
                 delay(POLL_INTERVAL_MS)
@@ -644,8 +662,11 @@ class BlockerMonitorService : Service() {
             lastHandledEventTimestamp = maxBatchTs
         }
 
-        // Fallback to recent UsageStats only when no fresh pause/transition occurred for that package
-        if (!sawNewEvent && currentForegroundPkg == null) {
+        // Fallback to recent UsageStats at most every 4 seconds when no fresh transition occurred
+        if (!sawNewEvent && currentForegroundPkg == null &&
+            (now - lastUsageStatsFallbackMillis) >= USAGE_STATS_FALLBACK_INTERVAL_MS
+        ) {
+            lastUsageStatsFallbackMillis = now
             val stats = usageStatsManager.queryUsageStats(
                 UsageStatsManager.INTERVAL_DAILY,
                 now - 15_000L,
@@ -1029,8 +1050,10 @@ class BlockerMonitorService : Service() {
         private const val ALERT_CHANNEL_ID = "vaultlock_block_alerts"
         private const val NOTIFICATION_ID = 4105
         private const val ALERT_NOTIFICATION_ID = 4106
-        private const val POLL_INTERVAL_MS = 250L
-        private const val INSTALL_SCAN_EVERY_TICKS = 20
+        private const val POLL_INTERVAL_MS = 500L
+        private const val USAGE_STATS_FALLBACK_INTERVAL_MS = 4_000L
+        private const val USAGE_PERM_CHECK_INTERVAL_MS = 2_000L
+        private const val HOUSEKEEPING_INTERVAL_MS = 60_000L
         private const val RELAUNCH_DEBOUNCE_MS = 750L
         private const val LOG_DEBOUNCE_MS = 4_000L
         private const val UPDATE_LOG_DEBOUNCE_MS = 30_000L

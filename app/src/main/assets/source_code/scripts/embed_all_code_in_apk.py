@@ -13,6 +13,7 @@ CATEGORY_LABELS = {
     "build_configs": "Build Configs",
     "firebase_configs": "Firebase Configs",
     "scripts": "Build & Deploy Scripts",
+    "registries": "20K Domain Registries",
     "docs": "Docs & Manifest",
 }
 
@@ -119,6 +120,10 @@ def main():
     copy_if_exists("app/.gitignore", os.path.join(docs_dest, "app.gitignore"))
     copy_if_exists("metadata.json", os.path.join(assets_dir, "metadata.json"))
     print("✓ Embedded documentation & project metadata")
+
+    # 8b. 20,000 Blocked Banks & 20,000 Allowlisted AI Resume Domain Registries
+    copytree_clean("app/src/main/assets/registries", os.path.join(assets_dir, "registries"))
+    print("✓ Embedded 20,000 blocked bank domains & 20,000 AI resume allowlist registries")
 
     # 9. Generate Master Code Catalog & Manifest
     manifest_lines = []

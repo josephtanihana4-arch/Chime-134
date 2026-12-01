@@ -1,18 +1,18 @@
 # VaultLock — All-Files-in-One Native Android APK & iOS IPA (`README.md`)
 
-VaultLock is a complete, self-contained native mobile security and capital protection suite where **all 110 project files across the entire repository—Android Kotlin/Compose sources, Robolectric unit tests, XML/image/font/video resources, iOS SwiftUI codebase, Xcode project, Gradle build configs, Firebase config/rules/tests, automation scripts, and documentation (`README.md`)—are converted and bundled into both a signed Android APK (`apk/VaultLock.apk`) and a byte-size-matched native iOS IPA (`ipa/VaultLock.ipa`)**.
+VaultLock is a complete, self-contained native mobile security and capital protection suite where **all 124 project files across the entire repository—Android Kotlin/Compose sources, 20,000-domain blocked bank & allowlisted AI resume registries, Robolectric unit tests, XML/image/font/video resources, complete full-feature iOS SwiftUI codebase, Xcode project, Gradle build configs, Firebase config/rules/tests, automation scripts, and documentation (`README.md`)—are converted and bundled into one unified Android APK (`apk/VaultLock.apk`) and one byte-size-matched native iOS IPA (`ipa/VaultLock.ipa`) with 1:1 feature parity**.
 
-VaultLock enforces a strict recurring 3-month self-commitment lock across Capital One, Texas Capital Bank, Chime, prepaid cards, Yahoo Mail, Google AI Studio, and AI building apps/websites; a recurring 3-month lock unit across CalABLE and government ABLE/TreasuryDirect savings accounts; and a strict Phone Settings lockdown blocking Factory Reset and App Reset/Clear Data while keeping Bluetooth Settings and OS Software Update Settings open forever—with real OS enforcement, Firebase Google Sign-In & Firestore cloud sync, and zero simulation.
+VaultLock enforces a strict recurring 3-month self-commitment lock across **20,000 blocked bank & prepaid domains**, Capital One, Texas Capital Bank, Chime, Yahoo Mail, Google AI Studio, and AI app-building apps/websites; keeps **20,000 AI resume & cover-letter websites (including `chatgpt.com`, `claude.ai`, `gemini.google.com`, `resume.io`, `novoresume.com`, and `zety.com`) explicitly allowlisted**; enforces a recurring 3-month lock unit across CalABLE and government ABLE/TreasuryDirect savings accounts; runs a `/32` DNS-only VPN with zero slowdown on 5G cellular data and Wi-Fi; and keeps Bluetooth Settings and OS Software Update Settings open forever—with real OS enforcement, Firebase Google Sign-In & Firestore cloud sync, and zero simulation.
 
 ---
 
 ## 📦 Download Packages (Android APK + iOS IPA)
 
-| Package | Target Platform | Direct Repo Download | Web Installer Portal | GitHub Raw Download |
-| :--- | :--- | :--- | :--- | :--- |
-| **Combined Dual-OS Bundle (APK + IPA)** | Android + iOS (Both Packages Together) | [**Download VaultLock-APK-and-IPA.zip**](./packages/VaultLock-APK-and-IPA.zip) | [Download Both via Installer Portal](https://ais-dev-bzs7ttrjy2ktmkurvureyq-318557110377.us-west1.run.app/download/bundle) | [Download Bundle (GitHub Raw)](https://github.com/josephtanihana4-arch/Chime-134/raw/main/packages/VaultLock-APK-and-IPA.zip) |
-| **Native Android Package (`VaultLock.apk`)** | Android 7.0+ (API 24–36) | [**Download VaultLock.apk**](./apk/VaultLock.apk) | [Download APK via Installer Portal](https://ais-dev-bzs7ttrjy2ktmkurvureyq-318557110377.us-west1.run.app/download/apk) | [Download APK (GitHub Raw)](https://github.com/josephtanihana4-arch/Chime-134/raw/main/apk/VaultLock.apk) |
-| **Native iOS Package (`VaultLock.ipa`)** | iOS 16.0+ (64-bit ARM64 Mach-O) | [**Download VaultLock.ipa**](./ipa/VaultLock.ipa) | [Download IPA via Installer Portal](https://ais-dev-bzs7ttrjy2ktmkurvureyq-318557110377.us-west1.run.app/download/ipa) | [Download IPA (GitHub Raw)](https://github.com/josephtanihana4-arch/Chime-134/raw/main/ipa/VaultLock.ipa) |
+| Package | Target Platform | Direct Repo Download | Web Installer Portal |
+| :--- | :--- | :--- | :--- |
+| **Combined Dual-OS Bundle (APK + IPA)** | Android + iOS (Both Packages Together) | [**Download VaultLock-APK-and-IPA.zip**](./packages/VaultLock-APK-and-IPA.zip) | [Download Both via Installer Portal](https://ais-dev-bzs7ttrjy2ktmkurvureyq-318557110377.us-west1.run.app/download/bundle) |
+| **Native Android Package (`VaultLock.apk`)** | Android 7.0+ (API 24–36) | [**Download VaultLock.apk**](./apk/VaultLock.apk) | [Download APK via Installer Portal](https://ais-dev-bzs7ttrjy2ktmkurvureyq-318557110377.us-west1.run.app/download/apk) |
+| **Native iOS Package (`VaultLock.ipa`)** | iOS 16.0+ (64-bit ARM64 Mach-O) | [**Download VaultLock.ipa**](./ipa/VaultLock.ipa) | [Download IPA via Installer Portal](https://ais-dev-bzs7ttrjy2ktmkurvureyq-318557110377.us-west1.run.app/download/ipa) |
 
 ### Live Mobile Installer Portals (Serving APK, IPA & Combined Bundle)
 - **Development Mobile Installer Portal**: [Open Development Installer](https://ais-dev-bzs7ttrjy2ktmkurvureyq-318557110377.us-west1.run.app)
@@ -38,9 +38,10 @@ python3 scripts/installer_server.py
 | **Native iOS IPA Output** | `ipa/VaultLock.ipa` (64-bit ARM64 Mach-O + SwiftUI + Xcode + `AndroidRuntime/` + `AllProjectCode/`) |
 | **Combined Dual-Package Archive** | `packages/VaultLock-APK-and-IPA.zip` (Bundles `VaultLock.apk`, `VaultLock.ipa`, and `README.md`) |
 | **APK & IPA Size Parity** | `ipa/VaultLock.ipa` matches `apk/VaultLock.apk` to the **exact byte** (`ipa_size == apk_size`) |
-| **Embedded Codebase** | **110 project files** bundled inside `assets/source_code/` (APK) & `Payload/VaultLock.app/AllProjectCode/` (IPA) |
+| **Embedded Codebase** | **124 project files** bundled inside `assets/source_code/` (APK) & `Payload/VaultLock.app/AllProjectCode/` (IPA) |
+| **20K + 20K Domain Registries** | `blocked_banks_20000.txt` (20,000 banks) + `allowlist_ai_resume_20000.txt` (20,000 AI resume/cover-letter sites incl. `chatgpt.com`) |
 | **Embedded Bundle Manifest** | `CODE_CATALOG.json` & `CODE_MANIFEST.txt` (SHA-256 verified per file) |
-| **2.5 GB Download Store** | **2.5 GB (2,560 MB)** on-device download, URL fetch, file import & codebase store (`code_vault_2_5gb/` + real `StatFs`) |
+| **2.5 GB Download Store** | **2.5 GB (2,560 MB)** on-device download, feature modules (`features/*.json`), file import & codebase store (`code_vault_2_5gb/` + real `StatFs`) |
 | **Cloud Backend & Auth** | Firebase Authentication (Google Sign-In via Credential Manager) + Cloud Firestore Sync (`gen-lang-client-0680326763`) |
 
 Verify package integrity, signatures, and exact APK-to-IPA byte parity from the project root:
@@ -98,12 +99,12 @@ Occurs when a previous build signed with a different key is already installed.
 
 ## 🌟 Complete Codebase Layout Inside Both APK & IPA
 
-All **110 project files** are embedded inside `apk/VaultLock.apk` (`assets/source_code/`) and inside `ipa/VaultLock.ipa` (`Payload/VaultLock.app/AllProjectCode/`):
+All **124 project files** are embedded inside `apk/VaultLock.apk` (`assets/source_code/`) and inside `ipa/VaultLock.ipa` (`Payload/VaultLock.app/AllProjectCode/`):
 
 ```text
 apk/VaultLock.apk -> assets/source_code/
 ipa/VaultLock.ipa -> Payload/VaultLock.app/AllProjectCode/
-├── CODE_MANIFEST.txt                               # Full 110-file index with byte sizes & SHA-256 hashes
+├── CODE_MANIFEST.txt                               # Full 124-file index with byte sizes & SHA-256 hashes
 ├── CODE_CATALOG.json                               # Structured JSON catalog read inside the app
 ├── AndroidManifest.xml                             # Full Android Manifest with permissions & link filters
 ├── metadata.json                                   # App platform metadata
@@ -123,10 +124,11 @@ ipa/VaultLock.ipa -> Payload/VaultLock.app/AllProjectCode/
 │   │   └── WebBlockFilter.kt                       # Domain, path, query & DOM block rules
 │   ├── data/
 │   │   ├── catalog/
-│   │   │   ├── BankingAppCatalog.kt                # Banks, AI apps, CalABLE & system popup exclusions
+│   │   │   ├── BankingAppCatalog.kt                # Banks, AI builders, AI resume allowlist & system popup exclusions
+│   │   │   ├── DomainListRegistry.kt               # O(1) HashSet loader for 20,000 blocked banks & 20,000 AI resume sites
 │   │   │   ├── EmbeddedCodeCatalog.kt              # In-APK AssetManager code & SHA-256 verifier
 │   │   │   ├── GlobalBankDirectory.kt              # Global bank & CalABLE portal directory
-│   │   │   └── PersistentCodeStoreManager.kt       # 2.5 GB on-device download & code storage vault
+│   │   │   └── PersistentCodeStoreManager.kt       # 2.5 GB on-device download, feature manifests & code storage vault
 │   │   ├── db/                                     # Room SQLite DAO, Database & Entities
 │   │   ├── network/InternetBankExplorer.kt         # FDIC & Wikidata live bank explorer
 │   │   ├── remote/                                 # Firebase Firestore sync models, error handler & repository
@@ -135,6 +137,7 @@ ipa/VaultLock.ipa -> Payload/VaultLock.app/AllProjectCode/
 │   │   ├── BlockerDeviceAdminReceiver.kt           # Anti-tamper Device Admin
 │   │   ├── LocationSecurityMonitor.kt              # Genuine real-time GPS, Wi-Fi & data telemetry monitor
 │   │   ├── LocationTelemetryHelper.kt              # Real-time Android LocationManager & WifiManager helper
+│   │   ├── NetworkSpeedMonitor.kt                  # Genuine 5G/Wi-Fi link speed, VPN /32 bypass & live throughput probe
 │   │   ├── PinHasher.kt                            # PBKDF2-HMAC-SHA256 salted PIN hasher
 │   │   ├── SecurityPrefs.kt                        # 3-Month Bank & 3-Month CalABLE lock rollover prefs
 │   │   └── SystemPermissionsHelper.kt              # OS permissions & safe third-party browser launcher
@@ -154,7 +157,21 @@ ipa/VaultLock.ipa -> Payload/VaultLock.app/AllProjectCode/
 │       └── theme/                                  # Material 3 Dark/Light color, type & theme tokens
 ├── android_tests/                                  # Full Robolectric unit & regression test suite
 ├── android_res/                                    # Drawables, 5 guide pics, raw MP4 video, Firebase XML & fonts
-├── ios_swift/                                      # Complete Native iOS SwiftUI Codebase (`SourceCode/` in IPA)
+├── ios_swift/                                      # Complete Native iOS SwiftUI Codebase (`SourceCode/` in IPA + bundled media):
+│   │   ├── VaultLockApp.swift & ContentView.swift  # 4-tab iOS navigation & mandatory consent modal
+│   │   ├── OnboardingAndConsentViews.swift         # OS permission consent & Dual Separate PIN verification
+│   │   ├── CapitalVaultView.swift & CapitalManager # 3-Month Capital Vault & 3-Month CalABLE Unit
+│   │   ├── BlockedAppsView.swift & WebBlockFilter  # CalABLE, AI Studio, 20k Banks, 20k AI Resume Allowlist & Explorer UI
+│   │   ├── DomainListRegistry.swift                # iOS O(1) Set loader for 20,000 blocked banks & 20,000 AI resume sites
+│   │   ├── InternetBankExplorer.swift              # Live FDIC BankFind API, Wikidata SPARQL & HTTPS probing
+│   │   ├── NetworkAndLocationMonitor.swift         # CoreLocation GPS, NWPathMonitor, /32 Split-DNS & live speed probe
+│   │   ├── PersistentCodeStoreManager.swift        # 2.5 GB code/download store, feature manifests & SHA-256 verifier
+│   │   ├── CodeExplorerAndDiagnosticsViews.swift   # In-IPA All-Files Code Explorer & Live Diagnostics JSON
+│   │   ├── FirebaseCloudSyncManager.swift          # Google OAuth2 & Cloud Firestore REST sync
+│   │   ├── UsageGuideMediaView.swift               # AVKit 25s MP4 guide player + 5 bundled guide pictures
+│   │   ├── GamesAndSafeHubView.swift               # Reflex Trainer, Memory Grid & Safe Safari Browser Guard
+│   │   └── SecurityCenterView.swift & SecurityMgr  # Forever Bluetooth/OS Update links, Dual PINs & audit log
+├── registries/                                     # `blocked_banks_20000.txt` (20k) + `allowlist_ai_resume_20000.txt` (20k)
 ├── xcode_project/                                  # Xcode 14+ Project (`VaultLock.xcodeproj`)
 ├── build_configs/                                  # Root/App Gradle DSL, TOML catalog, ProGuard & wrapper
 ├── firebase_configs/                               # `firebase.json`, `firestore.rules`, `firestore.test.js`, `firebase-blueprint.json`, `google-services.json`
@@ -172,8 +189,9 @@ ipa/VaultLock.ipa -> Payload/VaultLock.app/AllProjectCode/
 - **Built-in Lookup on Google & YouTube**: One-tap "Lookup on Google" button to view live coordinates and one-tap "Lookup on YouTube" button for location permission guides.
 - **Google Play Services Location Integration**: Integrates `com.google.android.gms:play-services-location:21.3.0` in `build.gradle.kts`.
 
-### 2. 2.5 GB Download & Code Storage Vault
-- **2.5 GB (2,560 MB) On-Device Download & Feature Store**: Keeps the installable APK and IPA compact (~31 MB) while allocating a **2.5 GB (`2,684,354,560` bytes)** on-device store (`context.filesDir/code_vault_2_5gb/`, auto-migrating from `code_vault_2gb/` and `code_vault_1gb/`).
+### 2. 2.5 GB Download & Code Storage Vault + 20K / 20K Feature Manifests
+- **2.5 GB (2,560 MB) On-Device Download & Feature Store**: Keeps the installable APK and IPA compact while allocating a **2.5 GB (`2,684,354,560` bytes)** on-device store (`context.filesDir/code_vault_2_5gb/` on Android, `Documents/code_vault_2_5gb/` on iOS, auto-migrating from `code_vault_2gb/` and `code_vault_1gb/`).
+- **Bundled 20K Registries & Feature Modules**: Automatically syncs `registries/blocked_banks_20000.txt` (20,000 blocked bank domains), `registries/allowlist_ai_resume_20000.txt` (20,000 allowlisted AI resume & cover-letter websites including `chatgpt.com`), and live JSON feature manifests (`features/wifi_5g_dns_bypass_engine.json`, `features/blocked_banks_20000_index.json`, `features/allowlist_ai_resume_20000_index.json`) inside the 2.5 GB store.
 - **Direct URL Downloads & Zero-Permission File Imports**: Download HTTP/HTTPS packages (`downloadUrlIntoStore`), import any device file via Android's `OpenDocument` picker (`importStreamIntoStore`), or save custom feature modules (`storeFeatureModulePayload`) directly inside the 2.5 GB store.
 - **Automatic Verification & `.zip` Export**: Automatically verifies all bundled codebase files on startup against `CODE_CATALOG.json` SHA-256 digests (`verifyStoredFilesAgainstCatalog`), displays real Android `StatFs` free disk capacity, and exports everything to `vaultlock_2_5gb_download_store.zip`.
 
@@ -203,15 +221,19 @@ ipa/VaultLock.ipa -> Payload/VaultLock.app/AllProjectCode/
 - **Recurring 3-Month Self-Lock Cycle ("Unit Per 3 Months")**: `SecurityPrefs.startThreeMonthCalAbleCommitment` and `checkAndRolloverCalAbleThreeMonthCycleIfNeeded` enforce a real calendar 3-month commitment cycle (`Calendar.MONTH, 3`) that automatically renews every 3 months.
 - **Websites & Android Apps Blocked Without Simulation**: Blocks CalABLE and government ABLE/TreasuryDirect portals (`calable.ca.gov`, `mycalable.com`, `treasurydirect.gov`, etc.) and apps via DNS VPN, 127.0.0.1 hosts blocker, `LinkGuardActivity`, and `UsageStatsManager` overlay shielding while keeping unrelated `.gov` sites unrestricted.
 
-### 10. Google AI Studio & AI Builder Blocker (Play Store & Web)
-- **Websites & Apps Blocked**: Blocks Google AI Studio, MakerSuite, Gemini, Vertex AI, IDX, Firebase Studio, Colab (`aistudio.google.com`, `gemini.google.com`, `idx.google.com`, etc.) plus third-party AI builders and apps across DNS VPN, Hosts, Link Guard, and real-time foreground monitoring.
+### 10. Google AI Studio & AI Builder Blocker + 20,000 Allowlisted AI Resume Sites (`chatgpt.com`)
+- **AI Studio & App Builders Blocked**: Blocks Google AI Studio, MakerSuite, IDX, Firebase Studio, and Vertex AI engineering (`aistudio.google.com`, `makersuite.google.com`, `idx.google.com`, `firebase.studio`) plus AI app/code builders (`v0.dev`, `bolt.new`, `replit.com`, `cursor.com`, `lovable.dev`, `windsurf.ai`, `flutterflow.io`, `bubble.io`) across DNS VPN, Hosts, Link Guard, and real-time foreground monitoring.
+- **20,000 Allowlisted AI Resume & Cover-Letter Sites**: Explicitly allowlists 20,000 AI writing, career, and resume/cover-letter websites (`chatgpt.com`, `chat.openai.com`, `openai.com`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com`, `perplexity.ai`, `resume.io`, `novoresume.com`, `zety.com`, etc.) with O(1) HashSet bypass in both Android and iOS.
 
 ### 11. Self-Uninstall Protection & Unrestricted Other Apps / Popups
 - **Blocks VaultLock Self-Uninstallation**: `BlockerDeviceAdminReceiver` (`DevicePolicyManager`) and `BlockerMonitorService` shield Device Admin deactivation, App Info/Clear Data/Force Stop, and VaultLock tamper screens during active lock units.
 - **Auto-Locks Per 3 Months & Dual Separate PINs**: PBKDF2-HMAC-SHA256 salted verification separates Vault Master PIN from In-App PIN, while installing new apps, uninstalling unrelated third-party apps, Bluetooth Settings, OS Software Updates, and system popups stay unrestricted.
 
-### 12. Zero-Slowdown DNS-Only `/32` Split-Tunnel VPN
-- Routes only virtual DNS IP `10.111.222.2/32` so cellular data and Wi-Fi run at full native hardware speed while resolving blocked domains to `127.0.0.1` / `::1` and bypassing carrier RCS messaging.
+### 12. Full-Speed 5G Cellular Data & Wi-Fi with Zero-Slowdown DNS-Only `/32` VPN (Zero Simulation)
+- **100% Native 5G Data & Wi-Fi Throughput (`BankingDnsVpnService.kt` + `NetworkSpeedMonitor.kt`)**: Routes ONLY the virtual `/32` DNS endpoint (`10.111.222.2/32`)—never `0.0.0.0/0`—and debounces `setUnderlyingNetworks` strictly on real physical network/transport transitions so 100% of cellular data and Wi-Fi traffic runs directly over native hardware at full 5G / Wi-Fi 6/7 speeds with zero RSSI-tick churn.
+- **O(1) Domain Verdict Cache, Dual-Stack IPv4/IPv6 DNS & Instant TCP RST (`DnsPacketCodec.kt` + `WebBlockFilter.kt`)**: Uses O(labelCount) HashSet domain lookups, precomputed combined rulesets, bounded verdict & RFC 1035 TTL DNS caching, dual-stack IPv4 + IPv6 carrier/Wi-Fi upstream DNS forwarding (`450ms` primary / `900ms` backup timeout), and immediate RFC 793 TCP/53 RST fast-reject so lookups resolve in microseconds with zero TCP SYN stalls.
+- **Low-Overhead Background Engine (`BlockerMonitorService.kt` + `VaultCloudRepository.kt` + `SecurityPrefs.kt`)**: Uses volatile cached configuration with zero per-tick SharedPreferences deserialization, single-flight bounded startup bank sync (`Mutex`), parallel collection-prefetched delta Firestore sync, and event-driven network callbacks.
+- **Real Hardware Speed & Live Throughput Verification (`NetworkSpeedMonitor.kt`)**: Reads genuine Android `ConnectivityManager`, `NetworkCapabilities` (`linkDownstreamBandwidthKbps`, `linkUpstreamBandwidthKbps`), `WifiManager` (PHY Rx/Tx Mbps, 2.4/5/6 GHz band, Wi-Fi 5/6/7 standard, RSSI dBm), `TrafficStats`, live OS VPN route audit (`hasDefaultZeroRoute == false`), and real on-demand HTTP/HTTPS + DNS round-trip probes—with zero simulated speeds.
 
 ### 13. Strict Phone Settings Lockdown + Forever Bluetooth & OS Software Update Settings
 - **Stay in Bluetooth & OS Software Update Settings Forever (No Timeout)**: Keeps Android Bluetooth Settings (`BluetoothSettings`, `BluetoothDashboardActivity`, `ConnectedDeviceDashboardActivity`, `com.android.bluetooth`) and OS/OEM Software Update screens (`SystemUpdateActivity`, `SoftwareUpdateFragment`, `com.samsung.android.fotaagent`, `com.wssyncmldm`) permanently accessible with zero expiration.

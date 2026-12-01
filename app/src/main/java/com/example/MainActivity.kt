@@ -767,6 +767,8 @@ fun VaultLockApp(
                                     exportDiagnosticsLauncher.launch("vaultlock_live_diagnostics.json")
                                 },
                                 onRefreshTelemetry = { viewModel.refreshTelemetryNow() },
+                                onRefreshNetworkSpeed = { viewModel.refreshNetworkSpeedNow() },
+                                onRunLiveSpeedProbe = { viewModel.runLiveNetworkSpeedProbe() },
                                 onRequestLocationPermission = {
                                     locationPermissionLauncher.launch(
                                         arrayOf(

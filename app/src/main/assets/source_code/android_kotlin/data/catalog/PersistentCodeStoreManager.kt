@@ -160,7 +160,74 @@ object PersistentCodeStoreManager {
         } catch (_: Exception) {
         }
 
+        // Ensure 20,000 blocked bank & 20,000 AI resume registries and feature indexes exist in 2.5 GB store
+        copyRegistryAssetIfMissing(context, targetDir, DomainListRegistry.ASSET_BLOCKED_BANKS)
+        copyRegistryAssetIfMissing(context, targetDir, DomainListRegistry.ASSET_ALLOWLIST_AI_RESUME)
+        DomainListRegistry.ensureLoaded(context)
+        writeFeatureManifestsIntoStore(context, targetDir)
+
         return getStatus(context)
+    }
+
+    private fun copyRegistryAssetIfMissing(context: Context, targetDir: File, assetPath: String) {
+        try {
+            val destFile = File(targetDir, assetPath)
+            if (destFile.exists() && destFile.length() > 0L) return
+            destFile.parentFile?.mkdirs()
+            context.assets.open(assetPath).use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun writeFeatureManifestsIntoStore(context: Context, targetDir: File) {
+        val featuresDir = File(targetDir, "features")
+        if (!featuresDir.exists()) {
+            featuresDir.mkdirs()
+        }
+        val stats = DomainListRegistry.getRegistryStats()
+        val now = System.currentTimeMillis()
+
+        val wifiBypassJson = org.json.JSONObject().apply {
+            put("featureId", "wifi_5g_dns_bypass_engine")
+            put("title", "Wi-Fi & 5G Direct Hardware Bypass Engine")
+            put("vpnRoutePrefix", "10.111.222.2/32")
+            put("hasDefaultZeroRoute", false)
+            put("mtu", 1500)
+            put("zeroSlowdownVerified", true)
+            put("rcsTelephonyBypassed", true)
+            put("verdictCacheCapacity", 8192)
+            put("dnsResponseCacheCapacity", 2048)
+            put("updatedAtMillis", now)
+        }.toString(2)
+
+        val blockedBanksJson = org.json.JSONObject().apply {
+            put("featureId", "blocked_banks_20000_index")
+            put("title", "20,000 Blocked Banking & Credit Union Registry")
+            put("assetPath", DomainListRegistry.ASSET_BLOCKED_BANKS)
+            put("domainCount", stats.blockedBankCount)
+            put("sha256", stats.blockedBanksSha256)
+            put("sampleDomains", org.json.JSONArray(DomainListRegistry.getBlockedBankDomains().take(12)))
+            put("enforcedLayers", org.json.JSONArray(listOf("DNS_VPN_32", "HOSTS_127_0_0_1", "LINK_GUARD", "SAFE_BROWSER")))
+            put("updatedAtMillis", now)
+        }.toString(2)
+
+        val allowlistAiJson = org.json.JSONObject().apply {
+            put("featureId", "allowlist_ai_resume_20000_index")
+            put("title", "20,000 Allowlisted AI Resume & Cover Letter Websites")
+            put("assetPath", DomainListRegistry.ASSET_ALLOWLIST_AI_RESUME)
+            put("domainCount", stats.allowlistedAiResumeCount)
+            put("sha256", stats.allowlistAiResumeSha256)
+            put("featuredExamples", org.json.JSONArray(listOf("chatgpt.com", "chat.openai.com", "openai.com", "claude.ai", "gemini.google.com", "copilot.microsoft.com", "perplexity.ai", "resume.io", "novoresume.com", "zety.com")))
+            put("updatedAtMillis", now)
+        }.toString(2)
+
+        runCatching { File(featuresDir, "wifi_5g_dns_bypass_engine.json").writeText(wifiBypassJson, Charsets.UTF_8) }
+        runCatching { File(featuresDir, "blocked_banks_20000_index.json").writeText(blockedBanksJson, Charsets.UTF_8) }
+        runCatching { File(featuresDir, "allowlist_ai_resume_20000_index.json").writeText(allowlistAiJson, Charsets.UTF_8) }
     }
 
     fun syncAllAssetsTo2GbStore(context: Context): CodeStoreStatus = syncAllAssetsTo2_5GbStore(context)

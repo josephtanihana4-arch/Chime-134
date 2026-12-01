@@ -3,6 +3,7 @@ package com.example.blocker
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import com.example.data.catalog.DomainListRegistry
 import com.example.data.repository.VaultRepository
 import com.example.security.SystemPermissionsHelper
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,7 @@ class LinkGuardActivity : ComponentActivity() {
 
         activityScope.launch {
             val forbiddenSiteRules = withContext(Dispatchers.IO) {
+                DomainListRegistry.ensureLoaded(this@LinkGuardActivity)
                 repository.getAllForbiddenSiteRules()
             }
             val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals + forbiddenSiteRules
@@ -101,7 +103,9 @@ class LinkGuardActivity : ComponentActivity() {
             var probedName: String? = null
 
             // Real-time internet bank portal exploration for unfamiliar domains
-            if (!isBlocked && isShieldArmed && config.isOnlineBankingWebBlockerEnabled &&
+            val isExplicitAllowlistedAiResume = WebBlockFilter.isAllowlistedAiResumeHost(host) ||
+                WebBlockFilter.isAllowlistedAiResumeUrl(targetUrl)
+            if (!isBlocked && !isExplicitAllowlistedAiResume && isShieldArmed && config.isOnlineBankingWebBlockerEnabled &&
                 host.isNotBlank() && !WebBlockFilter.isSafeCommonHost(host)
             ) {
                 val probedSite = withTimeoutOrNull(1_600L) {

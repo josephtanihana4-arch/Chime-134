@@ -15,6 +15,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 class VaultCloudRepository(private val db: FirebaseFirestore) {
 
@@ -32,6 +36,11 @@ class VaultCloudRepository(private val db: FirebaseFirestore) {
     )
 
     private val auth = Firebase.auth
+    private val syncedSignatures = ConcurrentHashMap<String, String>()
+    private val knownExistingDocIds = ConcurrentHashMap.newKeySet<String>()
+    private val listedCollections = ConcurrentHashMap.newKeySet<String>()
+    @Volatile
+    private var lastSyncedProfileSignature: String? = null
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
@@ -179,7 +188,8 @@ class VaultCloudRepository(private val db: FirebaseFirestore) {
 
     suspend fun syncUserVaultProfile(
         config: VaultSecurityConfig,
-        totalBlockedAttempts: Int
+        totalBlockedAttempts: Int,
+        forceSync: Boolean = false
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
@@ -194,6 +204,20 @@ class VaultCloudRepository(private val db: FirebaseFirestore) {
             val safeCycle = config.lockCycleNumber.coerceIn(1, 10000)
             val safeCalAbleCycle = config.calAbleLockCycleNumber.coerceIn(1, 10000)
             val safeAttempts = totalBlockedAttempts.coerceAtLeast(0).toLong()
+
+            val profileSig = listOf(
+                uid, cleanName, cleanEmail, cleanBrowser, safeCycle, safeCalAbleCycle,
+                config.lockStartMillis, config.lockEndMillis, config.calAbleLockStartMillis,
+                config.calAbleLockEndMillis, config.autoRelockEveryThreeMonths,
+                config.autoRelockCalAbleEveryThreeMonths, config.isProtectionActive,
+                config.isTamperGuardEnabled, config.isOnlineBankingWebBlockerEnabled,
+                config.isAiStudioWebBlockerEnabled, config.isCalAbleGovSavingsBlockerEnabled,
+                safeAttempts
+            ).joinToString("|")
+
+            if (!forceSync && lastSyncedProfileSignature == profileSig) {
+                return Result.success(Unit)
+            }
 
             val existing = docRef.get().await()
             if (!existing.exists()) {
@@ -243,6 +267,7 @@ class VaultCloudRepository(private val db: FirebaseFirestore) {
                 if (cleanEmail.isNotEmpty()) updatePayload["email"] = cleanEmail
                 docRef.update(updatePayload).await()
             }
+            lastSyncedProfileSignature = profileSig
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -465,6 +490,29 @@ class VaultCloudRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    private suspend fun prefetchCollectionDocIdsIfNeeded(uid: String, subcollection: String) {
+        val cacheKey = "$uid/$subcollection"
+        if (!listedCollections.add(cacheKey)) return
+        try {
+            val snap = db.collection("users").document(uid).collection(subcollection).get().await()
+            for (doc in snap.documents) {
+                knownExistingDocIds.add(doc.reference.path)
+            }
+        } catch (e: CancellationException) {
+            listedCollections.remove(cacheKey)
+            throw e
+        } catch (_: Exception) {
+            listedCollections.remove(cacheKey)
+        }
+    }
+
+    private suspend fun ensureDocExistsFast(docPath: String, docRef: com.google.firebase.firestore.DocumentReference): Boolean {
+        if (knownExistingDocIds.contains(docPath)) return true
+        val exists = docRef.get().await().exists()
+        if (exists) knownExistingDocIds.add(docPath)
+        return exists
+    }
+
     suspend fun syncBatchToCloud(
         config: VaultSecurityConfig,
         totalBlockedAttempts: Int,
@@ -474,19 +522,74 @@ class VaultCloudRepository(private val db: FirebaseFirestore) {
         securityEvents: List<SecurityEventEntity>
     ): Result<Unit> {
         return try {
+            val uid = requireUserId()
             syncUserVaultProfile(config, totalBlockedAttempts).getOrThrow()
-            deposits.take(50).forEach { deposit ->
-                upsertSavingsDeposit(deposit).getOrThrow()
+
+            // One collection-level list per subcollection (in parallel) eliminates 150+ sequential get() round-trips
+            coroutineScope {
+                listOf("savingsDeposits", "blockedApps", "bankingHabits", "securityEvents").map { col ->
+                    async { prefetchCollectionDocIdsIfNeeded(uid, col) }
+                }.awaitAll()
             }
-            // Sync custom blocked apps and top active blocked apps
-            blockedApps
-                .filter { it.isCustom || it.blockAttemptsCount > 0 || it.isBlocked }
-                .take(40)
-                .forEach { app ->
-                    upsertBlockedApp(app).getOrThrow()
+
+            val pendingOps = mutableListOf<suspend () -> Unit>()
+
+            for (deposit in deposits.take(50)) {
+                if (deposit.amountCents <= 0L) continue
+                val docId = stableDocId("dep", "${deposit.createdAt}_${deposit.monthNumber}_${deposit.amountCents}_${deposit.note}")
+                val docPath = "users/$uid/savingsDeposits/$docId"
+                val sig = "${deposit.amountCents}|${deposit.monthNumber}|${deposit.note}"
+                if (syncedSignatures[docPath] == sig && knownExistingDocIds.contains(docPath)) continue
+                pendingOps.add {
+                    val ref = db.collection("users").document(uid).collection("savingsDeposits").document(docId)
+                    val safeNote = deposit.note.trim().take(300)
+                    val safeMonth = deposit.monthNumber.coerceIn(1, 3)
+                    val safeAmount = deposit.amountCents.coerceIn(1L, 100_000_000_000L)
+                    if (!ensureDocExistsFast(docPath, ref)) {
+                        ref.set(
+                            mapOf(
+                                "userId" to uid,
+                                "amountCents" to safeAmount,
+                                "note" to safeNote,
+                                "monthNumber" to safeMonth,
+                                "clientCreatedMillis" to deposit.createdAt.coerceAtLeast(0L),
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                        knownExistingDocIds.add(docPath)
+                    } else if (syncedSignatures[docPath] != sig) {
+                        ref.update(
+                            mapOf(
+                                "amountCents" to safeAmount,
+                                "note" to safeNote,
+                                "monthNumber" to safeMonth,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                    syncedSignatures[docPath] = sig
                 }
-            // Sync learned / custom forbidden banking portals
-            forbiddenSites
+            }
+
+            val appsToSync = blockedApps
+                .filter { it.isCustom || it.blockAttemptsCount > 0 || !it.isBlocked }
+                .take(40)
+            for (app in appsToSync) {
+                val cleanPkg = app.packageName.trim().take(200)
+                if (cleanPkg.isEmpty()) continue
+                val docId = stableDocId("app", cleanPkg.lowercase())
+                val docPath = "users/$uid/blockedApps/$docId"
+                val sig = "${app.displayName}|${app.category}|${app.isBlocked}|${app.isCustom}|${app.blockAttemptsCount}"
+                if (syncedSignatures[docPath] == sig && knownExistingDocIds.contains(docPath)) continue
+                pendingOps.add {
+                    upsertBlockedApp(app).getOrThrow()
+                    knownExistingDocIds.add(docPath)
+                    syncedSignatures[docPath] = sig
+                }
+            }
+
+            val habitsToSync = forbiddenSites
                 .filter { it.blockedCount > 0 || it.region == "LEARNED" || it.source.contains("USER", ignoreCase = true) || it.source.contains("LEARNED", ignoreCase = true) }
                 .plus(
                     config.customBlockedUrls.map { url ->
@@ -501,19 +604,51 @@ class VaultCloudRepository(private val db: FirebaseFirestore) {
                     }
                 )
                 .distinctBy { it.rule.lowercase() }
-                .take(40)
-                .forEach { site ->
+                .take(30)
+            for (site in habitsToSync) {
+                val cleanUrl = site.rule.trim().take(500)
+                if (cleanUrl.isEmpty()) continue
+                val docId = stableDocId("habit", cleanUrl.lowercase())
+                val docPath = "users/$uid/bankingHabits/$docId"
+                val safeHits = site.blockedCount.coerceAtLeast(1)
+                val sig = "${site.institutionName}|${site.category}|$safeHits"
+                if (syncedSignatures[docPath] == sig && knownExistingDocIds.contains(docPath)) continue
+                pendingOps.add {
                     upsertBankingHabit(
-                        portalUrl = site.rule,
+                        portalUrl = cleanUrl,
                         habitName = site.institutionName,
                         category = site.category,
                         blocked = true,
-                        hitCount = site.blockedCount.coerceAtLeast(1)
+                        hitCount = safeHits
                     ).getOrThrow()
+                    knownExistingDocIds.add(docPath)
+                    syncedSignatures[docPath] = sig
                 }
-            securityEvents.take(25).forEach { event ->
-                logSecurityEvent(event).getOrThrow()
             }
+
+            for (event in securityEvents.take(20)) {
+                val cleanType = event.eventType.trim().ifBlank { "EVENT" }.take(64)
+                val cleanTitle = event.title.trim().ifBlank { cleanType }.take(200)
+                val docId = stableDocId("evt", "${event.createdAt}_${cleanType}_${cleanTitle}")
+                val docPath = "users/$uid/securityEvents/$docId"
+                val sig = "$cleanTitle|${event.detail}"
+                if (syncedSignatures[docPath] == sig && knownExistingDocIds.contains(docPath)) continue
+                pendingOps.add {
+                    if (!knownExistingDocIds.contains(docPath)) {
+                        logSecurityEvent(event).getOrThrow()
+                        knownExistingDocIds.add(docPath)
+                    }
+                    syncedSignatures[docPath] = sig
+                }
+            }
+
+            // Execute changed documents in bounded parallel chunks instead of 100+ sequential round-trips
+            for (chunk in pendingOps.chunked(8)) {
+                coroutineScope {
+                    chunk.map { op -> async { op() } }.awaitAll()
+                }
+            }
+
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

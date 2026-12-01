@@ -15,6 +15,15 @@
 		4A00100B29B7F10000000006 /* WebBlockFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100A29B7F10000000006 /* WebBlockFilter.swift */; };
 		4A00100D29B7F10000000007 /* BlockedAppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100C29B7F10000000007 /* BlockedAppsView.swift */; };
 		4A00100F29B7F10000000008 /* SecurityCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00100E29B7F10000000008 /* SecurityCenterView.swift */; };
+		4A00101529B7F1000000000C /* InternetBankExplorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00101429B7F1000000000C /* InternetBankExplorer.swift */; };
+		4A00101729B7F1000000000D /* PersistentCodeStoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00101629B7F1000000000D /* PersistentCodeStoreManager.swift */; };
+		4A00101929B7F1000000000E /* NetworkAndLocationMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00101829B7F1000000000E /* NetworkAndLocationMonitor.swift */; };
+		4A00101B29B7F1000000000F /* FirebaseCloudSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00101A29B7F1000000000F /* FirebaseCloudSyncManager.swift */; };
+		4A00101D29B7F10000000010 /* OnboardingAndConsentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00101C29B7F10000000010 /* OnboardingAndConsentViews.swift */; };
+		4A00101F29B7F10000000011 /* UsageGuideMediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00101E29B7F10000000011 /* UsageGuideMediaView.swift */; };
+		4A00102129B7F10000000012 /* CodeExplorerAndDiagnosticsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00102029B7F10000000012 /* CodeExplorerAndDiagnosticsViews.swift */; };
+		4A00102329B7F10000000013 /* GamesAndSafeHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00102229B7F10000000013 /* GamesAndSafeHubView.swift */; };
+		4A00102529B7F10000000014 /* DomainListRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A00102429B7F10000000014 /* DomainListRegistry.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +35,15 @@
 		4A00100A29B7F10000000006 /* WebBlockFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebBlockFilter.swift; sourceTree = "<group>"; };
 		4A00100C29B7F10000000007 /* BlockedAppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockedAppsView.swift; sourceTree = "<group>"; };
 		4A00100E29B7F10000000008 /* SecurityCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityCenterView.swift; sourceTree = "<group>"; };
+		4A00101429B7F1000000000C /* InternetBankExplorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InternetBankExplorer.swift; sourceTree = "<group>"; };
+		4A00101629B7F1000000000D /* PersistentCodeStoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistentCodeStoreManager.swift; sourceTree = "<group>"; };
+		4A00101829B7F1000000000E /* NetworkAndLocationMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkAndLocationMonitor.swift; sourceTree = "<group>"; };
+		4A00101A29B7F1000000000F /* FirebaseCloudSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseCloudSyncManager.swift; sourceTree = "<group>"; };
+		4A00101C29B7F10000000010 /* OnboardingAndConsentViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingAndConsentViews.swift; sourceTree = "<group>"; };
+		4A00101E29B7F10000000011 /* UsageGuideMediaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageGuideMediaView.swift; sourceTree = "<group>"; };
+		4A00102029B7F10000000012 /* CodeExplorerAndDiagnosticsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeExplorerAndDiagnosticsViews.swift; sourceTree = "<group>"; };
+		4A00102229B7F10000000013 /* GamesAndSafeHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamesAndSafeHubView.swift; sourceTree = "<group>"; };
+		4A00102429B7F10000000014 /* DomainListRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainListRegistry.swift; sourceTree = "<group>"; };
 		4A00101029B7F10000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4A00101129B7F1000000000A /* VaultLock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VaultLock.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -50,6 +68,15 @@
 				4A00100A29B7F10000000006 /* WebBlockFilter.swift */,
 				4A00100C29B7F10000000007 /* BlockedAppsView.swift */,
 				4A00100E29B7F10000000008 /* SecurityCenterView.swift */,
+				4A00101429B7F1000000000C /* InternetBankExplorer.swift */,
+				4A00101629B7F1000000000D /* PersistentCodeStoreManager.swift */,
+				4A00101829B7F1000000000E /* NetworkAndLocationMonitor.swift */,
+				4A00101A29B7F1000000000F /* FirebaseCloudSyncManager.swift */,
+				4A00101C29B7F10000000010 /* OnboardingAndConsentViews.swift */,
+				4A00101E29B7F10000000011 /* UsageGuideMediaView.swift */,
+				4A00102029B7F10000000012 /* CodeExplorerAndDiagnosticsViews.swift */,
+				4A00102229B7F10000000013 /* GamesAndSafeHubView.swift */,
+				4A00102429B7F10000000014 /* DomainListRegistry.swift */,
 				4A00101029B7F10000000009 /* Info.plist */,
 			);
 			path = VaultLock;
@@ -122,6 +149,15 @@
 				4A00100B29B7F10000000006 /* WebBlockFilter.swift in Sources */,
 				4A00100D29B7F10000000007 /* BlockedAppsView.swift in Sources */,
 				4A00100F29B7F10000000008 /* SecurityCenterView.swift in Sources */,
+				4A00101529B7F1000000000C /* InternetBankExplorer.swift in Sources */,
+				4A00101729B7F1000000000D /* PersistentCodeStoreManager.swift in Sources */,
+				4A00101929B7F1000000000E /* NetworkAndLocationMonitor.swift in Sources */,
+				4A00101B29B7F1000000000F /* FirebaseCloudSyncManager.swift in Sources */,
+				4A00101D29B7F10000000010 /* OnboardingAndConsentViews.swift in Sources */,
+				4A00101F29B7F10000000011 /* UsageGuideMediaView.swift in Sources */,
+				4A00102129B7F10000000012 /* CodeExplorerAndDiagnosticsViews.swift in Sources */,
+				4A00102329B7F10000000013 /* GamesAndSafeHubView.swift in Sources */,
+				4A00102529B7F10000000014 /* DomainListRegistry.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

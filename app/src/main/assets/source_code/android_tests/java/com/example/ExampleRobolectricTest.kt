@@ -76,16 +76,13 @@ class ExampleRobolectricTest {
 
         prefs.setDualPins("739150", "846209")
         val now = System.currentTimeMillis()
-        val expectedEndCal = Calendar.getInstance().apply {
-            timeInMillis = now
-            add(Calendar.MONTH, 3)
-        }
+        val expectedEndMillis = now + 24L * 60L * 60L * 1000L
         prefs.startThreeMonthCommitment(savingsGoalCents = 0L, startTimeMillis = now)
         val config = prefs.getConfig()
         assertTrue(config.isDualPinConfigured)
         assertTrue(config.isProtectionActive)
         assertTrue(config.isTamperGuardEnabled)
-        assertEquals(expectedEndCal.timeInMillis, config.lockEndMillis)
+        assertEquals(expectedEndMillis, config.lockEndMillis)
         assertTrue(config.hasActiveThreeMonthLock)
         assertTrue(config.isUnlockForbiddenInThreeMonthUnit)
         assertEquals(0, config.remainingPinUsesInCycle)
@@ -181,31 +178,21 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `security prefs automatically relocks itself for next 3-month cycle upon expiry and clamps legacy longer terms`() {
+    fun `security prefs automatically relocks itself for next 24-hour pay cycle upon expiry and clamps legacy longer terms`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
         assertTrue(prefs.setDualPins("739150", "846209"))
 
         val now = System.currentTimeMillis()
-        val pastStartCal = Calendar.getInstance().apply {
-            timeInMillis = now
-            add(Calendar.MONTH, -3)
-            add(Calendar.DAY_OF_MONTH, -5)
-        }
-        val pastStart = pastStartCal.timeInMillis
-        val expectedCycle1End = (pastStartCal.clone() as Calendar).apply {
-            add(Calendar.MONTH, 3)
-        }.timeInMillis
-        val expectedCycle2End = Calendar.getInstance().apply {
-            timeInMillis = expectedCycle1End
-            add(Calendar.MONTH, 3)
-        }.timeInMillis
+        val pastStart = now - (36L * 60L * 60L * 1000L) // 36 hours ago
+        val expectedCycle1End = pastStart + 24L * 60L * 60L * 1000L
+        val expectedCycle2End = expectedCycle1End + 24L * 60L * 60L * 1000L
 
         prefs.startThreeMonthCommitment(savingsGoalCents = 0L, startTimeMillis = pastStart)
         val firstEnd = prefs.getConfig().lockEndMillis
         assertEquals(expectedCycle1End, firstEnd)
 
-        // Rollover at current time advances cleanly into genuine Calendar +3-month Cycle #2
+        // Rollover at current time advances cleanly into next 24-hour pay cycle #2
         val afterFirstCycle = System.currentTimeMillis()
         val newCycle = prefs.checkAndRolloverThreeMonthCycleIfNeeded(nowMillis = afterFirstCycle)
         assertEquals(2, newCycle)
@@ -220,20 +207,11 @@ class ExampleRobolectricTest {
         assertTrue(updated.lockEndMillis > afterFirstCycle)
         assertTrue(updated.isUnlockForbiddenInThreeMonthUnit)
 
-        // Legacy >3-month timestamps persisted from prior versions are clamped to genuine 3-month calendar bounds on load
+        // Legacy timestamps persisted from prior versions are clamped to 24-hour pay-cycle bounds on load
         val rawPrefs = context.applicationContext.getSharedPreferences("vaultlock_security_prefs", Context.MODE_PRIVATE)
-        val twoYearsEnd = Calendar.getInstance().apply {
-            timeInMillis = now
-            add(Calendar.YEAR, 2)
-        }.timeInMillis
-        val sixMonthsEnd = Calendar.getInstance().apply {
-            timeInMillis = now
-            add(Calendar.MONTH, 6)
-        }.timeInMillis
-        val expectedThreeMonthCap = Calendar.getInstance().apply {
-            timeInMillis = now
-            add(Calendar.MONTH, 3)
-        }.timeInMillis
+        val twoYearsEnd = now + 730L * 24L * 3600L * 1000L
+        val sixMonthsEnd = now + 180L * 24L * 3600L * 1000L
+        val expectedPaydayCap = now + 24L * 3600L * 1000L
 
         rawPrefs.edit()
             .putLong("lock_start_millis", now)
@@ -244,8 +222,8 @@ class ExampleRobolectricTest {
             .commit()
 
         val migratedConfig = SecurityPrefs(context).getConfig()
-        assertEquals(expectedThreeMonthCap, migratedConfig.lockEndMillis)
-        assertEquals(expectedThreeMonthCap, migratedConfig.calAbleLockEndMillis)
+        assertEquals(expectedPaydayCap, migratedConfig.lockEndMillis)
+        assertEquals(expectedPaydayCap, migratedConfig.calAbleLockEndMillis)
     }
 
     @Test
@@ -351,14 +329,16 @@ class ExampleRobolectricTest {
         assertFalse(WebBlockFilter.isBlockedUrl("https://www.youtube.com/watch?v=abc"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://youtu.be/abc"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://en.wikipedia.org"))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://github.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://stackoverflow.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://scholar.google.com"))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = false))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = false))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = false))
-        assertTrue(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = true))
-        assertTrue(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = true))
-        assertTrue(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = true))
+        // Allowlisted AI resume & cover-letter writers stay open even when blockAiStudio = true
+        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = true))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = true))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = true))
+        // Google AI Studio & AI app builders remain blocked when blockAiStudio = true
+        assertFalse(WebBlockFilter.isBlockedUrl("https://aistudio.google.com", blockAiStudio = false))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://aistudio.google.com", blockAiStudio = true))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://v0.dev", blockAiStudio = true))
         assertFalse(WebBlockFilter.isBlockedUrl("https://www.yahoo.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://search.yahoo.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://federalreserve.gov"))
@@ -603,7 +583,7 @@ class ExampleRobolectricTest {
             "https://www.youtube.com/watch?v=k2P_amSNP6c",
             "https://en.wikipedia.org/wiki/Artificial_intelligence",
             "https://arxiv.org/abs/1706.03762",
-            "https://github.com/google/guava"
+            "https://stackoverflow.com/questions/tagged/kotlin"
         )
 
         for (safeUrl in safeResearchUrls) {
@@ -785,9 +765,9 @@ class ExampleRobolectricTest {
         assertEquals(
             null,
             WebBlockFilter.analyzeWebPageDomSignals(
-                url = "https://github.com/login",
-                title = "Sign in to GitHub",
-                bodyTextSample = "Username or email address Password Sign in",
+                url = "https://stackoverflow.com/users/login",
+                title = "Log In - Stack Overflow",
+                bodyTextSample = "Email Password Log in",
                 hasPasswordInput = true
             )
         )
@@ -1042,7 +1022,7 @@ class ExampleRobolectricTest {
         assertTrue(entries.contains("netspend.com"))
         assertTrue(entries.contains("portal.customregionalbank.org"))
         assertFalse(entries.contains("youtube.com"))
-        assertFalse(entries.contains("github.com"))
+        assertFalse(entries.contains("stackoverflow.com"))
 
         // 3. Writes real local hosts blocklist file and verifies content
         val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
@@ -1120,7 +1100,7 @@ class ExampleRobolectricTest {
         )
         assertFalse(
             DnsPacketCodec.shouldBlockDnsDomain(
-                domain = "github.com",
+                domain = "stackoverflow.com",
                 blockAiStudio = true,
                 blockOnlineAndPrepaidBanks = true,
                 hostsEntries = hostEntries
@@ -1340,11 +1320,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `google ai studio website and other ai building apps and websites are blocked without simulation`() {
-        val aiStudioWebsites = listOf(
+    fun `google ai studio website and app builders are blocked while chatgpt and ai resume cover letter websites stay allowlisted`() {
+        val aiStudioAndBuilderWebsites = listOf(
             "https://aistudio.google.com/prompts/new_chat",
             "https://makersuite.google.com/app/home",
-            "https://gemini.google.com/app",
             "https://idx.google.com/",
             "https://firebase.studio/",
             "https://v0.dev",
@@ -1355,17 +1334,11 @@ class ExampleRobolectricTest {
             "https://windsurf.ai",
             "https://flutterflow.io",
             "https://bubble.io",
-            "https://huggingface.co",
-            "https://chatgpt.com",
-            "https://claude.ai",
-            "https://perplexity.ai",
-            "https://deepseek.com",
             "https://openrouter.ai",
-            "https://play.google.com/store/apps/details?id=com.openai.chatgpt",
             "https://play.google.com/store/apps/details?id=com.replit.app"
         )
 
-        for (url in aiStudioWebsites) {
+        for (url in aiStudioAndBuilderWebsites) {
             assertTrue(
                 "Expected $url to be blocked by AI Studio / AI building website filter",
                 WebBlockFilter.isBlockedUrl(
@@ -1376,16 +1349,46 @@ class ExampleRobolectricTest {
             )
         }
 
-        // Verify DNS VPN and 127.0.0.1 hosts blocker enforce Google AI Studio & AI builders even alongside google.com
+        // ChatGPT and AI resume / cover-letter websites remain explicitly allowlisted
+        val allowlistedAiResumeWebsites = listOf(
+            "https://chatgpt.com",
+            "https://chat.openai.com",
+            "https://openai.com",
+            "https://claude.ai",
+            "https://gemini.google.com/app",
+            "https://copilot.microsoft.com",
+            "https://perplexity.ai",
+            "https://resume.io",
+            "https://novoresume.com",
+            "https://zety.com",
+            "https://kickresume.com",
+            "https://coverletter.ai"
+        )
+        for (url in allowlistedAiResumeWebsites) {
+            assertFalse(
+                "Expected AI resume / cover-letter URL $url to stay allowlisted",
+                WebBlockFilter.isBlockedUrl(
+                    url = url,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = true
+                )
+            )
+        }
+
+        // Verify DNS VPN and 127.0.0.1 hosts blocker enforce Google AI Studio & AI builders while never blocking ChatGPT
         val hostEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(includeAiDomains = true).toSet()
         assertTrue(hostEntries.contains("aistudio.google.com"))
         assertTrue(hostEntries.contains("v0.dev"))
         assertTrue(hostEntries.contains("bolt.new"))
         assertTrue(hostEntries.contains("replit.com"))
         assertTrue(hostEntries.contains("lovable.dev"))
-        assertTrue(hostEntries.contains("chatgpt.com"))
-        assertTrue(hostEntries.contains("claude.ai"))
+        assertFalse(hostEntries.contains("chatgpt.com"))
+        assertFalse(hostEntries.contains("openai.com"))
+        assertFalse(hostEntries.contains("claude.ai"))
+        assertFalse(hostEntries.contains("gemini.google.com"))
         assertFalse(WebBlockFilter.isSafeCommonHost("aistudio.google.com"))
+        assertTrue(WebBlockFilter.isSafeCommonHost("chatgpt.com"))
+        assertTrue(WebBlockFilter.isAllowlistedAiResumeHost("chatgpt.com"))
         assertTrue(
             DnsPacketCodec.shouldBlockDnsDomain(
                 domain = "aistudio.google.com",
@@ -1402,16 +1405,22 @@ class ExampleRobolectricTest {
                 hostsEntries = hostEntries
             )
         )
+        assertFalse(
+            DnsPacketCodec.shouldBlockDnsDomain(
+                domain = "chatgpt.com",
+                blockAiStudio = true,
+                blockOnlineAndPrepaidBanks = true,
+                hostsEntries = hostEntries
+            )
+        )
 
-        // Play Store AI building & coding apps detected regardless of category
-        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.apps.bard", "Gemini"))
-        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.openai.chatgpt", "ChatGPT AI"))
-        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.anthropic.claude", "Claude AI"))
+        // Play Store AI app builders detected as blocked; ChatGPT & Claude stay allowlisted
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.replit.app", "Replit AI"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("co.lovable.app", "Lovable"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.cursor.ai", "Cursor AI"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.stackblitz.bolt", "Bolt.new"))
-        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.huggingface.app", "Hugging Face AI"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.openai.chatgpt", "ChatGPT AI"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.anthropic.claude", "Claude AI"))
     }
 
     @Test
@@ -1565,44 +1574,36 @@ class ExampleRobolectricTest {
         assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.android.vending", "Google Play Store"))
         assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.google.android.packageinstaller", "Package Installer"))
 
-        // 4. Recurring 3-month lock unit ("unit per 3 months") timestamps, tamper locks, and rollover
+        // 4. Recurring 24-hour pay cycle lock timestamps, tamper locks, and rollover
         prefs.setDualPins("112233", "445566")
         val nowMillis = System.currentTimeMillis()
-        val startCal = Calendar.getInstance().apply {
-            timeInMillis = nowMillis
-        }
-        val expectedThreeMonthCal = (startCal.clone() as Calendar).apply {
-            add(Calendar.MONTH, 3)
-        }
+        val expectedPayCycleEnd = nowMillis + 24L * 60L * 60L * 1000L
         prefs.startThreeMonthCalAbleCommitment(startTimeMillis = nowMillis)
         val armedConfig = prefs.getConfig()
         assertEquals(1, armedConfig.calAbleLockCycleNumber)
         assertEquals(nowMillis, armedConfig.calAbleLockStartMillis)
-        assertEquals(expectedThreeMonthCal.timeInMillis, armedConfig.calAbleLockEndMillis)
+        assertEquals(expectedPayCycleEnd, armedConfig.calAbleLockEndMillis)
         assertTrue(armedConfig.hasActiveCalAbleThreeMonthLock)
         assertTrue(armedConfig.isCalAbleUnlockForbiddenInThreeMonthUnit)
         assertTrue(armedConfig.isCalAbleGovSavingsBlockerEnabled)
         assertTrue(armedConfig.autoRelockCalAbleEveryThreeMonths)
 
-        // Disabling or granting temp override for CalABLE during active 3-month cycle is rejected
+        // Disabling or granting temp override for CalABLE during active pay cycle is rejected
         assertFalse(prefs.setCalAbleGovSavingsBlockerEnabled(false))
         assertFalse(prefs.setAutoRelockCalAbleEveryThreeMonths(false))
         assertFalse(prefs.grantTempAppOverride("com.calable.app"))
         assertFalse(prefs.isTempAppOverrideActive("com.calable.app"))
 
-        // After 3 months elapse, checkAndRolloverCalAbleThreeMonthCycleIfNeeded rolls to Cycle #2 (+3 months)
-        val postThreeMonthMillis = expectedThreeMonthCal.timeInMillis + 1_000L
-        val nextCycle = prefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(nowMillis = postThreeMonthMillis)
+        // After 24 hours elapse, checkAndRolloverCalAbleThreeMonthCycleIfNeeded rolls to Cycle #2 (+24h)
+        val postCycleMillis = expectedPayCycleEnd + 1_000L
+        val nextCycle = prefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(nowMillis = postCycleMillis)
         assertEquals(2, nextCycle)
 
         val rolledConfig = prefs.getConfig()
-        val expectedCycle2End = (expectedThreeMonthCal.clone() as Calendar).apply {
-            timeInMillis = expectedThreeMonthCal.timeInMillis
-            add(Calendar.MONTH, 3)
-        }
+        val expectedCycle2End = expectedPayCycleEnd + 24L * 60L * 60L * 1000L
         assertEquals(2, rolledConfig.calAbleLockCycleNumber)
-        assertEquals(expectedThreeMonthCal.timeInMillis, rolledConfig.calAbleLockStartMillis)
-        assertEquals(expectedCycle2End.timeInMillis, rolledConfig.calAbleLockEndMillis)
+        assertEquals(expectedPayCycleEnd, rolledConfig.calAbleLockStartMillis)
+        assertEquals(expectedCycle2End, rolledConfig.calAbleLockEndMillis)
     }
 
     @Test
@@ -1859,5 +1860,250 @@ class ExampleRobolectricTest {
         val exportedCount = store.export2GbVaultToZipStream(context, zipBytesOut)
         assertTrue("Expected > 50 files in exported 2.5GB store ZIP", exportedCount > 50)
         assertTrue(zipBytesOut.size() > 10_000)
+    }
+
+    @Test
+    fun `dns ttl cache helper parses genuine RFC 1035 ttl and preserves zero-slowdown 5g and wifi bypass routes`() {
+        val rawQuery = DnsPacketCodec.buildRawDnsQueryPayload("example.com", transactionId = 0x1122)
+        val parsedQuestion = DnsPacketCodec.parseDnsQuery(rawQuery)
+        assertNotNull(parsedQuestion)
+        val syntheticUpstreamResponse = DnsPacketCodec.buildBlockedDnsResponse(rawQuery, parsedQuestion!!)
+        // Set TTL to 120s in answer section (last 10 bytes: 2 ptr + 2 type + 2 class + 4 ttl + 2 rdlen + 4 ip -> TTL at size - 10)
+        val ttlOffset = syntheticUpstreamResponse.size - 10
+        syntheticUpstreamResponse[ttlOffset] = 0
+        syntheticUpstreamResponse[ttlOffset + 1] = 0
+        syntheticUpstreamResponse[ttlOffset + 2] = 0
+        syntheticUpstreamResponse[ttlOffset + 3] = 120.toByte()
+
+        val extractedTtl = DnsPacketCodec.extractMinDnsTtlSeconds(syntheticUpstreamResponse)
+        assertEquals(120, extractedTtl)
+
+        val rewritten = DnsPacketCodec.rewriteDnsTransactionId(syntheticUpstreamResponse, 0xABCD)
+        assertEquals(0xAB.toByte(), rewritten[0])
+        assertEquals(0xCD.toByte(), rewritten[1])
+        assertEquals(120, DnsPacketCodec.extractMinDnsTtlSeconds(rewritten))
+
+        // Verify /32 DNS-only route passes full-speed bypass audit with 0% Wi-Fi/5G payload captured
+        val dnsOnlyAudit = com.example.security.NetworkSpeedMonitor.analyzeVpnRoutesForZeroSlowdown(
+            isVpnActive = true,
+            routeDestinations = listOf("10.111.222.2/32"),
+            dnsServerIp = BankingDnsVpnService.VPN_DNS_SERVER_IP
+        )
+        assertTrue(dnsOnlyAudit.isVpnActive)
+        assertFalse(dnsOnlyAudit.hasDefaultZeroRoute)
+        assertTrue(dnsOnlyAudit.hasDnsOnly32Route)
+        assertTrue(dnsOnlyAudit.isFullSpeedBypassVerified)
+
+        // Verify any full-tunnel 0.0.0.0/0 route is flagged immediately
+        val fullTunnelAudit = com.example.security.NetworkSpeedMonitor.analyzeVpnRoutesForZeroSlowdown(
+            isVpnActive = true,
+            routeDestinations = listOf("0.0.0.0/0", "10.111.222.2/32"),
+            dnsServerIp = BankingDnsVpnService.VPN_DNS_SERVER_IP
+        )
+        assertTrue(fullTunnelAudit.hasDefaultZeroRoute)
+        assertFalse(fullTunnelAudit.isFullSpeedBypassVerified)
+
+        // Verify real NetworkSpeedMonitor snapshot and VaultViewModel diagnostic JSON work cleanly
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val snapshot = com.example.security.NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(context)
+        assertTrue(snapshot.vpnRouteAudit.isFullSpeedBypassVerified)
+
+        val repo = VaultRepository.getInstance(context)
+        val vmStore = androidx.lifecycle.ViewModelStore()
+        val viewModel = androidx.lifecycle.ViewModelProvider(
+            vmStore,
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                    @Suppress("UNCHECKED_CAST")
+                    return com.example.ui.VaultViewModel(context, repo) as T
+                }
+            }
+        )[com.example.ui.VaultViewModel::class.java]
+        try {
+            val diagJson = org.json.JSONObject(viewModel.buildLiveDiagnosticReportJson())
+            assertTrue(diagJson.has("networkSpeedAndDnsBypass"))
+            val netObj = diagJson.getJSONObject("networkSpeedAndDnsBypass")
+            assertTrue(netObj.getBoolean("isFullSpeedBypassVerified"))
+            assertFalse(netObj.getBoolean("hasDefaultZeroRoute"))
+        } finally {
+            vmStore.clear()
+        }
+    }
+
+    @Test
+    fun `fast host matching, tcp rst fast-reject, and batched security prefs preserve speed and accuracy`() {
+        // 1. O(labels) BankingHostsBlockerEngine matching
+        val entries = setOf("capitalone.com", "chime.com", "www.calable.ca.gov")
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("https://verified.capitalone.com/login", entries))
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("www.capitalone.com", entries))
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("calable.ca.gov", entries))
+        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("member.chime.com", entries))
+        assertFalse(BankingHostsBlockerEngine.matchesHostsEntries("notcapitalone.com", entries))
+        assertFalse(BankingHostsBlockerEngine.matchesHostsEntries("youtube.com", entries))
+
+        // 2. WebBlockFilter fast host extraction across plain hostnames, full URLs, and intent:// URIs
+        assertEquals("www.api.wikipedia.org", WebBlockFilter.extractHostFromUrl("WWW.Api.Wikipedia.org."))
+        assertEquals("www.my.bank.example", WebBlockFilter.extractHostFromUrl("https://www.my.bank.example:8443/signin?tab=1"))
+        assertEquals("m.chime.com", WebBlockFilter.extractHostFromUrl("intent://m.chime.com/login#Intent;scheme=https;end"))
+
+        // 3. RFC 793 TCP IPv4 RST builder for DNS-over-TCP fallback fast-reject
+        val tcpSyn = ByteArray(40)
+        tcpSyn[0] = 0x45.toByte()
+        tcpSyn[3] = 40.toByte()
+        tcpSyn[9] = 6.toByte() // TCP
+        // srcIp 10.111.222.1 -> dstIp 10.111.222.2
+        tcpSyn[12] = 10; tcpSyn[13] = 111; tcpSyn[14] = 222.toByte(); tcpSyn[15] = 1
+        tcpSyn[16] = 10; tcpSyn[17] = 111; tcpSyn[18] = 222.toByte(); tcpSyn[19] = 2
+        // srcPort 54321 -> dstPort 53
+        tcpSyn[20] = (54321 ushr 8).toByte(); tcpSyn[21] = (54321 and 0xFF).toByte()
+        tcpSyn[22] = 0; tcpSyn[23] = 53
+        // seq = 100
+        tcpSyn[27] = 100
+        tcpSyn[32] = 0x50.toByte()
+        tcpSyn[33] = 0x02.toByte() // SYN
+
+        val synRstAck = DnsPacketCodec.buildTcpIpv4RstIfApplicable(tcpSyn, tcpSyn.size)
+        assertNotNull(synRstAck)
+        assertEquals(40, synRstAck!!.size)
+        assertEquals(0x14.toByte(), synRstAck[33]) // RST + ACK
+        assertEquals(2, synRstAck[15].toInt()) // swapped srcIp = 10.111.222.2
+        assertEquals(1, synRstAck[19].toInt()) // swapped dstIp = 10.111.222.1
+        assertEquals(101, synRstAck[31].toInt()) // ack = seq + 1
+
+        // Incoming ACK -> RST without ACK flag
+        val tcpAck = tcpSyn.copyOf()
+        tcpAck[33] = 0x10.toByte()
+        val ackRst = DnsPacketCodec.buildTcpIpv4RstIfApplicable(tcpAck, tcpAck.size)
+        assertNotNull(ackRst)
+        assertEquals(0x04.toByte(), ackRst!![33])
+
+        // Incoming RST -> null (never respond to RST)
+        val tcpIncomingRst = tcpSyn.copyOf()
+        tcpIncomingRst[33] = 0x04.toByte()
+        assertEquals(null, DnsPacketCodec.buildTcpIpv4RstIfApplicable(tcpIncomingRst, tcpIncomingRst.size))
+
+        // 4. Batched SecurityPrefs updates & volatile config cache listener consistency
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+        val addedCount = prefs.addCustomBlockedUrlsBatch(
+            listOf("https://alpha-bank.example/", "beta-bank.example", "alpha-bank.example", "invalid")
+        )
+        assertEquals(2, addedCount)
+        assertTrue(prefs.getConfig().customBlockedUrls.contains("alpha-bank.example"))
+        assertTrue(prefs.getConfig().customBlockedUrls.contains("beta-bank.example"))
+
+        // Verify direct raw SharedPreferences commit refreshes SecurityPrefs.getConfig()
+        val rawPrefs = context.getSharedPreferences("vaultlock_security_prefs", Context.MODE_PRIVATE)
+        rawPrefs.edit().putBoolean("vpn_dns_blocker_enabled", false).commit()
+        assertFalse(prefs.getConfig().isVpnDnsBlockerEnabled)
+        rawPrefs.edit().putBoolean("vpn_dns_blocker_enabled", true).commit()
+        assertTrue(prefs.getConfig().isVpnDnsBlockerEnabled)
+
+        // 5. Verify embedded all-files catalog inside single APK includes all full-feature iOS Swift, 20k registries & Android files
+        val inventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
+        assertTrue("Expected >= 124 embedded project files in single APK", inventory.totalFiles >= 124)
+        val embeddedPaths = inventory.files.map { it.path }.toSet()
+        val requiredIosModules = listOf(
+            "ios_swift/VaultLockApp.swift",
+            "ios_swift/ContentView.swift",
+            "ios_swift/CapitalVaultView.swift",
+            "ios_swift/BlockedAppsView.swift",
+            "ios_swift/SecurityCenterView.swift",
+            "ios_swift/SecurityManager.swift",
+            "ios_swift/CapitalManager.swift",
+            "ios_swift/WebBlockFilter.swift",
+            "ios_swift/DomainListRegistry.swift",
+            "ios_swift/InternetBankExplorer.swift",
+            "ios_swift/PersistentCodeStoreManager.swift",
+            "ios_swift/NetworkAndLocationMonitor.swift",
+            "ios_swift/FirebaseCloudSyncManager.swift",
+            "ios_swift/OnboardingAndConsentViews.swift",
+            "ios_swift/UsageGuideMediaView.swift",
+            "ios_swift/CodeExplorerAndDiagnosticsViews.swift",
+            "ios_swift/GamesAndSafeHubView.swift",
+            "registries/blocked_banks_20000.txt",
+            "registries/allowlist_ai_resume_20000.txt"
+        )
+        for (mod in requiredIosModules) {
+            assertTrue("Expected $mod bundled in single APK catalog", embeddedPaths.contains(mod))
+        }
+    }
+
+    @Test
+    fun `domain registries load exact 20000 blocked banks and 20000 ai resume allowlist sites with zero overlap and sync into 2_5gb store`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val registry = com.example.data.catalog.DomainListRegistry
+        registry.ensureLoaded(context)
+
+        val stats = registry.getRegistryStats()
+        assertTrue(stats.isLoaded)
+        assertEquals(20_000, stats.blockedBankCount)
+        assertEquals(20_000, stats.allowlistedAiResumeCount)
+        assertTrue(stats.blockedBanksSha256.length == 64)
+        assertTrue(stats.allowlistAiResumeSha256.length == 64)
+
+        val blockedSet = registry.getBlockedBankDomainSet()
+        val allowSet = registry.getAllowlistedAiResumeDomainSet()
+        assertEquals(20_000, blockedSet.size)
+        assertTrue(allowSet.size >= 20_000)
+
+        // Zero overlap between 20k blocked bank domains and 20k allowlisted AI resume domains
+        val overlap = blockedSet.intersect(allowSet)
+        assertTrue("Expected 0 overlap between blocked banks & AI resume allowlist, found ${overlap.take(5)}", overlap.isEmpty())
+
+        // Verify major banks are in 20k blocked set & blocked across URL + DNS + Hosts
+        for (bankDomain in listOf("chase.com", "bankofamerica.com", "capitalone.com", "chime.com", "wellsfargo.com")) {
+            assertTrue("Expected $bankDomain in 20k blocked banks", registry.isBlockedBank20kHost(bankDomain))
+            assertTrue(WebBlockFilter.isBlockedUrl("https://$bankDomain/login", blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
+            assertTrue(DnsPacketCodec.shouldBlockDnsDomain(bankDomain, blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
+        }
+
+        // Verify ChatGPT & AI resume / cover letter writers are in 20k allowlist & never blocked
+        for (aiDomain in listOf("chatgpt.com", "chat.openai.com", "openai.com", "claude.ai", "gemini.google.com", "resume.io", "novoresume.com", "zety.com", "coverletter.ai")) {
+            assertTrue("Expected $aiDomain in 20k AI resume allowlist", registry.isAllowlistedAiResumeHost(aiDomain))
+            assertFalse("Expected $aiDomain NOT to be in 20k blocked banks", registry.isBlockedBank20kHost(aiDomain))
+            assertFalse(WebBlockFilter.isBlockedUrl("https://$aiDomain/", blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
+            assertFalse(DnsPacketCodec.shouldBlockDnsDomain(aiDomain, blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
+        }
+
+        // Search helpers work cleanly across all 20,000 entries
+        assertTrue(registry.searchBlockedBanks20k("chase", limit = 10).isNotEmpty())
+        assertTrue(registry.searchAllowlistedAiResume20k("chatgpt", limit = 10).contains("chatgpt.com"))
+
+        // Sync to 2.5 GB store writes active feature manifests & preserves SHA-256 integrity
+        val store = com.example.data.catalog.PersistentCodeStoreManager
+        val syncStatus = store.syncAllAssetsTo2_5GbStore(context)
+        assertTrue(syncStatus.isSynced)
+        assertEquals(2_684_354_560L, syncStatus.capacityBytes)
+
+        val wifiFeature = store.readStoredFile(context, "features/wifi_5g_dns_bypass_engine.json")
+        val bankIndexFeature = store.readStoredFile(context, "features/blocked_banks_20000_index.json")
+        val aiIndexFeature = store.readStoredFile(context, "features/allowlist_ai_resume_20000_index.json")
+        assertNotNull(wifiFeature)
+        assertNotNull(bankIndexFeature)
+        assertNotNull(aiIndexFeature)
+        assertTrue(bankIndexFeature!!.contains("20000"))
+        assertTrue(aiIndexFeature!!.contains("chatgpt.com"))
+
+        val repo = VaultRepository.getInstance(context)
+        val vmStore = androidx.lifecycle.ViewModelStore()
+        val viewModel = androidx.lifecycle.ViewModelProvider(
+            vmStore,
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                    @Suppress("UNCHECKED_CAST")
+                    return com.example.ui.VaultViewModel(context, repo) as T
+                }
+            }
+        )[com.example.ui.VaultViewModel::class.java]
+        try {
+            val diagJson = org.json.JSONObject(viewModel.buildLiveDiagnosticReportJson())
+            assertTrue(diagJson.has("domainRegistries20k"))
+            val regObj = diagJson.getJSONObject("domainRegistries20k")
+            assertEquals(20_000, regObj.getInt("blockedBanks20kCount"))
+            assertEquals(20_000, regObj.getInt("allowlistedAiResume20kCount"))
+        } finally {
+            vmStore.clear()
+        }
     }
 }

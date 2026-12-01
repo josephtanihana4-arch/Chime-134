@@ -150,6 +150,7 @@ object EmbeddedCodeCatalog {
             norm.startsWith("build_configs/") -> "Build Configs"
             norm.startsWith("firebase_configs/") -> "Firebase Configs"
             norm.startsWith("scripts/") -> "Build & Deploy Scripts"
+            norm.startsWith("registries/") -> "20K Domain Registries"
             norm.startsWith("docs/") || norm == "AndroidManifest.xml" || norm == "metadata.json" -> "Docs & Manifest"
             else -> "Project Files"
         }
