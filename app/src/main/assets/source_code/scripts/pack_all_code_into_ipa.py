@@ -189,6 +189,8 @@ def main():
     copytree_clean("app/src/androidTest", os.path.join(all_code_dir, "android_tests", "androidTest"))
     copytree_clean("app/src/main/res", os.path.join(all_code_dir, "android_res"))
     copy_if_exists("app/src/main/AndroidManifest.xml", os.path.join(all_code_dir, "AndroidManifest.xml"))
+    copytree_clean("ios/VaultLock", os.path.join(all_code_dir, "ios_swift"))
+    copytree_clean("ios/VaultLock.xcodeproj", os.path.join(all_code_dir, "xcode_project", "VaultLock.xcodeproj"))
 
     build_dest = os.path.join(all_code_dir, "build_configs")
     copy_if_exists("build.gradle.kts", os.path.join(build_dest, "root_build.gradle.kts"))

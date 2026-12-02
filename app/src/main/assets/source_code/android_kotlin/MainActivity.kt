@@ -456,12 +456,14 @@ fun VaultLockApp(
 
     if (!uiState.config.isPinConfigured) {
         OnboardingSetupScreen(
-            onSetupComplete = { masterPin, separateAppPin, includeCoreBanks, enableWebBlocker ->
+            onSetupComplete = { masterPin, separateAppPin, includeCoreBanks, enableWebBlocker, paydaySchedule, hourlyRateCents ->
                 viewModel.completeOnboardingSetup(
                     masterPin = masterPin,
                     separateAppPin = separateAppPin,
                     includeChimeBanksAndYahoo = includeCoreBanks,
-                    enableOnlineBankingWebBlocker = enableWebBlocker
+                    enableOnlineBankingWebBlocker = enableWebBlocker,
+                    paydayScheduleText = paydaySchedule,
+                    hourlyPayRateCents = hourlyRateCents
                 )
             }
         )

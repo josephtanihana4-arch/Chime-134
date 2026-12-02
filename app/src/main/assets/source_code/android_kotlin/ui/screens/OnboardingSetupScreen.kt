@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PublicOff
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +35,8 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -67,12 +72,17 @@ fun OnboardingSetupScreen(
         masterPin: String,
         separateAppPin: String,
         includeCoreBanks: Boolean,
-        enableWebBlocker: Boolean
+        enableWebBlocker: Boolean,
+        paydayScheduleText: String,
+        hourlyPayRateCents: Long
     ) -> Unit
 ) {
     var step by remember { mutableIntStateOf(0) }
     var includeCoreBanks by remember { mutableStateOf(true) }
     var enableWebBlocker by remember { mutableStateOf(true) }
+    var paydayScheduleInput by remember { mutableStateOf("") }
+    var hourlyRateInput by remember { mutableStateOf("25.00") }
+    var paydayInputError by remember { mutableStateOf<String?>(null) }
     var masterPin by remember { mutableStateOf("") }
     var separateAppPin by remember { mutableStateOf("") }
     var confirmSeparatePin by remember { mutableStateOf("") }
@@ -145,10 +155,10 @@ fun OnboardingSetupScreen(
                     }
                     Text(
                         text = when (step) {
-                            0 -> "3-Month Bank & Prepaid Lock"
+                            0 -> "24-Hour Payday & Bank Lock"
                             1 -> "Set Vault Master PIN"
                             2 -> "Set Separate In-App PIN"
-                            else -> "Confirm & Seal 3-Month Vault"
+                            else -> "Confirm & Seal 24-Hour Vault"
                         },
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
@@ -178,15 +188,101 @@ fun OnboardingSetupScreen(
                                     tint = SovereignGold
                                 )
                                 Text(
-                                    text = "Configure 3-Month Block Scope",
+                                    text = "Configure 24-Hour Payday Lock",
                                     style = MaterialTheme.typography.titleLarge
                                 )
                             }
                             Text(
-                                text = "VaultLock blocks banking institutions, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), Yahoo Mail, Google AI Studio, and Play Store AI building apps & websites, prevents uninstalling itself, and auto-locks every 3 months. Installing apps on your phone remains allowed.",
+                                text = "VaultLock blocks 20,000 banks, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), Yahoo Mail, and Google AI Studio, while keeping 20,000 AI resume websites (ChatGPT) open, prevents uninstalling itself, and keeps auto-locking every 24 hours tied to your hourly pay and payday.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, SovereignGold.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = SovereignGold,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "When Do You Get Paid on Payday?",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = SovereignGold
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf("Friday 12:00 AM", "Bi-Weekly Fri", "1st & 15th").forEach { preset ->
+                                            OutlinedButton(
+                                                onClick = {
+                                                    paydayScheduleInput = preset
+                                                    paydayInputError = null
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (paydayScheduleInput == preset) EmeraldShield else MaterialTheme.colorScheme.outline
+                                                )
+                                            ) {
+                                                Text(
+                                                    text = preset,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = paydayScheduleInput,
+                                        onValueChange = {
+                                            paydayScheduleInput = it
+                                            paydayInputError = null
+                                        },
+                                        label = { Text("Payday day & time (e.g. Friday 5:00 AM)") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("onboarding_payday_schedule_input")
+                                    )
+                                    OutlinedTextField(
+                                        value = hourlyRateInput,
+                                        onValueChange = {
+                                            hourlyRateInput = it
+                                            paydayInputError = null
+                                        },
+                                        label = { Text("Hourly pay rate ($/hr)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("onboarding_hourly_rate_input")
+                                    )
+                                    if (paydayInputError != null) {
+                                        Text(
+                                            text = paydayInputError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CrimsonLock
+                                        )
+                                    }
+                                }
+                            }
 
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -257,6 +353,16 @@ fun OnboardingSetupScreen(
 
                             Button(
                                 onClick = {
+                                    val parsedRate = hourlyRateInput.trim().toDoubleOrNull()
+                                    if (paydayScheduleInput.trim().isEmpty()) {
+                                        paydayInputError = "Please enter or pick when you get paid on payday."
+                                        return@Button
+                                    }
+                                    if (parsedRate == null || parsedRate <= 0.0) {
+                                        paydayInputError = "Enter a valid hourly pay rate greater than 0."
+                                        return@Button
+                                    }
+                                    paydayInputError = null
                                     pinError = null
                                     step = 1
                                 },
@@ -312,7 +418,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "This Vault Master PIN seals the 3-month commitment and rotates your cycle after 3 months. You will next set a DIFFERENT Separate In-App PIN.",
+                                text = "This Vault Master PIN seals your 24-hour payday commitment ($${hourlyRateInput.ifBlank { "25.00" }}/hr • ${paydayScheduleInput.ifBlank { "Payday" }}) and keeps it auto-locked every 24 hours. You will next set a DIFFERENT Separate In-App PIN.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -454,7 +560,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "Re-enter your Separate In-App PIN to seal your 3-month banking lock. Blocked banking apps and uninstalling VaultLock itself stay locked per 3 months, while installing apps on your phone remains allowed.",
+                                text = "Re-enter your Separate In-App PIN to seal your 24-hour payday lock (${paydayScheduleInput.ifBlank { "Every Friday" }}). Blocked banking apps and uninstalling VaultLock itself stay locked every 24 hours, while installing apps on your phone remains allowed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -479,11 +585,16 @@ fun OnboardingSetupScreen(
                                         confirmSeparatePin = next
                                         if (next.length == ADMIN_PIN_LENGTH) {
                                             if (next == separateAppPin && next != masterPin) {
+                                                val rateCents = ((hourlyRateInput.trim().toDoubleOrNull() ?: 25.0) * 100.0)
+                                                    .toLong()
+                                                    .coerceAtLeast(100L)
                                                 onSetupComplete(
                                                     masterPin,
                                                     separateAppPin,
                                                     includeCoreBanks,
-                                                    enableWebBlocker
+                                                    enableWebBlocker,
+                                                    paydayScheduleInput.trim().ifBlank { "Every Friday / 24-Hour Payday" },
+                                                    rateCents
                                                 )
                                             } else {
                                                 pinError = "Separate PIN did not match. Try again."
@@ -510,7 +621,7 @@ fun OnboardingSetupScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Dual PBKDF2 PINs • Sealed Per 3 Months",
+                                    text = "Dual PBKDF2 PINs • Sealed Every 24 Hours",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

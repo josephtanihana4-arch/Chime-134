@@ -268,8 +268,13 @@ fun VaultDashboardScreen(
                             shape = RoundedCornerShape(999.dp),
                             color = Color.White.copy(alpha = 0.08f)
                         ) {
+                            val hourlyRateLabel = String.format(
+                                Locale.US,
+                                "$%.2f/hr",
+                                config.hourlyPayRateCents / 100.0
+                            )
                             Text(
-                                text = "Cycle #${config.lockCycleNumber} • M$currentMonthIndex/3",
+                                text = "Cycle #${config.lockCycleNumber} • 24h ($hourlyRateLabel)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SovereignGold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -280,9 +285,9 @@ fun VaultDashboardScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = if (config.autoRelockEveryThreeMonths) {
-                                "SELF-LOCKED • AUTO-RELOCKS PER 3 MONTHS"
+                                "SELF-LOCKED • AUTO-RELOCKS EVERY 24 HOURS"
                             } else {
-                                "3-MONTH BANK & PREPAID LOCK COUNTDOWN"
+                                "24-HOUR PAYDAY & BANK LOCK COUNTDOWN"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -291,17 +296,18 @@ fun VaultDashboardScreen(
                             text = if (remainingMs > 0L) {
                                 "${daysLeft}d  ${"%02d".format(hoursLeft)}h  ${"%02d".format(minsLeft)}m  ${"%02d".format(secsLeft)}s"
                             } else {
-                                "3-Month Commitment Complete"
+                                "24-Hour Payday Cycle Complete"
                             },
                             style = MaterialTheme.typography.displaySmall,
                             color = Color.White
                         )
                         if (config.lockEndMillis > 0L) {
+                            val timeFmt = remember { SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()) }
                             Text(
                                 text = if (config.autoRelockEveryThreeMonths) {
-                                    "Cycle #${config.lockCycleNumber} ends ${dateFormatter.format(Date(config.lockEndMillis))} (auto-renews 3m)"
+                                    "Payday (${config.paydayScheduleText}) • Renews ${timeFmt.format(Date(config.lockEndMillis))}"
                                 } else {
-                                    "Unlocks on ${dateFormatter.format(Date(config.lockEndMillis))}"
+                                    "Unlocks on ${timeFmt.format(Date(config.lockEndMillis))}"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -331,7 +337,7 @@ fun VaultDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniPill(
-                            label = "3-Month Seal",
+                            label = "24-Hour Seal",
                             value = if (config.isUnlockForbiddenInThreeMonthUnit) "NO UNLOCK" else "TERM DONE",
                             accent = if (config.isUnlockForbiddenInThreeMonthUnit) CrimsonLock else EmeraldShield,
                             modifier = Modifier.weight(1f)

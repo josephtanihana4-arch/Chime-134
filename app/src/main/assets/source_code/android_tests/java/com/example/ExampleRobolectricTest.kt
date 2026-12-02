@@ -2106,4 +2106,29 @@ class ExampleRobolectricTest {
             vmStore.clear()
         }
     }
+
+    @Test
+    fun `payday hourly commitment persists payday schedule, hourly rate, and 24-hour lock window`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+        assertTrue(prefs.setDualPins("739150", "846209"))
+
+        val startMs = System.currentTimeMillis()
+        prefs.startPaydayHourlyCommitment(
+            paydayScheduleText = "Bi-Weekly Friday 5:00 AM",
+            hourlyPayRateCents = 3250L,
+            savingsGoalCents = 50_000L,
+            startTimeMillis = startMs
+        )
+
+        val config = prefs.getConfig()
+        assertEquals("Bi-Weekly Friday 5:00 AM", config.paydayScheduleText)
+        assertEquals(3250L, config.hourlyPayRateCents)
+        assertEquals(startMs, config.paydayEpochMillis)
+        assertEquals(startMs + 24L * 60L * 60L * 1000L, config.lockEndMillis)
+        assertEquals(startMs + 24L * 60L * 60L * 1000L, config.calAbleLockEndMillis)
+        assertTrue(config.hasActiveThreeMonthLock)
+        assertTrue(config.isUnlockForbiddenInThreeMonthUnit)
+        assertTrue(config.autoRelockEveryThreeMonths)
+    }
 }

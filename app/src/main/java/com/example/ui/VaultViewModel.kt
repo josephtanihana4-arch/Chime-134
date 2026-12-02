@@ -1123,7 +1123,9 @@ class VaultViewModel(
         separateAppPin: String,
         includeChimeBanksAndYahoo: Boolean,
         enableOnlineBankingWebBlocker: Boolean = true,
-        enableCalAbleGovSavingsThreeMonthLock: Boolean = true
+        enableCalAbleGovSavingsThreeMonthLock: Boolean = true,
+        paydayScheduleText: String = "Every Friday / 24-Hour Payday",
+        hourlyPayRateCents: Long = 2500L
     ) {
         viewModelScope.launch {
             repository.ensureSeeded()
@@ -1131,7 +1133,13 @@ class VaultViewModel(
                 _statusBanner.value = "Separate In-App PIN cannot be the same as your Vault Master PIN."
                 return@launch
             }
-            repository.securityPrefs.startThreeMonthCommitment(savingsGoalCents = 0L)
+            val cleanSchedule = paydayScheduleText.trim().ifBlank { "Every Friday / 24-Hour Payday" }
+            val cleanRateCents = hourlyPayRateCents.coerceAtLeast(100L)
+            repository.securityPrefs.startPaydayHourlyCommitment(
+                paydayScheduleText = cleanSchedule,
+                hourlyPayRateCents = cleanRateCents,
+                savingsGoalCents = 0L
+            )
             repository.securityPrefs.setOnlineBankingWebBlockerEnabled(enableOnlineBankingWebBlocker)
             repository.securityPrefs.setCalAbleGovSavingsBlockerEnabled(enableCalAbleGovSavingsThreeMonthLock)
             if (includeChimeBanksAndYahoo) {
@@ -1141,10 +1149,11 @@ class VaultViewModel(
                     }
                 }
             }
+            val rateFormatted = String.format(Locale.US, "$%.2f/hr", cleanRateCents / 100.0)
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_LOCK_STARTED,
-                title = "3-Month Bank & CalABLE Locks Armed",
-                detail = "Dual separate PINs armed for 3-month banking lock and recurring 3-month CalABLE & government savings account lock across apps & websites; VaultLock cannot uninstall itself while other app installs/uninstalls stay allowed."
+                title = "24-Hour Payday & CalABLE Locks Armed",
+                detail = "Dual separate PINs armed for recurring 24-hour payday lock ($cleanSchedule • $rateFormatted) and CalABLE & government savings lock across apps & websites; VaultLock cannot uninstall itself while other app installs/uninstalls stay allowed."
             )
             BlockerMonitorService.start(appContext)
             refreshDeviceState()

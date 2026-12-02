@@ -6,7 +6,7 @@
   "vaultCapacityMb": 2560,
   "vaultSubdir": "code_vault_2_5gb",
   "totalFiles": 124,
-  "totalBytes": 8343463,
+  "totalBytes": 8353099,
   "files": [
     {
       "path": "AndroidManifest.xml",
@@ -17,8 +17,8 @@
     {
       "path": "android_kotlin/MainActivity.kt",
       "category": "Android Kotlin",
-      "size": 47107,
-      "sha256": "3a3d9fc9517d4d22ab5bdac82161d7c07d42cc804f59af7a6b363ba36a26da69"
+      "size": 47255,
+      "sha256": "47258475abcf4bba84f754e4e37b91521423a35a9440a8963ed9556876ccdaf7"
     },
     {
       "path": "android_kotlin/blocker/BankingDnsVpnService.kt",
@@ -209,8 +209,8 @@
     {
       "path": "android_kotlin/ui/VaultViewModel.kt",
       "category": "Android Kotlin",
-      "size": 99624,
-      "sha256": "e42b09c8128a929af154c32960bb7c65bd22a282c149852924394e67a6e9ecd2"
+      "size": 100161,
+      "sha256": "31e96fdb6220254ba4d78bc9ab8e61b1b814af74b6bd287f8f16e278ebc3d1fd"
     },
     {
       "path": "android_kotlin/ui/auth/GoogleAuthScreen.kt",
@@ -251,8 +251,8 @@
     {
       "path": "android_kotlin/ui/screens/OnboardingSetupScreen.kt",
       "category": "Android Kotlin",
-      "size": 28444,
-      "sha256": "6ea2da2ac8978918f9f329291ff00772acc9bebe17973e8d639ca0555b3a87da"
+      "size": 35718,
+      "sha256": "dbc7ec47184eaf8e21a43038e6625a83b5c7a1be415dacfb5ccfb588530d7d9b"
     },
     {
       "path": "android_kotlin/ui/screens/SecurityCenterScreen.kt",
@@ -263,8 +263,8 @@
     {
       "path": "android_kotlin/ui/screens/VaultDashboardScreen.kt",
       "category": "Android Kotlin",
-      "size": 66501,
-      "sha256": "f5d2772f4f926182d4d52dde536d993e9a9d3a6c286cf61ec3132c2368dd519a"
+      "size": 66854,
+      "sha256": "28c2f7f52b6eccd8cce3ae226266b0390d565f10a26e7bb922748dac4328ff84"
     },
     {
       "path": "android_kotlin/ui/theme/Color.kt",
@@ -485,8 +485,8 @@
     {
       "path": "android_tests/java/com/example/ExampleRobolectricTest.kt",
       "category": "Unit Tests",
-      "size": 107722,
-      "sha256": "842d9377d92ab22886a19e03731b4ea3716b092f7aa0bfd64815360625097a6f"
+      "size": 108855,
+      "sha256": "b08a4751f73863eb69bdb4621927e9addbef89e1a401442c699b8ee2fa1775c1"
     },
     {
       "path": "android_tests/java/com/example/ExampleUnitTest.kt",
@@ -737,8 +737,8 @@
     {
       "path": "scripts/pack_all_code_into_ipa.py",
       "category": "Build & Deploy Scripts",
-      "size": 17030,
-      "sha256": "977f6d67fcc71b4a17026ff23bed4236da7ecc3f8e61760372a471cde77db2a8"
+      "size": 17221,
+      "sha256": "4649e57850f5c5cc50528b77464feb84e28a130bc22e4de9586b9fa5e0269812"
     },
     {
       "path": "scripts/update_readme_features.py",
