@@ -34,8 +34,6 @@ data class EmbeddedCodeInventory(
     val title: String = "VaultLock All-in-One Codebase",
     val version: String = "4.0",
     val architecture: String = "",
-    val vaultCapacityBytes: Long = PersistentCodeStoreManager.ALLOCATED_STORAGE_CAPACITY_BYTES,
-    val vaultCapacityMb: Long = 2560L,
     val totalFiles: Int = 0,
     val totalBytes: Long = 0L,
     val files: List<EmbeddedCodeFileEntry> = emptyList()
@@ -85,17 +83,10 @@ object EmbeddedCodeCatalog {
                 )
             }
         }
-        val parsedCapBytes = root.optLong(
-            "vaultCapacityBytes",
-            PersistentCodeStoreManager.ALLOCATED_STORAGE_CAPACITY_BYTES
-        ).coerceAtLeast(PersistentCodeStoreManager.ALLOCATED_STORAGE_CAPACITY_BYTES)
-        val parsedCapMb = root.optLong("vaultCapacityMb", parsedCapBytes / (1024L * 1024L))
         return EmbeddedCodeInventory(
             title = root.optString("title", "VaultLock All-in-One Codebase"),
             version = root.optString("version", "4.0"),
             architecture = root.optString("architecture", ""),
-            vaultCapacityBytes = parsedCapBytes,
-            vaultCapacityMb = parsedCapMb,
             totalFiles = entries.size,
             totalBytes = totalBytes,
             files = entries.sortedBy { it.path }
@@ -150,7 +141,6 @@ object EmbeddedCodeCatalog {
             norm.startsWith("build_configs/") -> "Build Configs"
             norm.startsWith("firebase_configs/") -> "Firebase Configs"
             norm.startsWith("scripts/") -> "Build & Deploy Scripts"
-            norm.startsWith("registries/") -> "20K Domain Registries"
             norm.startsWith("docs/") || norm == "AndroidManifest.xml" || norm == "metadata.json" -> "Docs & Manifest"
             else -> "Project Files"
         }

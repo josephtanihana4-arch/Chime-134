@@ -132,7 +132,7 @@ class BlockedOverlayActivity : ComponentActivity() {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             putExtra(MainActivity.EXTRA_OPEN_GAMES_HUB, true)
                         }
-                        startActivity(gamesIntent)
+                        runCatching { startActivity(gamesIntent) }
                         finish()
                     },
                     onOpenExternalBrowser = {
@@ -154,7 +154,7 @@ class BlockedOverlayActivity : ComponentActivity() {
             addCategory(Intent.CATEGORY_HOME)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        startActivity(homeIntent)
+        runCatching { startActivity(homeIntent) }
         finishAndRemoveTask()
     }
 
@@ -211,8 +211,8 @@ private fun BlockedShieldScreen(
     val isHighAlert = isTamperShield || isInstallGuard || isWebShield || isCalAbleShield
     val accentColor = if (isHighAlert) CrimsonLock else SovereignGold
     val isPinUsedUp = config.isOneTimePinConsumed
-    val isSealed = config.isUnlockForbiddenInThreeMonthUnit ||
-        (isCalAbleShield && config.isCalAbleUnlockForbiddenInThreeMonthUnit)
+    val isSealed = config.isUnlockForbiddenInTwoYearUnit ||
+        (isCalAbleShield && config.isCalAbleUnlockForbiddenInSixMonthUnit)
 
     Box(
         modifier = Modifier
@@ -259,11 +259,11 @@ private fun BlockedShieldScreen(
             ) {
                 Text(
                     text = when {
-                        isCalAbleShield -> "CALABLE & GOV SAVINGS 3-MONTH SHIELD"
+                        isCalAbleShield -> "CALABLE & GOV SAVINGS 6-MONTH SHIELD"
                         isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
                             blockedAppName.contains("AI Studio", ignoreCase = true)) -> "GOOGLE RESEARCH & AI ENGINEERING SHIELD"
                         isWebShield -> "ONLINE & PREPAID BANKING WEB SHIELD"
-                        isTamperShield -> "PHONE SETTINGS, FACTORY RESET & APP RESET SHIELD"
+                        isTamperShield -> "VAULTLOCK SELF-UNINSTALL & 2-YEAR LOCK SHIELD"
                         else -> "RESTRICTED ACCESS LOCKED"
                     },
                     style = MaterialTheme.typography.labelMedium,
@@ -279,16 +279,16 @@ private fun BlockedShieldScreen(
                 Text(
                     text = when {
                         isCalAbleShield ->
-                            "CalABLE and government ABLE savings account apps and portals (calable.ca.gov, mycalable.com, treasurer.ca.gov/calable, treasurydirect.gov, savewithable.com) are enforced in a recurring 3-month lock unit across DNS VPN, Link Guard, and Usage Access."
+                            "CalABLE and government ABLE savings account apps and portals (calable.ca.gov, mycalable.com, treasurer.ca.gov/calable, treasurydirect.gov, savewithable.com) are enforced in a recurring 6-month lock unit across DNS VPN, Link Guard, and Usage Access."
                         isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
                             blockedAppName.contains("AI Studio", ignoreCase = true)) ->
-                            "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 3-month savings lock. General research and video websites remain open."
+                            "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 2-year savings lock. General research and video websites remain open."
                         isWebShield ->
                             "Online banking, banking institutions, forbidden bank searches, and learned bank login portals are blocked across VaultLock's Zero-Slowdown DNS-Only VPN, Link Guard, and Play Store third-party browsers (zero built-in browser). VaultLock learns banking habits in 1 try and blocks every repeat automatically."
                         isTamperShield ->
-                            "Phone Settings, Factory Reset, App Info / Clear Data / Force Stop, Device Admin removal, and uninstalling VaultLock are blocked during your 3-month lock term. You can stay in Bluetooth Settings and OS Software Update Settings forever."
+                            "Uninstalling VaultLock, deactivating Device Admin, force-stopping, and tamper-sensitive Android Settings are blocked during your 2-year lock term (auto-locks per 2 years). Installing apps, Software Updates, and Bluetooth remain open."
                         else ->
-                            "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 3-month vault is locked. Installing apps remains allowed."
+                            "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 2-year vault is locked. Installing apps remains allowed."
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,9 +319,9 @@ private fun BlockedShieldScreen(
                         )
                         Text(
                             text = if (isCalAbleShield) {
-                                "3-MONTH CALABLE & GOV SAVINGS UNIT • CYCLE #${config.calAbleLockCycleNumber}"
+                                "6-MONTH CALABLE & GOV SAVINGS UNIT • CYCLE #${config.calAbleLockCycleNumber}"
                             } else {
-                                "3-MONTH BANK & PREPAID LOCK • CYCLE #${config.lockCycleNumber}"
+                                "2-YEAR BANK & PREPAID LOCK"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = EmeraldShield
@@ -331,9 +331,9 @@ private fun BlockedShieldScreen(
                         text = if (remainingMs > 0L) {
                             "${daysLeft}d ${hoursLeft}h ${minsLeft}m remaining"
                         } else if (isCalAbleShield) {
-                            "3-Month CalABLE Unit Complete"
+                            "6-Month CalABLE Unit Complete"
                         } else {
-                            "3-Month Lock Term Complete"
+                            "2-Year Lock Term Complete"
                         },
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
@@ -341,9 +341,9 @@ private fun BlockedShieldScreen(
                     if (targetEndMillis > 0L) {
                         Text(
                             text = if (isCalAbleShield) {
-                                "Auto-locks per 3 months until ${dateFormatter.format(Date(targetEndMillis))}"
+                                "Auto-locks per 6 months until ${dateFormatter.format(Date(targetEndMillis))}"
                             } else {
-                                "Auto-locks per 3 months until ${dateFormatter.format(Date(targetEndMillis))}"
+                                "Locked until ${dateFormatter.format(Date(targetEndMillis))}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -458,7 +458,7 @@ private fun BlockedShieldScreen(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "Open OS Software Update (Always Allowed)",
+                        text = "Open Android Software Update in Settings",
                         style = MaterialTheme.typography.labelLarge,
                         color = EmeraldShield
                     )
@@ -481,7 +481,7 @@ private fun BlockedShieldScreen(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "Open Bluetooth Settings (Always Allowed)",
+                        text = "Open Bluetooth Settings",
                         style = MaterialTheme.typography.labelLarge,
                         color = EmeraldShield
                     )
@@ -498,13 +498,13 @@ private fun BlockedShieldScreen(
                     Text(
                         text = when {
                             isCalAbleShield && targetEndMillis > 0L ->
-                                "3-MONTH CALABLE LOCK SEALED: Access to CalABLE & government savings portals/apps is blocked until ${dateFormatter.format(Date(targetEndMillis))} (auto-locks per 3 months)."
+                                "6-MONTH CALABLE LOCK SEALED: Access to CalABLE & government savings portals/apps is blocked until ${dateFormatter.format(Date(targetEndMillis))} (auto-locks per 6 months)."
                             isCalAbleShield ->
-                                "3-MONTH CALABLE LOCK SEALED: Access to CalABLE & government savings portals/apps is blocked for the full 3-month unit (auto-locks per 3 months)."
+                                "6-MONTH CALABLE LOCK SEALED: Access to CalABLE & government savings portals/apps is blocked for the full 6-month unit (auto-locks per 6 months)."
                             targetEndMillis > 0L ->
-                                "3-MONTH LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked until ${dateFormatter.format(Date(targetEndMillis))} (auto-locks per 3 months)."
+                                "2-YEAR LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked until ${dateFormatter.format(Date(targetEndMillis))} (auto-locks per 2 years)."
                             else ->
-                                "3-MONTH LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked for the full 3-month unit (auto-locks per 3 months)."
+                                "2-YEAR LOCK SEALED: Unlocking blocked banking apps or uninstalling VaultLock is blocked for the full 2-year unit (auto-locks per 2 years)."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = CrimsonLock,
@@ -550,30 +550,33 @@ private fun BlockedShieldScreen(
             errorMessage = pinError,
             onDismiss = { showPinDialog = false },
             onPinSubmitted = { pin ->
-                when (val result = repository.securityPrefs.verifySeparateAppPin(pin)) {
-                    SecurityPrefs.PinCheckResult.Success -> {
-                        scope.launch {
+                scope.launch {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        repository.securityPrefs.verifySeparateAppPin(pin)
+                    }
+                    when (result) {
+                        SecurityPrefs.PinCheckResult.Success -> {
                             repository.logSecurityEvent(
                                 eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
-                                title = "Post-3-Month Separate PIN Verified",
-                                detail = "Separate In-App PIN verified after 3-month lock completion for $blockedAppName.",
+                                title = "Post-2-Year Separate PIN Verified",
+                                detail = "Separate In-App PIN verified after 2-year lock completion for $blockedAppName.",
                                 packageName = blockedPackage
                             )
+                            showPinDialog = false
+                            onAdminAuthorized()
                         }
-                        showPinDialog = false
-                        onAdminAuthorized()
-                    }
-                    SecurityPrefs.PinCheckResult.SamePinRejected -> {
-                        pinError = "Enter your Separate In-App PIN (Vault Master PIN is not accepted here)."
-                    }
-                    SecurityPrefs.PinCheckResult.OneTimePinAlreadyConsumed -> {
-                        pinError = "Unlocking is sealed during the 3-month lock unit."
-                    }
-                    is SecurityPrefs.PinCheckResult.Invalid -> {
-                        pinError = "Incorrect Separate PIN. ${result.remainingBeforeLockout} attempts before cooldown."
-                    }
-                    is SecurityPrefs.PinCheckResult.LockedOut -> {
-                        pinError = "Too many failed attempts. Locked for ${result.remainingSeconds}s."
+                        SecurityPrefs.PinCheckResult.SamePinRejected -> {
+                            pinError = "Enter your Separate In-App PIN (Vault Master PIN is not accepted here)."
+                        }
+                        SecurityPrefs.PinCheckResult.OneTimePinAlreadyConsumed -> {
+                            pinError = "Unlocking is sealed during the 2-year lock unit."
+                        }
+                        is SecurityPrefs.PinCheckResult.Invalid -> {
+                            pinError = "Incorrect Separate PIN. ${result.remainingBeforeLockout} attempts before cooldown."
+                        }
+                        is SecurityPrefs.PinCheckResult.LockedOut -> {
+                            pinError = "Too many failed attempts. Locked for ${result.remainingSeconds}s."
+                        }
                     }
                 }
             }

@@ -110,7 +110,7 @@ object BankingAppCatalog {
         CatalogBankApp("com.schwab.mobile", "Charles Schwab", CAT_TRADING, true),
         CatalogBankApp("com.fidelity.android", "Fidelity", CAT_TRADING, true),
 
-        // CalABLE & Government Savings Account Apps (3-Month Unit Lock)
+        // CalABLE & Government Savings Account Apps (6-Month Unit Lock)
         CatalogBankApp("com.calable.app", "CalABLE Account", CAT_GOV_SAVINGS, true),
         CatalogBankApp("com.mycalable.app", "MyCalABLE Portal", CAT_GOV_SAVINGS, true),
         CatalogBankApp("com.vestwell.able", "Vestwell ABLE Savings", CAT_GOV_SAVINGS, true),
@@ -118,8 +118,17 @@ object BankingAppCatalog {
         CatalogBankApp("com.ascensus.able", "Ascensus ABLE Savings", CAT_GOV_SAVINGS, true),
         CatalogBankApp("gov.treasury.treasurydirect", "TreasuryDirect", CAT_GOV_SAVINGS, true),
 
-        // Google AI Studio & App/Code Builders (Allowlisted AI Resume/Cover-Letter apps like ChatGPT remain open)
+        // Google AI Studio & Play Store AI Building / Coding / Assistant Apps
+        CatalogBankApp("com.google.android.apps.bard", "Google Gemini", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.openai.chatgpt", "ChatGPT", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.anthropic.claude", "Claude by Anthropic", CAT_AI_BUILDER, true),
+        CatalogBankApp("ai.perplexity.app.android", "Perplexity AI", CAT_AI_BUILDER, true),
         CatalogBankApp("com.replit.app", "Replit App Builder", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.quora.poe", "Poe AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.microsoft.copilot", "Microsoft Copilot", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.deepseek.chat", "DeepSeek AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("ai.x.grok", "Grok AI", CAT_AI_BUILDER, true),
+        CatalogBankApp("com.huggingface.chat", "HuggingChat", CAT_AI_BUILDER, true),
         CatalogBankApp("co.lovable.app", "Lovable AI Builder", CAT_AI_BUILDER, true),
         CatalogBankApp("com.cursor.ai", "Cursor AI", CAT_AI_BUILDER, true),
         CatalogBankApp("com.stackblitz.bolt", "Bolt.new AI Builder", CAT_AI_BUILDER, true),
@@ -128,24 +137,6 @@ object BankingAppCatalog {
         CatalogBankApp("io.elevenlabs.app", "ElevenLabs AI", CAT_AI_BUILDER, true),
         CatalogBankApp("com.midjourney.app", "Midjourney AI", CAT_AI_BUILDER, true),
         CatalogBankApp("com.civitai.app", "Civitai", CAT_AI_BUILDER, true)
-    )
-
-    /**
-     * AI assistant & resume/cover-letter apps (e.g. ChatGPT, Claude, Gemini, Perplexity, Copilot)
-     * stay open so users can build resumes and cover letters anytime.
-     */
-    val allowlistedAiResumeAppPackages: Set<String> = setOf(
-        "com.openai.chatgpt",
-        "com.anthropic.claude",
-        "ai.perplexity.app.android",
-        "com.google.android.apps.bard",
-        "com.microsoft.copilot",
-        "com.quora.poe",
-        "com.deepseek.chat",
-        "ai.x.grok",
-        "com.huggingface.chat",
-        "com.grammarly.android.keyboard",
-        "com.canva.editor"
     )
 
     /**
@@ -187,7 +178,10 @@ object BankingAppCatalog {
         "com.google.android.captiveportallogin",
         "com.google.android.googlequicksearchbox",
         "com.android.companiondevicemanager",
-        "com.google.android.as"
+        "com.google.android.as",
+        "com.android.vpndialogs",
+        "com.google.android.vpndialogs",
+        "com.samsung.android.vpndialogs"
     )
 
     fun isSystemOrPopupPackage(packageName: String): Boolean {
@@ -200,6 +194,7 @@ object BankingAppCatalog {
             isSoftwareUpdatePackage(lower) ||
             bluetoothAndMediaSystemPackages.contains(lower) ||
             isLauncherPackage(lower) ||
+            lower.contains("vpndialog") ||
             lower.contains("permissioncontroller") ||
             lower.contains("intentresolver") ||
             lower.contains("systemui") ||
@@ -218,9 +213,7 @@ object BankingAppCatalog {
         "com.huawei.systemmanager",
         "com.iqoo.secure",
         "com.vivo.permissionmanager",
-        "com.android.settings.intelligence",
-        "com.google.android.settings.intelligence",
-        "com.samsung.android.settings.intelligence"
+        "com.android.settings.intelligence"
     )
 
     fun isProtectedSettingsPackage(packageName: String): Boolean {
@@ -229,8 +222,7 @@ object BankingAppCatalog {
         val lower = packageName.lowercase()
         return lower == "com.android.settings" ||
             lower.startsWith("com.android.settings.") ||
-            lower.startsWith("com.samsung.android.settings") ||
-            lower.startsWith("com.google.android.settings.")
+            lower.startsWith("com.samsung.android.settings")
     }
 
     val appStorePackages: Set<String> = setOf(
@@ -251,7 +243,10 @@ object BankingAppCatalog {
         "com.android.packageinstaller",
         "com.samsung.android.packageinstaller",
         "com.miui.packageinstaller",
-        "com.oplus.appdetail"
+        "com.oplus.appdetail",
+        "com.aefyr.sai",
+        "com.apkinstaller.ApkInstaller",
+        "com.rhythm.app.apkinstaller"
     )
 
     fun isAppStorePackage(packageName: String): Boolean {
@@ -261,7 +256,11 @@ object BankingAppCatalog {
 
     fun isPackageInstallerPackage(packageName: String): Boolean {
         val lower = packageName.lowercase()
-        return packageInstallerPackages.contains(lower) || lower.contains("packageinstaller")
+        return packageInstallerPackages.contains(lower) ||
+            lower.contains("packageinstaller") ||
+            lower.contains("apkinstaller") ||
+            lower.contains("appinstaller") ||
+            lower.contains("splitapksinstaller")
     }
 
     val fileAndDownloadManagerPackages: Set<String> = setOf(
@@ -269,13 +268,21 @@ object BankingAppCatalog {
         "com.google.android.apps.nbu.files",
         "com.android.documentsui",
         "com.google.android.documentsui",
-        "com.android.providers.downloads.ui"
+        "com.android.providers.downloads.ui",
+        "ru.zdevs.zarchiver",
+        "com.mixplorer",
+        "pl.solidexplorer2",
+        "com.ghisler.android.totalcommander",
+        "com.cxinventor.file.explorer",
+        "com.alphainventor.filemanager"
     )
 
     fun isFileOrDownloadManager(packageName: String): Boolean {
         val lower = packageName.lowercase()
         return fileAndDownloadManagerPackages.contains(lower) ||
             lower.contains("myfiles") ||
+            lower.contains("zarchiver") ||
+            lower.contains("mixplorer") ||
             (lower.contains("files") && (lower.contains("google") || lower.contains("sec") || lower.contains("samsung")))
     }
 
@@ -313,8 +320,6 @@ object BankingAppCatalog {
         "com.sec.android.soagent",
         "com.samsung.android.app.updatecenter",
         "com.google.android.gms.updater",
-        "com.google.android.factoryota",
-        "com.google.android.ota",
         "com.google.android.modulemetadata",
         "com.android.modulemetadata",
         "com.android.dynsystem",
@@ -334,9 +339,11 @@ object BankingAppCatalog {
     )
 
     private val softwareUpdateClassKeywords = listOf(
-        "systemupdate",
-        "softwareupdate",
+        "update",
         "fota",
+        "software",
+        "systemupdate",
+        "ota",
         "osupdate",
         "securityupdate",
         "mainline",
@@ -344,10 +351,9 @@ object BankingAppCatalog {
         "firmware",
         "dynsystem",
         "patchlevel",
-        "updatemanagement",
-        "playsystemupdate",
-        "ota",
-        "update"
+        "systemdashboard",
+        "aboutdevice",
+        "mydevice"
     )
 
     private val tamperSensitiveSettingsKeywords = listOf(
@@ -359,70 +365,7 @@ object BankingAppCatalog {
         "deactivateadmin",
         "masterclear",
         "factoryreset",
-        "factorydatareset",
-        "resetdashboard",
-        "resetoptions",
-        "resetnetwork",
-        "resetapp",
-        "resetpreference",
-        "backupandreset",
-        "privacyreset",
-        "erasealldata",
-        "erase",
-        "wipe",
-        "recovery",
-        "installedapp",
-        "appdetails",
-        "appinfo",
-        "appstorage",
-        "manageapplications",
-        "applicationdetails",
-        "applicationssettings",
-        "clearcache",
-        "cleardata",
-        "clearstorage",
-        "forcestop",
-        "uninstall",
-        "disableapp",
-        "specialaccess",
-        "usageaccess",
-        "usagestats",
-        "drawoverlay",
-        "overlaysettings",
-        "manageoverlay",
-        "notificationaccess",
-        "accessibility",
-        "spaactivity",
-        "datetime",
-        "timezone",
-        "vpnsettings",
-        "vpndialog",
-        "developmentsettings",
-        "developer",
-        "securitysettings"
-    )
-
-    private val settingsRootOrDisallowedKeywords = listOf(
-        "settingshomepage",
-        "homepage",
-        "secsettings",
-        "miuisettings",
-        "settings\$settingsactivity",
-        "settingsintelligence",
-        "searchsettings",
-        "networkdashboard",
-        "wifisettings",
-        "systemdashboard",
-        "aboutdevice",
-        "mydevice",
-        "accountsync",
-        "manageaccounts",
-        "usersettings",
-        "multiuser",
-        "batterysettings",
-        "displaysettings",
-        "privacydashboard",
-        "locationsettings"
+        "resetdashboard"
     )
 
     fun isSoftwareUpdatePackage(packageName: String): Boolean {
@@ -445,31 +388,11 @@ object BankingAppCatalog {
         return tamperSensitiveSettingsKeywords.any { cls.contains(it) }
     }
 
-    fun isSettingsRootOrDisallowedClass(className: String?): Boolean {
-        val cls = className?.lowercase().orEmpty()
-        if (cls.isBlank()) return false
-        if (cls == "com.android.settings.settings" ||
-            cls == "com.samsung.android.settings.secsettings" ||
-            cls.endsWith(".settings") ||
-            cls.endsWith(".secsettings")
-        ) {
-            return true
-        }
-        return settingsRootOrDisallowedKeywords.any { cls.contains(it) }
-    }
-
-    fun isGenericSettingsSubHost(className: String?): Boolean {
-        val cls = className?.lowercase().orEmpty()
-        if (cls.isBlank()) return false
-        if (isTamperSensitiveSettingsClass(cls) || isSettingsRootOrDisallowedClass(cls)) return false
-        return cls.endsWith(".subsettings") || cls.endsWith("\$subsettings")
-    }
-
     /**
-     * Guards VaultLock's Device Admin deactivation, factory reset, app reset / clear data / force stop,
-     * and tamper-sensitive Settings screens.
-     * Android PackageInstaller, Play Store, and Galaxy Store remain open for installing & uninstalling
-     * other apps, while DevicePolicyManager natively blocks uninstalling VaultLock itself.
+     * Only guards VaultLock's own Device Admin deactivation / factory reset screens in Settings.
+     * Android PackageInstaller, Play Store, Galaxy Store, and Settings -> Apps -> Uninstall
+     * for all other apps on the phone remain completely unblocked, while DevicePolicyManager
+     * natively prevents uninstalling VaultLock itself while Device Admin is active.
      */
     fun isUninstallerOrApkDisableActivity(packageName: String, className: String?): Boolean {
         val cls = className?.lowercase().orEmpty()
@@ -485,8 +408,8 @@ object BankingAppCatalog {
         if (isSoftwareUpdatePackage(packageName)) return true
         val cls = className?.lowercase().orEmpty()
         if (cls.isBlank()) return false
-        if (isTamperSensitiveSettingsClass(cls) || isSettingsRootOrDisallowedClass(cls)) return false
-        if (isProtectedSettingsPackage(packageName) ||
+        if (isTamperSensitiveSettingsClass(cls)) return false
+        if (packageName == "com.android.settings" ||
             packageName == "com.google.android.gms" ||
             packageName == "com.android.vending" ||
             packageName == "com.sec.android.app.samsungapps"
@@ -498,14 +421,9 @@ object BankingAppCatalog {
 
     private val bluetoothAndMediaSystemPackages: Set<String> = setOf(
         "com.android.bluetooth",
-        "com.android.bluetooth.services",
         "com.android.bluetoothmidiservice",
         "com.google.android.bluetooth",
         "com.samsung.android.bluetooth",
-        "com.oplus.bluetooth",
-        "com.xiaomi.bluetooth",
-        "com.miui.bluetooth",
-        "com.qualcomm.qti.bluetooth",
         "com.android.mediacenter"
     )
 
@@ -518,50 +436,18 @@ object BankingAppCatalog {
         "mediaroute",
         "soundsettings",
         "volumesettings",
-        "manageexternalsources",
-        "savedaccess",
-        "leaudio",
-        "fastpair",
-        "nearbydevice"
+        "manageexternalsources"
     )
 
     fun isBluetoothOrMediaSettingsActivity(packageName: String, className: String?): Boolean {
-        if (bluetoothAndMediaSystemPackages.contains(packageName.lowercase())) return true
+        if (bluetoothAndMediaSystemPackages.contains(packageName)) return true
         val cls = className?.lowercase().orEmpty()
         if (cls.isBlank()) return false
-        if (isTamperSensitiveSettingsClass(cls) || isSettingsRootOrDisallowedClass(cls)) return false
-        if (isProtectedSettingsPackage(packageName)) {
+        if (isTamperSensitiveSettingsClass(cls)) return false
+        if (packageName == "com.android.settings") {
             return bluetoothSettingsClassKeywords.any { cls.contains(it) }
         }
-        return cls.contains("bluetoothpairing") ||
-            cls.contains("bluetoothsettings") ||
-            cls.contains("connecteddevice")
-    }
-
-    /**
-     * Strict Phone Settings policy:
-     * - Bluetooth Settings & Connected Devices stay permanently allowed ("forever").
-     * - OS / System Software Update Settings stay permanently allowed ("forever").
-     * - All other Phone Settings screens (Factory Reset, App Info / Clear Data / Force Stop /
-     *   Reset App, Device Admin, Date & Time, VPN, Developer Options, Settings Homepage, etc.)
-     *   are blocked unless inside an explicit one-time permission onboarding setup grace.
-     */
-    fun isPhoneSettingsScreenAllowed(
-        packageName: String,
-        className: String?,
-        isBluetoothSessionActive: Boolean,
-        isSoftwareUpdateSessionActive: Boolean
-    ): Boolean {
-        if (!isProtectedSettingsPackage(packageName)) return true
-        if (isTamperSensitiveSettingsClass(className) || isSettingsRootOrDisallowedClass(className)) {
-            return false
-        }
-        if (isBluetoothOrMediaSettingsActivity(packageName, className)) return true
-        if (isSoftwareUpdateActivity(packageName, className)) return true
-        if (isGenericSettingsSubHost(className) && (isBluetoothSessionActive || isSoftwareUpdateSessionActive)) {
-            return true
-        }
-        return false
+        return cls.contains("bluetoothpairing") || cls.contains("bluetoothsettings")
     }
 
     val browserPackages: Set<String> = setOf(
@@ -680,12 +566,14 @@ object BankingAppCatalog {
         "aicode", "ai code", "ai code generator", "code generator", "vibecode", "vibe code",
         "vibe coding", "nocode", "no-code", "gptengineer",
         "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab",
-        "replit",
+        "google.android.apps.bard", "gemini", "openai", "chatgpt", "anthropic", "claude",
+        "perplexity", "huggingface", "hugging face", "replit",
         "com.cursor.ai", "cursor.com", "cursor.sh", "cursor ai", "cursor ide",
         "bolt.new", "bolt ai", "stackblitz", "v0.dev", "v0 ai", "lovable", "windsurf",
         "flutterflow", "thunkable", "bubble.io", "devin.ai", "emergent.sh", "emergent ai",
-        "midjourney", "elevenlabs",
-        "character.ai", "civitai", "blackbox.ai", "suno ai", "runwayml"
+        "deepseek", "openrouter", "mistral", "cohere", "midjourney", "elevenlabs",
+        "microsoft.copilot", "copilot ai", "github copilot", "grok",
+        "quora.poe", "poe ai", "character.ai", "civitai", "blackbox.ai", "suno ai", "runwayml"
     )
 
     private val calAbleAndGovSavingsKeywords = listOf(
@@ -829,7 +717,6 @@ object BankingAppCatalog {
         detectedBrowserPackages: Set<String> = emptySet()
     ): Boolean {
         if (packageName.isBlank()) return false
-        if (allowlistedAiResumeAppPackages.contains(packageName.lowercase())) return false
         getCatalogMatch(packageName)?.let { return it.category == CAT_AI_BUILDER }
         if (isBrowserApp(packageName, detectedBrowserPackages) ||
             isBluetoothOrMusicApp(packageName, displayName) ||
@@ -889,7 +776,6 @@ object BankingAppCatalog {
         detectedBrowserPackages: Set<String> = emptySet()
     ): Boolean {
         if (packageName.isBlank()) return false
-        if (allowlistedAiResumeAppPackages.contains(packageName.lowercase())) return false
         if (getCatalogMatch(packageName) != null) return true
         if (isLikelyCalAbleOrGovSavingsApp(packageName, displayName, activeClassName, detectedBrowserPackages)) {
             return true

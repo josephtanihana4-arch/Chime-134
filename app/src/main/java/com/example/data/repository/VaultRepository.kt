@@ -4,7 +4,6 @@ import android.content.Context
 import com.example.blocker.HabitCategory
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.DeviceAppScanner
-import com.example.data.catalog.DomainListRegistry
 import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.catalog.InstalledBrowserApp
 import com.example.data.catalog.InstalledDeviceApp
@@ -21,8 +20,6 @@ import com.example.security.VaultSecurityConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class VaultRepository(
@@ -30,9 +27,6 @@ class VaultRepository(
     private val dao: VaultDao,
     val securityPrefs: SecurityPrefs
 ) {
-    private val internetSyncMutex = Mutex()
-    @Volatile
-    private var lastAutoSyncAttemptMillis: Long = 0L
     val securityConfig: StateFlow<VaultSecurityConfig> = securityPrefs.configFlow
     val blockedApps: Flow<List<BlockedAppEntity>> = dao.observeBlockedApps()
     val activeBlockedPackageNames: Flow<List<String>> = dao.observeActiveBlockedPackageNames()
@@ -45,7 +39,6 @@ class VaultRepository(
     val forbiddenSiteRules: Flow<List<String>> = dao.observeForbiddenSiteRules()
 
     suspend fun ensureSeeded() {
-        DomainListRegistry.ensureLoaded(context)
         dao.insertBlockedAppsIfMissing(BankingAppCatalog.toSeedEntities())
         dao.insertForbiddenSitesIfMissing(GlobalBankDirectory.toSeedForbiddenSites())
     }
@@ -67,42 +60,27 @@ class VaultRepository(
     }
 
     suspend fun syncBanksFromInternetIfNeeded(): InternetExplorationResult? = withContext(Dispatchers.IO) {
-        internetSyncMutex.withLock {
-            val existingFdic = dao.countForbiddenSitesBySource(GlobalBankDirectory.SRC_FDIC_API)
-            if (existingFdic > 0) return@withContext null
-            val now = System.currentTimeMillis()
-            if (lastAutoSyncAttemptMillis > 0L && (now - lastAutoSyncAttemptMillis) < AUTO_SYNC_RETRY_COOLDOWN_MS) {
-                return@withContext null
-            }
-            lastAutoSyncAttemptMillis = now
-            exploreAndBlockBanksOnInternet(
-                query = "",
-                fdicOffset = 0,
-                wikidataOffset = 0,
-                fdicLimitOverride = 150,
-                wikidataLimitOverride = 100
-            )
-        }
+        val existingFdic = dao.countForbiddenSitesBySource(GlobalBankDirectory.SRC_FDIC_API)
+        if (existingFdic > 0) return@withContext null
+        exploreAndBlockBanksOnInternet(query = "", fdicOffset = 0, wikidataOffset = 0)
     }
 
     suspend fun exploreAndBlockBanksOnInternet(
         query: String,
         fdicOffset: Int = 0,
-        wikidataOffset: Int = 0,
-        fdicLimitOverride: Int? = null,
-        wikidataLimitOverride: Int? = null
+        wikidataOffset: Int = 0
     ): InternetExplorationResult = withContext(Dispatchers.IO) {
         val result = InternetBankExplorer.exploreInternetForBanks(
             query = query,
             fdicOffset = fdicOffset,
-            wikidataOffset = wikidataOffset,
-            fdicLimitOverride = fdicLimitOverride,
-            wikidataLimitOverride = wikidataLimitOverride
+            wikidataOffset = wikidataOffset
         )
         if (result.discoveredSites.isNotEmpty()) {
             dao.insertForbiddenSitesIfMissing(result.discoveredSites)
+            result.discoveredSites.forEach { site ->
+                securityPrefs.addCustomBlockedUrl(site.rule)
+            }
             if (query.isNotBlank()) {
-                securityPrefs.addCustomBlockedUrlsBatch(result.discoveredSites.map { it.rule })
                 securityPrefs.recordLearnedBankingHabit(
                     rawUrlOrPortal = result.discoveredSites.firstOrNull()?.rule,
                     rawQueryOrTitle = query
@@ -151,7 +129,7 @@ class VaultRepository(
                 eventType = if (blocked) EVENT_RULE_ENABLED else EVENT_RULE_DISABLED,
                 title = if (blocked) "Blocked $displayName" else "Unblocked $displayName",
                 detail = if (blocked) {
-                    "Access restricted under 3-month savings lock."
+                    "Access restricted under 2-year savings lock."
                 } else {
                     "Administrator removed restriction via PIN verification."
                 },
@@ -309,7 +287,7 @@ class VaultRepository(
         } else {
             "Blocked Banking Login Portal: $portal"
         }
-        val detail = "VaultLock recorded local habit pattern \"$pattern\" (${habitCategory.name.lowercase().replace('_', ' ')}) for $urlOrPortal and reinforced 3-month block."
+        val detail = "VaultLock recorded local habit pattern \"$pattern\" (${habitCategory.name.lowercase().replace('_', ' ')}) for $urlOrPortal and reinforced 2-year block."
         logSecurityEvent(
             eventType = EVENT_WEB_BLOCKED,
             title = title,
@@ -318,21 +296,21 @@ class VaultRepository(
         )
     }
 
-    suspend fun addSavingsDeposit(amountCents: Long, note: String, monthNumber: Int) {
-        val cleanNote = note.trim().ifBlank { "Month $monthNumber savings deposit" }
-        val safeMonth = monthNumber.coerceIn(1, 3)
+    suspend fun addSavingsDeposit(amountCents: Long, note: String, periodNumber: Int) {
+        val safePeriod = periodNumber.coerceIn(1, 730)
+        val cleanNote = note.trim().ifBlank { "Per 24-hourly Period #$safePeriod savings deposit" }
         dao.insertDeposit(
             SavingsDepositEntity(
                 amountCents = amountCents,
                 note = cleanNote,
-                monthNumber = safeMonth
+                periodNumber = safePeriod
             )
         )
         dao.insertSecurityEvent(
             SecurityEventEntity(
                 eventType = EVENT_SAVINGS_LOGGED,
-                title = "Logged entry",
-                detail = "Recorded entry for Month $safeMonth."
+                title = "Logged per-24-hourly entry",
+                detail = "Recorded per-24-hourly entry for Period #$safePeriod."
             )
         )
     }
@@ -476,7 +454,6 @@ class VaultRepository(
         const val EVENT_INTERNET_BANK_SYNC = "INTERNET_BANK_SYNC"
         const val EVENT_GOOGLE_RESEARCH_BLOCKED = "GOOGLE_RESEARCH_BLOCKED"
         const val EVENT_DEVICE_AUDIT = "DEVICE_AUDIT"
-        private const val AUTO_SYNC_RETRY_COOLDOWN_MS = 10L * 60L * 1000L
 
         @Volatile
         private var INSTANCE: VaultRepository? = null

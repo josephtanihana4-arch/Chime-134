@@ -7,7 +7,6 @@ import urllib.parse
 PORT = 3000
 APK_PATH = os.path.abspath("apk/VaultLock.apk")
 IPA_PATH = os.path.abspath("ipa/VaultLock.ipa")
-BUNDLE_PATH = os.path.abspath("packages/VaultLock-APK-and-IPA.zip")
 
 HTML_PAGE = """<!DOCTYPE html>
 <html lang="en">
@@ -177,8 +176,8 @@ HTML_PAGE = """<!DOCTYPE html>
   <div class="download-card">
     <a href="/download/apk" class="btn btn-android">⬇️ Download Android Package (VaultLock.apk)</a>
     <div class="meta-row">
-      <span>Android 7.0 to 16+</span>
-      <span>__APK_SIZE_LABEL__ • 2.5 GB (2,560 MB) On-Device Download Store</span>
+      <span>v4.1 • Android 7.0 to 16+</span>
+      <span>__APK_SIZE_MIB__ • v2 Signed APK</span>
     </div>
   </div>
 
@@ -186,15 +185,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <a href="/download/ipa" class="btn btn-ios">⬇️ Download iOS Package (VaultLock.ipa)</a>
     <div class="meta-row">
       <span>iOS 16.0+ (AltStore / TrollStore)</span>
-      <span>__IPA_SIZE_LABEL__ • Matched to APK Size • All 124 Code Files &amp; 20K/20K Registries Embedded</span>
-    </div>
-  </div>
-
-  <div class="download-card">
-    <a href="/download/bundle" class="btn btn-android" style="background: #8957e5;">📦 Download Both Packages (VaultLock-APK-and-IPA.zip)</a>
-    <div class="meta-row">
-      <span>Android APK + Native iOS IPA Together</span>
-      <span>__BUNDLE_SIZE_LABEL__ • Verified Dual-Platform Archive</span>
+      <span>__IPA_SIZE_MIB__ • Code Bundle Embedded</span>
     </div>
   </div>
 
@@ -256,13 +247,6 @@ HTML_PAGE = """<!DOCTYPE html>
 </html>
 """
 
-def _format_size(path):
-    if not os.path.exists(path):
-        return "Unavailable"
-    size_bytes = os.path.getsize(path)
-    return f"{size_bytes / 1_000_000:.2f} MB"
-
-
 class InstallerHandler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET(head_only=True)
@@ -272,19 +256,19 @@ class InstallerHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if path in ("/", "/index.html"):
-            rendered = (
+            apk_size_str = f"{os.path.getsize(APK_PATH) / (1024 * 1024):.2f} MiB" if os.path.exists(APK_PATH) else "Unavailable"
+            ipa_size_str = f"{os.path.getsize(IPA_PATH) / (1024 * 1024):.2f} MiB" if os.path.exists(IPA_PATH) else "Unavailable"
+            rendered_html = (
                 HTML_PAGE
-                .replace("__APK_SIZE_LABEL__", _format_size(APK_PATH))
-                .replace("__IPA_SIZE_LABEL__", _format_size(IPA_PATH))
-                .replace("__BUNDLE_SIZE_LABEL__", _format_size(BUNDLE_PATH))
-            )
-            encoded = rendered.encode("utf-8")
+                .replace("__APK_SIZE_MIB__", apk_size_str)
+                .replace("__IPA_SIZE_MIB__", ipa_size_str)
+            ).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(encoded)))
+            self.send_header("Content-Length", str(len(rendered_html)))
             self.end_headers()
             if not head_only:
-                self.wfile.write(encoded)
+                self.wfile.write(rendered_html)
             return
 
         if path in ("/download/apk", "/apk/VaultLock.apk", "/VaultLock.apk"):
@@ -315,22 +299,6 @@ class InstallerHandler(BaseHTTPRequestHandler):
             self.end_headers()
             if not head_only:
                 with open(IPA_PATH, "rb") as f:
-                    while chunk := f.read(65536):
-                        self.wfile.write(chunk)
-            return
-
-        if path in ("/download/bundle", "/packages/VaultLock-APK-and-IPA.zip", "/VaultLock-APK-and-IPA.zip"):
-            if not os.path.exists(BUNDLE_PATH):
-                self.send_error(404, "VaultLock-APK-and-IPA.zip not found")
-                return
-            size = os.path.getsize(BUNDLE_PATH)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/zip")
-            self.send_header("Content-Disposition", 'attachment; filename="VaultLock-APK-and-IPA.zip"')
-            self.send_header("Content-Length", str(size))
-            self.end_headers()
-            if not head_only:
-                with open(BUNDLE_PATH, "rb") as f:
                     while chunk := f.read(65536):
                         self.wfile.write(chunk)
             return

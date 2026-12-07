@@ -3,7 +3,7 @@ import Combine
 
 public struct CapitalDeposit: Identifiable, Codable {
     public var id: String = UUID().uuidString
-    public var monthNumber: Int
+    public var periodNumber: Int
     public var amountCents: Int64
     public var note: String
     public var timestamp: Int64
@@ -25,7 +25,7 @@ public class CapitalManager: ObservableObject {
     private let kCapitalGoal = "vl_capital_goal_cents"
 
     @Published public var deposits: [CapitalDeposit] = []
-    @Published public var capitalGoalCents: Int64 = 300000 // $3,000 default 3-month goal ($1,000/mo)
+    @Published public var capitalGoalCents: Int64 = 2400000 // $24,000 default 2-year goal (~$33 per 24h)
 
     private init() {
         loadDeposits()
@@ -48,12 +48,13 @@ public class CapitalManager: ObservableObject {
         return min(1.0, Double(totalCapitalCents) / Double(capitalGoalCents))
     }
 
-    public func addCapitalDeposit(monthNumber: Int, amountCents: Int64, note: String) {
+    public func addCapitalDeposit(periodNumber: Int, amountCents: Int64, note: String) {
         guard amountCents > 0 else { return }
+        let safePeriod = max(1, min(730, periodNumber))
         let newDeposit = CapitalDeposit(
-            monthNumber: max(1, min(3, monthNumber)),
+            periodNumber: safePeriod,
             amountCents: amountCents,
-            note: note.isEmpty ? "Month \(monthNumber) Capital Deposit" : note,
+            note: note.isEmpty ? "Per 24h Period #\(safePeriod) Capital Deposit" : note,
             timestamp: Int64(Date().timeIntervalSince1970 * 1000)
         )
         deposits.insert(newDeposit, at: 0)

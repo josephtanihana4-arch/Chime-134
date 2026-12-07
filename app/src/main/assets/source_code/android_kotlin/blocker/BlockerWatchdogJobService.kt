@@ -32,23 +32,20 @@ class BlockerWatchdogJobService : JobService() {
                 val repo = VaultRepository.getInstance(appContext)
                 repo.ensureSeeded()
                 val config = repo.securityPrefs.getConfig()
-                val hasAnyActiveLock = config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
-                if (hasAnyActiveLock && !config.isProtectionActive) {
+                if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
                     repo.securityPrefs.setProtectionActive(true)
                 }
                 val updated = repo.securityPrefs.getConfig()
-                if (updated.isProtectionActive || updated.hasActiveThreeMonthLock || updated.hasActiveCalAbleThreeMonthLock) {
-                    if (!BankingHostsBlockerEngine.getHostsFile(appContext).exists()) {
-                        val rules = repo.getAllForbiddenSiteRules() +
-                            updated.customBlockedUrls +
-                            updated.learnedBankPortals
-                        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(appContext, rules)
-                        repo.securityPrefs.recordHostsSyncStats(
-                            domainCount = syncStatus.uniqueDomainCount,
-                            entryCount = syncStatus.hostEntryCount,
-                            syncedAtMillis = syncStatus.lastSyncedMillis
-                        )
-                    }
+                if (updated.isProtectionActive || updated.hasActiveTwoYearLock) {
+                    val rules = repo.getAllForbiddenSiteRules() +
+                        updated.customBlockedUrls +
+                        updated.learnedBankPortals
+                    val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(appContext, rules)
+                    repo.securityPrefs.recordHostsSyncStats(
+                        domainCount = syncStatus.uniqueDomainCount,
+                        entryCount = syncStatus.hostEntryCount,
+                        syncedAtMillis = syncStatus.lastSyncedMillis
+                    )
                     repo.securityPrefs.record24x7Heartbeat()
                     if (!BlockerMonitorService.isRunning) {
                         BlockerMonitorService.start(appContext)
@@ -108,7 +105,7 @@ object WatchdogScheduler {
     fun scheduleImmediateRestartAlarm(context: Context, delayMs: Long = 1_500L) {
         val prefs = SecurityPrefs(context)
         val config = prefs.getConfig()
-        if (!config.isProtectionActive && !config.hasActiveThreeMonthLock && !config.hasActiveCalAbleThreeMonthLock) return
+        if (!config.isProtectionActive && !config.hasActiveTwoYearLock) return
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val restartIntent = Intent(context, BootCompletedReceiver::class.java).apply {

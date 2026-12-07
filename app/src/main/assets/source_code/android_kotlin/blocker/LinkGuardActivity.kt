@@ -3,7 +3,6 @@ package com.example.blocker
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import com.example.data.catalog.DomainListRegistry
 import com.example.data.repository.VaultRepository
 import com.example.security.SystemPermissionsHelper
 import kotlinx.coroutines.CoroutineScope
@@ -41,16 +40,15 @@ class LinkGuardActivity : ComponentActivity() {
         val repository = VaultRepository.getInstance(this)
         val config = repository.securityPrefs.getConfig()
         val host = WebBlockFilter.extractHostFromUrl(targetUrl)
-        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
+        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock
         val isShieldArmed = config.isProtectionActive ||
-            config.hasActiveThreeMonthLock ||
-            config.isUnlockForbiddenInThreeMonthUnit ||
-            config.hasActiveCalAbleThreeMonthLock ||
-            config.isCalAbleUnlockForbiddenInThreeMonthUnit
+            config.hasActiveTwoYearLock ||
+            config.isUnlockForbiddenInTwoYearUnit ||
+            config.hasActiveCalAbleSixMonthLock ||
+            config.isCalAbleUnlockForbiddenInSixMonthUnit
 
         activityScope.launch {
             val forbiddenSiteRules = withContext(Dispatchers.IO) {
-                DomainListRegistry.ensureLoaded(this@LinkGuardActivity)
                 repository.getAllForbiddenSiteRules()
             }
             val allBlockedRules = config.customBlockedUrls + config.learnedBankPortals + forbiddenSiteRules
@@ -103,9 +101,7 @@ class LinkGuardActivity : ComponentActivity() {
             var probedName: String? = null
 
             // Real-time internet bank portal exploration for unfamiliar domains
-            val isExplicitAllowlistedAiResume = WebBlockFilter.isAllowlistedAiResumeHost(host) ||
-                WebBlockFilter.isAllowlistedAiResumeUrl(targetUrl)
-            if (!isBlocked && !isExplicitAllowlistedAiResume && isShieldArmed && config.isOnlineBankingWebBlockerEnabled &&
+            if (!isBlocked && isShieldArmed && config.isOnlineBankingWebBlockerEnabled &&
                 host.isNotBlank() && !WebBlockFilter.isSafeCommonHost(host)
             ) {
                 val probedSite = withTimeoutOrNull(1_600L) {
@@ -132,8 +128,8 @@ class LinkGuardActivity : ComponentActivity() {
                     if (isCalAbleGovLink) {
                         repository.logSecurityEvent(
                             eventType = VaultRepository.EVENT_WEB_BLOCKED,
-                            title = "Blocked CalABLE / Gov Savings Portal (3-Month Lock)",
-                            detail = "Link Guard blocked $host ($targetUrl) under the recurring 3-month CalABLE & Government Savings lock cycle #${config.calAbleLockCycleNumber}.",
+                            title = "Blocked CalABLE / Gov Savings Portal (6-Month Lock)",
+                            detail = "Link Guard blocked $host ($targetUrl) under the recurring 6-month CalABLE & Government Savings lock cycle #${config.calAbleLockCycleNumber}.",
                             packageName = host
                         )
                     } else if (isBankingLogin && !isAiStudioLink) {

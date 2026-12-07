@@ -40,6 +40,12 @@ data class SystemProtectionStatus(
 
 object SystemPermissionsHelper {
 
+    sealed interface VpnPrepareCheck {
+        data object AlreadyPrepared : VpnPrepareCheck
+        data class NeedsConsent(val intent: Intent) : VpnPrepareCheck
+        data class Unsupported(val reason: String) : VpnPrepareCheck
+    }
+
     fun getStatus(context: Context): SystemProtectionStatus {
         return SystemProtectionStatus(
             usageStatsGranted = hasUsageStatsPermission(context),
@@ -51,10 +57,26 @@ object SystemPermissionsHelper {
         )
     }
 
+    fun checkVpnPreparation(context: Context): VpnPrepareCheck {
+        return try {
+            val intent = VpnService.prepare(context)
+            if (intent == null) {
+                VpnPrepareCheck.AlreadyPrepared
+            } else {
+                VpnPrepareCheck.NeedsConsent(intent)
+            }
+        } catch (t: Throwable) {
+            VpnPrepareCheck.Unsupported(
+                t.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Android VPN service is unavailable on this device/profile."
+            )
+        }
+    }
+
     fun isVpnPermissionGranted(context: Context): Boolean {
         return try {
             VpnService.prepare(context) == null
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
     }
@@ -62,8 +84,14 @@ object SystemPermissionsHelper {
     fun prepareVpnIntent(context: Context): Intent? {
         return try {
             VpnService.prepare(context)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
+        }
+    }
+
+    fun createVpnSettingsIntent(): Intent {
+        return Intent(Settings.ACTION_VPN_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
 
@@ -137,7 +165,7 @@ object SystemPermissionsHelper {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdminComponent(context))
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Activates uninstall protection so VaultLock cannot be uninstalled or deactivated during your 3-month lock (auto-locks per 3 months)."
+                "Activates uninstall protection so VaultLock cannot be uninstalled or deactivated during your 2-year lock (auto-locks per 2 years)."
             )
         }
     }

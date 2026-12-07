@@ -13,7 +13,6 @@ CATEGORY_LABELS = {
     "build_configs": "Build Configs",
     "firebase_configs": "Firebase Configs",
     "scripts": "Build & Deploy Scripts",
-    "registries": "20K Domain Registries",
     "docs": "Docs & Manifest",
 }
 
@@ -97,15 +96,13 @@ def main():
     copytree_clean("gradle/wrapper", os.path.join(build_dest, "gradle_wrapper"))
     print("✓ Embedded Gradle build configs, version catalogs & wrapper")
 
-    # 6. Firebase Configuration, Security Rules & Rules Tests
+    # 6. Firebase Configuration & Security Rules
     firebase_dest = os.path.join(assets_dir, "firebase_configs")
     os.makedirs(firebase_dest, exist_ok=True)
     copy_if_exists("firebase.json", os.path.join(firebase_dest, "firebase.json"))
     copy_if_exists("firestore.rules", os.path.join(firebase_dest, "firestore.rules"))
-    copy_if_exists("firestore.test.js", os.path.join(firebase_dest, "firestore.test.js"))
     copy_if_exists("firebase-blueprint.json", os.path.join(firebase_dest, "firebase-blueprint.json"))
-    copy_if_exists("app/google-services.json", os.path.join(firebase_dest, "google-services.json"))
-    print("✓ Embedded Firebase config, rules, tests & google-services.json")
+    print("✓ Embedded Firebase config & rules")
 
     # 7. Automation & Packaging Scripts
     copytree_clean("scripts", os.path.join(assets_dir, "scripts"))
@@ -120,10 +117,6 @@ def main():
     copy_if_exists("app/.gitignore", os.path.join(docs_dest, "app.gitignore"))
     copy_if_exists("metadata.json", os.path.join(assets_dir, "metadata.json"))
     print("✓ Embedded documentation & project metadata")
-
-    # 8b. 20,000 Blocked Banks & 20,000 Allowlisted AI Resume Domain Registries
-    copytree_clean("app/src/main/assets/registries", os.path.join(assets_dir, "registries"))
-    print("✓ Embedded 20,000 blocked bank domains & 20,000 AI resume allowlist registries")
 
     # 9. Generate Master Code Catalog & Manifest
     manifest_lines = []
@@ -145,25 +138,16 @@ def main():
             })
 
     files_list.sort(key=lambda item: item["path"])
-    total_bytes = sum(item["size"] for item in files_list)
-    vault_capacity_bytes = 2_684_354_560
-    vault_capacity_mb = 2560
     catalog = {
-        "title": "VaultLock All-Files-in-One APK Bundle (2.5 GB Download Store)",
+        "title": "VaultLock All-Files-in-One APK Bundle",
         "version": "4.0",
-        "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK + 2.5 GB Persistent Download Store",
-        "vaultCapacityBytes": vault_capacity_bytes,
-        "vaultCapacityMb": vault_capacity_mb,
-        "vaultSubdir": "code_vault_2_5gb",
-        "totalFiles": len(files_list),
-        "totalBytes": total_bytes,
+        "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK",
         "files": files_list,
     }
 
     with open(os.path.join(assets_dir, "CODE_MANIFEST.txt"), "w") as f:
-        f.write("# VaultLock All Project Files in APK Manifest (2.5 GB Download & Code Store)\n")
-        f.write(f"# Total Files: {len(manifest_lines)} | Total Bundle Bytes: {total_bytes}\n")
-        f.write(f"# Allocated On-Device Download & Code Store: {vault_capacity_mb} MB ({vault_capacity_bytes} bytes)\n\n")
+        f.write("# VaultLock All Project Files in APK Manifest\n")
+        f.write(f"# Total Files: {len(manifest_lines)}\n\n")
         f.write("\n".join(sorted(manifest_lines)) + "\n")
 
     with open(os.path.join(assets_dir, "CODE_CATALOG.json"), "w") as f:

@@ -10,9 +10,18 @@ import java.util.Calendar
 enum class PermissionSetupTarget {
     USAGE_ACCESS,
     OVERLAY,
-    DEVICE_ADMIN,
-    BATTERY_OPTIMIZATION,
-    DEFAULT_APPS
+    DEVICE_ADMIN
+}
+
+enum class DnsTransportMode(val wireValue: String, val displayLabel: String) {
+    IPV6_DOH_ONLY("ipv6_doh_only", "IPv6 + Encrypted DoH (No Legacy IPv4/DNS)"),
+    DUAL_STACK_DOH("dual_stack_doh", "Dual-Stack IPv6/IPv4 Tunnel + Encrypted DoH");
+
+    companion object {
+        fun fromWire(raw: String?): DnsTransportMode {
+            return entries.firstOrNull { it.wireValue == raw } ?: IPV6_DOH_ONLY
+        }
+    }
 }
 
 data class VaultSecurityConfig(
@@ -24,8 +33,8 @@ data class VaultSecurityConfig(
     val isAiStudioWebBlockerEnabled: Boolean = true,
     val isOnlineBankingWebBlockerEnabled: Boolean = true,
     val isCalAbleGovSavingsBlockerEnabled: Boolean = true,
-    val autoRelockEveryThreeMonths: Boolean = true,
-    val autoRelockCalAbleEveryThreeMonths: Boolean = true,
+    val autoRelockEveryTwoYears: Boolean = true,
+    val autoRelockCalAbleEverySixMonths: Boolean = true,
     val lockCycleNumber: Int = 1,
     val lockStartMillis: Long = 0L,
     val lockEndMillis: Long = 0L,
@@ -51,9 +60,9 @@ data class VaultSecurityConfig(
     val vpnDnsQueriesBlocked: Long = 0L,
     val lastBlockedDnsDomain: String = "",
     val lastBlockedDnsAtMillis: Long = 0L,
-    val paydayScheduleText: String = "Every Friday / 24-Hour Payday Lock",
-    val hourlyPayRateCents: Long = 2500L,
-    val paydayEpochMillis: Long = 0L
+    val dnsTransportMode: DnsTransportMode = DnsTransportMode.IPV6_DOH_ONLY,
+    val vpnBypassPackages: Set<String> = emptySet(),
+    val lastDnsUpstreamUsed: String = "DoH (cloudflare-dns.com / IPv6)"
 ) {
     companion object {
         val DEFAULT_BLOCKED_LOGIN_URLS: Set<String> = setOf("app.chime.com/login")
@@ -63,69 +72,55 @@ data class VaultSecurityConfig(
     val isDualPinConfigured: Boolean
         get() = isPinConfigured && isSeparateAppPinConfigured
 
-    val hasActiveThreeMonthLock: Boolean
+    val hasActiveTwoYearLock: Boolean
         get() = lockStartMillis > 0L && lockEndMillis > System.currentTimeMillis()
 
-    val isThreeMonthTermComplete: Boolean
+    val isTwoYearTermComplete: Boolean
         get() = lockEndMillis > 0L && System.currentTimeMillis() >= lockEndMillis
 
     /**
-     * During an active 3-month lock unit, unlocking blocked banking apps and uninstalling or
+     * During an active 2-year lock unit, unlocking blocked banking apps and uninstalling or
      * deactivating VaultLock itself are blocked, while installing apps remains allowed.
-     * Automatically re-locks every 3 months when [autoRelockEveryThreeMonths] is enabled.
+     * Automatically re-locks every 2 years when [autoRelockEveryTwoYears] is enabled.
      */
-    val isUnlockForbiddenInThreeMonthUnit: Boolean
-        get() = isPinConfigured && !isThreeMonthTermComplete
+    val isUnlockForbiddenInTwoYearUnit: Boolean
+        get() = isPinConfigured && !isTwoYearTermComplete
 
-    val hasActiveCalAbleThreeMonthLock: Boolean
+    val hasActiveCalAbleSixMonthLock: Boolean
         get() = calAbleLockStartMillis > 0L && calAbleLockEndMillis > System.currentTimeMillis()
 
-    val isCalAbleThreeMonthTermComplete: Boolean
+    val isCalAbleSixMonthTermComplete: Boolean
         get() = calAbleLockEndMillis > 0L && System.currentTimeMillis() >= calAbleLockEndMillis
 
     /**
-     * During an active 3-month lock unit, CalABLE & government savings apps and websites
-     * remain locked and auto-renew every 3 months when [autoRelockCalAbleEveryThreeMonths] is enabled.
+     * During an active 6-month lock unit, CalABLE & government savings apps and websites
+     * remain locked and auto-renew every 6 months when [autoRelockCalAbleEverySixMonths] is enabled.
      */
-    val isCalAbleUnlockForbiddenInThreeMonthUnit: Boolean
-        get() = isPinConfigured && !isCalAbleThreeMonthTermComplete
+    val isCalAbleUnlockForbiddenInSixMonthUnit: Boolean
+        get() = isPinConfigured && !isCalAbleSixMonthTermComplete
 
     val isOneTimePinConsumed: Boolean
-        get() = isUnlockForbiddenInThreeMonthUnit ||
+        get() = isUnlockForbiddenInTwoYearUnit ||
             (oneTimePinUsedAtMillis > 0L && lockStartMillis > 0L &&
-                oneTimePinUsedAtMillis >= lockStartMillis && !isThreeMonthTermComplete)
+                oneTimePinUsedAtMillis >= lockStartMillis && !isTwoYearTermComplete)
 
     val remainingPinUsesInCycle: Int
-        get() = if (isThreeMonthTermComplete) 1 else 0
+        get() = if (isTwoYearTermComplete) 1 else 0
 }
 
 /**
  * Persists two distinct salted PBKDF2 PINs (Vault Master Lock PIN + Separate In-App PIN),
- * real calendar 3-month self-lock timestamps, and lockout timers.
+ * recurring 2-year self-lock timestamps, and lockout timers.
  */
 class SecurityPrefs(context: Context) {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    @Volatile
-    private var cachedConfig: VaultSecurityConfig = readConfig()
-
-    private val _configFlow = MutableStateFlow(cachedConfig)
+    private val _configFlow = MutableStateFlow(readConfig())
     val configFlow: StateFlow<VaultSecurityConfig> = _configFlow.asStateFlow()
 
-    // Keep strong reference because SharedPreferences stores listeners in a WeakHashMap
-    private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        val latest = readConfig()
-        cachedConfig = latest
-        _configFlow.value = latest
-    }
-
-    init {
-        prefs.registerOnSharedPreferenceChangeListener(prefsChangeListener)
-    }
-
-    fun getConfig(): VaultSecurityConfig = cachedConfig
+    fun getConfig(): VaultSecurityConfig = readConfig()
 
     fun isPinConfigured(): Boolean {
         return !prefs.getString(KEY_PIN_HASH, null).isNullOrBlank() &&
@@ -306,19 +301,18 @@ class SecurityPrefs(context: Context) {
         }
     }
 
-    fun startPaydayHourlyCommitment(
-        paydayScheduleText: String = "Every Friday / 24-Hour Payday",
-        hourlyPayRateCents: Long = 2500L,
+    fun startTwoYearCommitment(
         savingsGoalCents: Long = 0L,
         startTimeMillis: Long = System.currentTimeMillis()
     ) {
-        val payCycleEnd = add24Hours(startTimeMillis)
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = startTimeMillis
+            add(Calendar.YEAR, 2)
+        }
+        val sixMonthEnd = addSixMonths(startTimeMillis)
         prefs.edit()
             .putLong(KEY_LOCK_START, startTimeMillis)
-            .putLong(KEY_LOCK_END, payCycleEnd)
-            .putString(KEY_PAYDAY_SCHEDULE, paydayScheduleText)
-            .putLong(KEY_HOURLY_PAY_CENTS, hourlyPayRateCents.coerceAtLeast(0L))
-            .putLong(KEY_PAYDAY_EPOCH, startTimeMillis)
+            .putLong(KEY_LOCK_END, cal.timeInMillis)
             .putLong(KEY_SAVINGS_GOAL_CENTS, savingsGoalCents.coerceAtLeast(0L))
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
@@ -326,60 +320,53 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_3M, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
+            .putBoolean(KEY_AUTO_RELOCK_2Y, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
             .putInt(KEY_LOCK_CYCLE_NUMBER, 1)
             .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1)
             .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
-            .putLong(KEY_CALABLE_LOCK_END, payCycleEnd)
+            .putLong(KEY_CALABLE_LOCK_END, sixMonthEnd)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
             .apply()
         emitUpdate()
     }
 
-    fun startThreeMonthCommitment(
-        savingsGoalCents: Long = 0L,
-        startTimeMillis: Long = System.currentTimeMillis()
-    ) {
-        startPaydayHourlyCommitment("Every Friday / 24-Hour Payday", 2500L, savingsGoalCents, startTimeMillis)
-    }
-
-    fun startThreeMonthCalAbleCommitment(startTimeMillis: Long = System.currentTimeMillis()) {
-        val calAbleEnd = add24Hours(startTimeMillis)
+    fun startSixMonthCalAbleCommitment(startTimeMillis: Long = System.currentTimeMillis()) {
+        val calAbleEnd = addSixMonths(startTimeMillis)
         prefs.edit()
             .putLong(KEY_CALABLE_LOCK_START, startTimeMillis)
             .putLong(KEY_CALABLE_LOCK_END, calAbleEnd)
             .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .apply()
         emitUpdate()
     }
 
-    fun ensureThreeMonthCalAbleCycleInitializedIfArmed(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    fun ensureSixMonthCalAbleCycleInitializedIfArmed(nowMillis: Long = System.currentTimeMillis()): Boolean {
         val config = readConfig()
         if (!config.isPinConfigured || !config.isCalAbleGovSavingsBlockerEnabled) return false
         if (config.calAbleLockStartMillis > 0L && config.calAbleLockEndMillis > 0L) return false
-        startThreeMonthCalAbleCommitment(startTimeMillis = nowMillis)
+        startSixMonthCalAbleCommitment(startTimeMillis = nowMillis)
         return true
     }
 
     /**
-     * Automatically re-locks CalABLE & Government Savings portals/apps into the next 3-month
-     * cycle unit when the current 3-month term expires and [autoRelockCalAbleEveryThreeMonths] is enabled.
+     * Automatically re-locks CalABLE & Government Savings portals/apps into the next 6-month
+     * cycle unit when the current 6-month term expires and [autoRelockCalAbleEverySixMonths] is enabled.
      */
-    fun checkAndRolloverCalAbleThreeMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
+    fun checkAndRolloverCalAbleSixMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
         val config = readConfig()
-        if (!config.isPinConfigured || !config.autoRelockCalAbleEveryThreeMonths) return null
+        if (!config.isPinConfigured || !config.autoRelockCalAbleEverySixMonths) return null
         if (config.calAbleLockEndMillis <= 0L || nowMillis < config.calAbleLockEndMillis) return null
 
         var cycleStart = config.calAbleLockEndMillis
-        var cycleEnd = add24Hours(cycleStart)
+        var cycleEnd = addSixMonths(cycleStart)
         var cycleNum = config.calAbleLockCycleNumber + 1
         while (cycleEnd <= nowMillis) {
             cycleStart = cycleEnd
-            cycleEnd = add24Hours(cycleStart)
+            cycleEnd = addSixMonths(cycleStart)
             cycleNum += 1
         }
 
@@ -388,7 +375,7 @@ class SecurityPrefs(context: Context) {
             .putLong(KEY_CALABLE_LOCK_END, cycleEnd)
             .putInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, cycleNum)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .apply()
         emitUpdate()
@@ -396,21 +383,21 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Automatically re-locks VaultLock into the next 24-hour pay cycle when the current
-     * term expires and autoRelockEveryThreeMonths is enabled.
+     * Automatically re-locks VaultLock into the next 2-year cycle when the current
+     * 2-year term expires and autoRelockEveryTwoYears is enabled.
      * Returns the new cycle number if a rollover occurred, or null otherwise.
      */
-    fun checkAndRolloverThreeMonthCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
+    fun checkAndRolloverTwoYearCycleIfNeeded(nowMillis: Long = System.currentTimeMillis()): Int? {
         val config = readConfig()
-        if (!config.isPinConfigured || !config.autoRelockEveryThreeMonths) return null
+        if (!config.isPinConfigured || !config.autoRelockEveryTwoYears) return null
         if (config.lockEndMillis <= 0L || nowMillis < config.lockEndMillis) return null
 
         var cycleStart = config.lockEndMillis
-        var cycleEnd = add24Hours(cycleStart)
+        var cycleEnd = addTwoYears(cycleStart)
         var cycleNum = config.lockCycleNumber + 1
         while (cycleEnd <= nowMillis) {
             cycleStart = cycleEnd
-            cycleEnd = add24Hours(cycleStart)
+            cycleEnd = addTwoYears(cycleStart)
             cycleNum += 1
         }
 
@@ -429,7 +416,7 @@ class SecurityPrefs(context: Context) {
         return cycleNum
     }
 
-    fun startNextThreeMonthPinCycle(
+    fun startNextTwoYearPinCycle(
         newMasterPin: String,
         newSeparateAppPin: String,
         startTimeMillis: Long = System.currentTimeMillis()
@@ -438,14 +425,17 @@ class SecurityPrefs(context: Context) {
         val masterHashed = PinHasher.hashPin(newMasterPin)
         val appHashed = PinHasher.hashPin(newSeparateAppPin)
         val currentCycle = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1)
-        val payCycleEnd = add24Hours(startTimeMillis)
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = startTimeMillis
+            add(Calendar.YEAR, 2)
+        }
         prefs.edit()
             .putString(KEY_PIN_HASH, masterHashed.hashBase64)
             .putString(KEY_PIN_SALT, masterHashed.saltBase64)
             .putString(KEY_APP_PIN_HASH, appHashed.hashBase64)
             .putString(KEY_APP_PIN_SALT, appHashed.saltBase64)
             .putLong(KEY_LOCK_START, startTimeMillis)
-            .putLong(KEY_LOCK_END, payCycleEnd)
+            .putLong(KEY_LOCK_END, cal.timeInMillis)
             .putInt(KEY_LOCK_CYCLE_NUMBER, currentCycle + 1)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
@@ -470,10 +460,10 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Prevents making the VaultLock APK inactive while a 3-month lock term is active.
+     * Prevents making the VaultLock APK inactive while a 2-year lock term is active.
      */
     fun setProtectionActive(active: Boolean): Boolean {
-        if (!active && readConfig().hasActiveThreeMonthLock) {
+        if (!active && readConfig().hasActiveTwoYearLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_PROTECTION_ACTIVE, active).apply()
@@ -482,7 +472,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setTamperGuardEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveThreeMonthLock) {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_TAMPER_GUARD, enabled).apply()
@@ -497,7 +487,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setAiStudioWebBlockerEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveThreeMonthLock) {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, enabled).apply()
@@ -506,7 +496,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setOnlineBankingWebBlockerEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveThreeMonthLock) {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, enabled).apply()
@@ -515,7 +505,7 @@ class SecurityPrefs(context: Context) {
     }
 
     fun setVpnDnsBlockerEnabled(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveThreeMonthLock) {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
             return false
         }
         prefs.edit().putBoolean(KEY_VPN_DNS_BLOCKER_ENABLED, enabled).apply()
@@ -523,18 +513,18 @@ class SecurityPrefs(context: Context) {
         return true
     }
 
-    fun setAutoRelockEveryThreeMonths(enabled: Boolean): Boolean {
-        if (!enabled && readConfig().hasActiveThreeMonthLock) {
+    fun setAutoRelockEveryTwoYears(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
             return false
         }
-        prefs.edit().putBoolean(KEY_AUTO_RELOCK_3M, enabled).apply()
+        prefs.edit().putBoolean(KEY_AUTO_RELOCK_2Y, enabled).apply()
         emitUpdate()
         return true
     }
 
     fun setCalAbleGovSavingsBlockerEnabled(enabled: Boolean): Boolean {
         val cfg = readConfig()
-        if (!enabled && (cfg.hasActiveCalAbleThreeMonthLock || cfg.hasActiveThreeMonthLock)) {
+        if (!enabled && (cfg.hasActiveCalAbleSixMonthLock || cfg.hasActiveTwoYearLock)) {
             return false
         }
         prefs.edit().putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, enabled).apply()
@@ -542,20 +532,20 @@ class SecurityPrefs(context: Context) {
         return true
     }
 
-    fun setAutoRelockCalAbleEveryThreeMonths(enabled: Boolean): Boolean {
+    fun setAutoRelockCalAbleEverySixMonths(enabled: Boolean): Boolean {
         val cfg = readConfig()
-        if (!enabled && (cfg.hasActiveCalAbleThreeMonthLock || cfg.hasActiveThreeMonthLock)) {
+        if (!enabled && (cfg.hasActiveCalAbleSixMonthLock || cfg.hasActiveTwoYearLock)) {
             return false
         }
-        prefs.edit().putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, enabled).apply()
+        prefs.edit().putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, enabled).apply()
         emitUpdate()
         return true
     }
 
-    fun extendLockByThreeMonths() {
+    fun extendLockByTwoYears() {
         val now = System.currentTimeMillis()
         val base = maxOf(now, prefs.getLong(KEY_LOCK_END, now))
-        val newEnd = add24Hours(base)
+        val newEnd = addTwoYears(base)
         if (prefs.getLong(KEY_LOCK_START, 0L) == 0L) {
             prefs.edit().putLong(KEY_LOCK_START, now).apply()
         }
@@ -566,17 +556,17 @@ class SecurityPrefs(context: Context) {
         emitUpdate()
     }
 
-    fun extendCalAbleLockByThreeMonths() {
+    fun extendCalAbleLockBySixMonths() {
         val now = System.currentTimeMillis()
         val base = maxOf(now, prefs.getLong(KEY_CALABLE_LOCK_END, now))
-        val newEnd = add24Hours(base)
+        val newEnd = addSixMonths(base)
         if (prefs.getLong(KEY_CALABLE_LOCK_START, 0L) == 0L) {
             prefs.edit().putLong(KEY_CALABLE_LOCK_START, now).apply()
         }
         prefs.edit()
             .putLong(KEY_CALABLE_LOCK_END, newEnd)
             .putBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true)
-            .putBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
+            .putBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .apply()
         emitUpdate()
@@ -584,13 +574,13 @@ class SecurityPrefs(context: Context) {
 
     /**
      * Settings grace window is ONLY allowed during initial OS permission onboarding
-     * (before all 4 core layers are active) or after the 3-month lock completes.
-     * It is forbidden once an active 3-month lock has all protections armed so Settings
+     * (before all 4 core layers are active) or after the 2-year lock completes.
+     * It is forbidden once an active 2-year lock has all protections armed so Settings
      * uninstaller / App Info / Force Stop cannot be opened.
      */
     fun grantSettingsGraceWindow(durationMillis: Long = 45_000L, forceOnboardingSetup: Boolean = false): Boolean {
         val config = readConfig()
-        if (config.hasActiveThreeMonthLock && !forceOnboardingSetup) {
+        if (config.hasActiveTwoYearLock && !forceOnboardingSetup) {
             return false
         }
         prefs.edit()
@@ -630,17 +620,15 @@ class SecurityPrefs(context: Context) {
         return prefs.getLong(KEY_SETTINGS_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
 
-    fun grantSoftwareUpdateGraceWindow(durationMillis: Long = FOREVER_SETTINGS_SESSION_MS) {
+    fun grantSoftwareUpdateGraceWindow(durationMillis: Long = 180_000L) {
         prefs.edit()
             .putLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
-            .putBoolean(KEY_SOFTWARE_UPDATE_SESSION_ACTIVE, true)
             .apply()
     }
 
     fun revokeSoftwareUpdateGraceWindow() {
         prefs.edit()
             .putLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, 0L)
-            .putBoolean(KEY_SOFTWARE_UPDATE_SESSION_ACTIVE, false)
             .apply()
     }
 
@@ -648,30 +636,20 @@ class SecurityPrefs(context: Context) {
         return prefs.getLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
 
-    fun isSoftwareUpdateSessionActive(): Boolean {
-        return prefs.getBoolean(KEY_SOFTWARE_UPDATE_SESSION_ACTIVE, false) || isInSoftwareUpdateGraceWindow()
-    }
-
-    fun grantBluetoothGraceWindow(durationMillis: Long = FOREVER_SETTINGS_SESSION_MS) {
+    fun grantBluetoothGraceWindow(durationMillis: Long = 180_000L) {
         prefs.edit()
             .putLong(KEY_BLUETOOTH_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
-            .putBoolean(KEY_BLUETOOTH_SESSION_ACTIVE, true)
             .apply()
     }
 
     fun revokeBluetoothGraceWindow() {
         prefs.edit()
             .putLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L)
-            .putBoolean(KEY_BLUETOOTH_SESSION_ACTIVE, false)
             .apply()
     }
 
     fun isInBluetoothGraceWindow(): Boolean {
         return prefs.getLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L) > System.currentTimeMillis()
-    }
-
-    fun isBluetoothSessionActive(): Boolean {
-        return prefs.getBoolean(KEY_BLUETOOTH_SESSION_ACTIVE, false) || isInBluetoothGraceWindow()
     }
 
     /**
@@ -697,15 +675,15 @@ class SecurityPrefs(context: Context) {
     }
 
     /**
-     * Temporary app overrides are strictly blocked during the 3-month lock unit
-     * and during the 3-month CalABLE & government savings lock unit.
+     * Temporary app overrides are strictly blocked during the 2-year lock unit
+     * and during the 6-month CalABLE & government savings lock unit.
      */
     fun grantTempAppOverride(packageName: String, durationMillis: Long = 90_000L): Boolean {
         val cfg = readConfig()
-        if (cfg.hasActiveThreeMonthLock) {
+        if (cfg.hasActiveTwoYearLock) {
             return false
         }
-        if (cfg.hasActiveCalAbleThreeMonthLock &&
+        if (cfg.hasActiveCalAbleSixMonthLock &&
             com.example.data.catalog.BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(packageName, packageName)
         ) {
             return false
@@ -719,8 +697,8 @@ class SecurityPrefs(context: Context) {
 
     fun isTempAppOverrideActive(packageName: String): Boolean {
         val cfg = readConfig()
-        if (cfg.hasActiveThreeMonthLock) return false
-        if (cfg.hasActiveCalAbleThreeMonthLock &&
+        if (cfg.hasActiveTwoYearLock) return false
+        if (cfg.hasActiveCalAbleSixMonthLock &&
             com.example.data.catalog.BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp(packageName, packageName)
         ) {
             return false
@@ -837,27 +815,6 @@ class SecurityPrefs(context: Context) {
         return normalized
     }
 
-    fun addCustomBlockedUrlsBatch(rawUrls: Collection<String>): Int {
-        if (rawUrls.isEmpty()) return 0
-        val current = getCustomBlockedUrls()
-        val updated = current.toMutableSet()
-        var added = 0
-        for (rawUrl in rawUrls) {
-            val normalized = rawUrl.trim().lowercase()
-                .substringAfter("://")
-                .substringBefore('#')
-                .trimEnd('/')
-            if (normalized.isNotBlank() && normalized.contains('.') && updated.add(normalized)) {
-                added++
-            }
-        }
-        if (added > 0) {
-            prefs.edit().putStringSet(KEY_CUSTOM_BLOCKED_URLS, updated).apply()
-            emitUpdate()
-        }
-        return added
-    }
-
     fun record24x7Heartbeat(timestampMillis: Long = System.currentTimeMillis()) {
         prefs.edit().putLong(KEY_LAST_24_7_HEARTBEAT, timestampMillis).apply()
         emitUpdate()
@@ -880,7 +837,8 @@ class SecurityPrefs(context: Context) {
         handledCount: Long,
         blockedCount: Long,
         lastBlockedDomain: String? = null,
-        lastBlockedAtMillis: Long? = null
+        lastBlockedAtMillis: Long? = null,
+        lastUpstreamUsed: String? = null
     ) {
         val editor = prefs.edit()
             .putLong(KEY_VPN_DNS_HANDLED, handledCount.coerceAtLeast(0L))
@@ -891,59 +849,99 @@ class SecurityPrefs(context: Context) {
         if (lastBlockedAtMillis != null && lastBlockedAtMillis > 0L) {
             editor.putLong(KEY_VPN_LAST_BLOCKED_AT, lastBlockedAtMillis)
         }
+        if (!lastUpstreamUsed.isNullOrBlank()) {
+            editor.putString(KEY_VPN_LAST_UPSTREAM_USED, lastUpstreamUsed.trim())
+        }
         editor.apply()
         emitUpdate()
     }
 
-    private fun add24Hours(timeMillis: Long): Long {
-        return timeMillis + 24L * 60L * 60L * 1000L
+    fun getDnsTransportMode(): DnsTransportMode {
+        return DnsTransportMode.fromWire(prefs.getString(KEY_DNS_TRANSPORT_MODE, null))
+    }
+
+    fun setDnsTransportMode(mode: DnsTransportMode) {
+        prefs.edit().putString(KEY_DNS_TRANSPORT_MODE, mode.wireValue).apply()
+        emitUpdate()
+    }
+
+    fun canPackageBypassVpn(
+        packageName: String,
+        displayName: String = packageName,
+        isKnownBlockedInDb: Boolean = false
+    ): Boolean {
+        val cleanPkg = packageName.trim()
+        if (cleanPkg.isBlank()) return false
+        if (isKnownBlockedInDb) return false
+        val catalog = com.example.data.catalog.BankingAppCatalog
+        if (catalog.knownBankingApps.any { it.packageName.equals(cleanPkg, ignoreCase = true) }) {
+            return false
+        }
+        if (catalog.isProtectedSettingsPackage(cleanPkg)) return false
+        if (catalog.isLikelyBankOrMailApp(cleanPkg, displayName, learnedHabitTerms = getLearnedHabitTerms())) {
+            return false
+        }
+        if (catalog.isLikelyCalAbleOrGovSavingsApp(cleanPkg, displayName)) return false
+        if (catalog.isLikelyAiBuilderApp(cleanPkg, displayName)) return false
+        return true
+    }
+
+    fun getVpnBypassPackages(): Set<String> {
+        val raw = prefs.getStringSet(KEY_VPN_BYPASS_PACKAGES, null).orEmpty()
+        return raw.map { it.trim() }
+            .filter { it.isNotBlank() && canPackageBypassVpn(it, it) }
+            .toSet()
+    }
+
+    fun addVpnBypassPackage(
+        packageName: String,
+        displayName: String = packageName,
+        isKnownBlockedInDb: Boolean = false
+    ): Boolean {
+        val cleanPkg = packageName.trim()
+        if (!canPackageBypassVpn(cleanPkg, displayName, isKnownBlockedInDb)) {
+            return false
+        }
+        val updated = getVpnBypassPackages().toMutableSet().apply { add(cleanPkg) }
+        prefs.edit().putStringSet(KEY_VPN_BYPASS_PACKAGES, updated).apply()
+        emitUpdate()
+        return true
+    }
+
+    fun removeVpnBypassPackage(packageName: String) {
+        val cleanPkg = packageName.trim()
+        val updated = getVpnBypassPackages().toMutableSet().apply { remove(cleanPkg) }
+        prefs.edit().putStringSet(KEY_VPN_BYPASS_PACKAGES, updated).apply()
+        emitUpdate()
+    }
+
+    fun setVpnBypassPackages(packages: Set<String>) {
+        val sanitized = packages.map { it.trim() }
+            .filter { it.isNotBlank() && canPackageBypassVpn(it, it) }
+            .toSet()
+        prefs.edit().putStringSet(KEY_VPN_BYPASS_PACKAGES, sanitized).apply()
+        emitUpdate()
+    }
+
+    private fun addTwoYears(timeMillis: Long): Long {
+        return Calendar.getInstance().apply {
+            this.timeInMillis = timeMillis
+            add(Calendar.YEAR, 2)
+        }.timeInMillis
+    }
+
+    private fun addSixMonths(timeMillis: Long): Long {
+        return Calendar.getInstance().apply {
+            this.timeInMillis = timeMillis
+            add(Calendar.MONTH, 6)
+        }.timeInMillis
     }
 
     private fun emitUpdate() {
-        val latest = readConfig()
-        cachedConfig = latest
-        _configFlow.value = latest
+        _configFlow.value = readConfig()
     }
 
     private fun readConfig(): VaultSecurityConfig {
-        val lockStart = prefs.getLong(KEY_LOCK_START, 0L)
-        var lockEnd = prefs.getLong(KEY_LOCK_END, 0L)
-        val calAbleStart = prefs.getLong(KEY_CALABLE_LOCK_START, 0L)
-        var calAbleEnd = prefs.getLong(KEY_CALABLE_LOCK_END, 0L)
-
-        var migrated = false
-        val edit = prefs.edit()
-        if (lockStart > 0L && lockEnd > 0L && !prefs.getBoolean(KEY_TERM_MIGRATED_3M, false)) {
-            val maxPaydayEnd = add24Hours(lockStart)
-            if (lockEnd > maxPaydayEnd) {
-                lockEnd = maxPaydayEnd
-                edit.putLong(KEY_LOCK_END, lockEnd)
-            }
-            migrated = true
-        }
-        if (calAbleStart > 0L && calAbleEnd > 0L && !prefs.getBoolean(KEY_TERM_MIGRATED_3M, false)) {
-            val maxCalAbleEnd = add24Hours(calAbleStart)
-            if (calAbleEnd > maxCalAbleEnd) {
-                calAbleEnd = maxCalAbleEnd
-                edit.putLong(KEY_CALABLE_LOCK_END, calAbleEnd)
-            }
-            migrated = true
-        }
-        if (migrated) {
-            edit.putBoolean(KEY_TERM_MIGRATED_3M, true).apply()
-        }
-
-        val autoRelockMain = if (prefs.contains(KEY_AUTO_RELOCK_3M)) {
-            prefs.getBoolean(KEY_AUTO_RELOCK_3M, true)
-        } else {
-            prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true)
-        }
-        val autoRelockCalAble = if (prefs.contains(KEY_AUTO_RELOCK_CALABLE_3M)) {
-            prefs.getBoolean(KEY_AUTO_RELOCK_CALABLE_3M, true)
-        } else {
-            prefs.getBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true)
-        }
-
         return VaultSecurityConfig(
             isPinConfigured = isPinConfigured(),
             isSeparateAppPinConfigured = isSeparateAppPinConfigured(),
@@ -953,14 +951,14 @@ class SecurityPrefs(context: Context) {
             isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true),
             isOnlineBankingWebBlockerEnabled = prefs.getBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true),
             isCalAbleGovSavingsBlockerEnabled = prefs.getBoolean(KEY_CALABLE_GOV_SAVINGS_BLOCKER, true),
-            autoRelockEveryThreeMonths = autoRelockMain,
-            autoRelockCalAbleEveryThreeMonths = autoRelockCalAble,
+            autoRelockEveryTwoYears = prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true),
+            autoRelockCalAbleEverySixMonths = prefs.getBoolean(KEY_AUTO_RELOCK_CALABLE_6M, true),
             lockCycleNumber = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1),
-            lockStartMillis = lockStart,
-            lockEndMillis = lockEnd,
+            lockStartMillis = prefs.getLong(KEY_LOCK_START, 0L),
+            lockEndMillis = prefs.getLong(KEY_LOCK_END, 0L),
             calAbleLockCycleNumber = prefs.getInt(KEY_CALABLE_LOCK_CYCLE_NUMBER, 1),
-            calAbleLockStartMillis = calAbleStart,
-            calAbleLockEndMillis = calAbleEnd,
+            calAbleLockStartMillis = prefs.getLong(KEY_CALABLE_LOCK_START, 0L),
+            calAbleLockEndMillis = prefs.getLong(KEY_CALABLE_LOCK_END, 0L),
             savingsGoalCents = prefs.getLong(KEY_SAVINGS_GOAL_CENTS, 0L),
             failedPinAttempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0),
             lockoutUntilMillis = prefs.getLong(KEY_LOCKOUT_UNTIL, 0L),
@@ -980,9 +978,10 @@ class SecurityPrefs(context: Context) {
             vpnDnsQueriesBlocked = prefs.getLong(KEY_VPN_DNS_BLOCKED, 0L),
             lastBlockedDnsDomain = prefs.getString(KEY_VPN_LAST_BLOCKED_DOMAIN, null).orEmpty(),
             lastBlockedDnsAtMillis = prefs.getLong(KEY_VPN_LAST_BLOCKED_AT, 0L),
-            paydayScheduleText = prefs.getString(KEY_PAYDAY_SCHEDULE, "Every Friday / 24-Hour Payday").orEmpty(),
-            hourlyPayRateCents = prefs.getLong(KEY_HOURLY_PAY_CENTS, 2500L),
-            paydayEpochMillis = prefs.getLong(KEY_PAYDAY_EPOCH, 0L)
+            dnsTransportMode = getDnsTransportMode(),
+            vpnBypassPackages = getVpnBypassPackages(),
+            lastDnsUpstreamUsed = prefs.getString(KEY_VPN_LAST_UPSTREAM_USED, null)
+                ?: "DoH (cloudflare-dns.com / IPv6)"
         )
     }
 
@@ -998,11 +997,8 @@ class SecurityPrefs(context: Context) {
         private const val KEY_AI_STUDIO_WEB_BLOCKER = "ai_studio_web_blocker_enabled"
         private const val KEY_ONLINE_BANKING_WEB_BLOCKER = "online_banking_web_blocker_enabled"
         private const val KEY_CALABLE_GOV_SAVINGS_BLOCKER = "calable_gov_savings_blocker_enabled"
-        private const val KEY_AUTO_RELOCK_3M = "auto_relock_every_3_months"
-        private const val KEY_AUTO_RELOCK_CALABLE_3M = "auto_relock_calable_every_3_months"
         private const val KEY_AUTO_RELOCK_2Y = "auto_relock_every_2_years"
         private const val KEY_AUTO_RELOCK_CALABLE_6M = "auto_relock_calable_every_6_months"
-        private const val KEY_TERM_MIGRATED_3M = "term_migrated_to_3_months"
         private const val KEY_LOCK_CYCLE_NUMBER = "lock_cycle_number"
         private const val KEY_LOCK_START = "lock_start_millis"
         private const val KEY_LOCK_END = "lock_end_millis"
@@ -1017,10 +1013,7 @@ class SecurityPrefs(context: Context) {
         private const val KEY_SETTINGS_GRACE_UNTIL = "settings_grace_until_millis"
         private const val KEY_SETTINGS_GRACE_TARGET = "settings_grace_target"
         private const val KEY_SOFTWARE_UPDATE_GRACE_UNTIL = "software_update_grace_until_millis"
-        private const val KEY_SOFTWARE_UPDATE_SESSION_ACTIVE = "software_update_session_active"
         private const val KEY_BLUETOOTH_GRACE_UNTIL = "bluetooth_grace_until_millis"
-        private const val KEY_BLUETOOTH_SESSION_ACTIVE = "bluetooth_session_active"
-        private const val FOREVER_SETTINGS_SESSION_MS = 100L * 365L * 24L * 60L * 60L * 1000L
         private const val KEY_OTHER_APP_UNINSTALL_GRACE_UNTIL = "other_app_uninstall_grace_until_millis"
         private const val KEY_TEMP_OVERRIDE_PKG = "temp_override_pkg"
         private const val KEY_TEMP_OVERRIDE_UNTIL = "temp_override_until"
@@ -1039,9 +1032,9 @@ class SecurityPrefs(context: Context) {
         private const val KEY_VPN_DNS_BLOCKED = "vpn_dns_blocked"
         private const val KEY_VPN_LAST_BLOCKED_DOMAIN = "vpn_last_blocked_domain"
         private const val KEY_VPN_LAST_BLOCKED_AT = "vpn_last_blocked_at_millis"
-        private const val KEY_PAYDAY_SCHEDULE = "payday_schedule_text"
-        private const val KEY_HOURLY_PAY_CENTS = "hourly_pay_rate_cents"
-        private const val KEY_PAYDAY_EPOCH = "payday_epoch_millis"
+        private const val KEY_DNS_TRANSPORT_MODE = "dns_transport_mode"
+        private const val KEY_VPN_BYPASS_PACKAGES = "vpn_bypass_packages"
+        private const val KEY_VPN_LAST_UPSTREAM_USED = "vpn_last_upstream_used"
         private const val MAX_ATTEMPTS_BEFORE_COOLDOWN = 5
     }
 }

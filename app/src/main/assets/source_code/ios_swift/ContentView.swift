@@ -3,10 +3,6 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var securityManager: SecurityManager
     @EnvironmentObject var capitalManager: CapitalManager
-    @EnvironmentObject var networkMonitor: NetworkAndLocationMonitor
-    @EnvironmentObject var codeStore: PersistentCodeStoreManager
-    @EnvironmentObject var cloudSync: FirebaseCloudSyncManager
-
     @State private var selectedTab: Int = 0
 
     private let gold = Color(red: 212/255, green: 175/255, blue: 55/255)
@@ -22,7 +18,7 @@ struct ContentView: View {
 
             BlockedAppsView()
                 .tabItem {
-                    Label("Blocklist", systemImage: "lock.shield.fill")
+                    Label("Blocked Apps", systemImage: "lock.shield.fill")
                 }
                 .tag(1)
 
@@ -31,22 +27,8 @@ struct ContentView: View {
                     Label("Security", systemImage: "shield.checkered")
                 }
                 .tag(2)
-
-            GamesAndSafeHubView()
-                .tabItem {
-                    Label("Games & Hub", systemImage: "gamecontroller.fill")
-                }
-                .tag(3)
         }
         .accentColor(gold)
         .background(darkBg.edgesIgnoringSafeArea(.all))
-        .sheet(isPresented: Binding(
-            get: { !securityManager.isStartupConsentAccepted },
-            set: { _ in }
-        )) {
-            StartupConsentModalView()
-                .environmentObject(securityManager)
-                .environmentObject(networkMonitor)
-        }
     }
 }

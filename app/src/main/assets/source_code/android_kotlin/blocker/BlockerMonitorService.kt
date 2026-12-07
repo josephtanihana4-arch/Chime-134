@@ -67,11 +67,6 @@ class BlockerMonitorService : Service() {
     private var lastClipboardText: String = ""
     private var clipboardBaselineCaptured: Boolean = false
     private var clipboardListener: ClipboardManager.OnPrimaryClipChangedListener? = null
-    private var lastUsageStatsFallbackMillis: Long = 0L
-    private var lastUsagePermCheckMillis: Long = 0L
-    private var lastPeriodicHousekeepingMillis: Long = 0L
-    @Volatile
-    private var lastSyncedHostsSignature: String = ""
 
     override fun onCreate() {
         super.onCreate()
@@ -115,19 +110,24 @@ class BlockerMonitorService : Service() {
             addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
-        ContextCompat.registerReceiver(
-            this,
-            receiver,
-            filter,
-            ContextCompat.RECEIVER_EXPORTED
-        )
-        installReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            installReceiver = receiver
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureNotificationChannel()
+        startAsForeground(buildNotification(isReady = SystemPermissionsHelper.hasUsageStatsPermission(this)))
+
         val prefs = repository.securityPrefs
         val config = prefs.getConfig()
-        val hasAnyActiveLock = config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
+        val hasAnyActiveLock = config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
         if (hasAnyActiveLock && !config.isProtectionActive) {
             prefs.setProtectionActive(true)
         }
@@ -169,7 +169,7 @@ class BlockerMonitorService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val config = repository.securityPrefs.getConfig()
-        if (config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock || config.isProtectionActive) {
+        if (config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock || config.isProtectionActive) {
             WatchdogScheduler.scheduleImmediateRestartAlarm(applicationContext)
             WatchdogScheduler.ensure24x7WatchdogScheduled(applicationContext)
             start(applicationContext)
@@ -177,41 +177,17 @@ class BlockerMonitorService : Service() {
     }
 
     private fun startAsForeground(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         }
-    }
-
-    private suspend fun syncHostsIfRulesChanged(
-        rules: Set<String>,
-        config: com.example.security.VaultSecurityConfig,
-        forceIfMissing: Boolean = false
-    ) {
-        val includeCalAble = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
-        val mergedRules = rules + config.customBlockedUrls + config.learnedBankPortals
-        val signature = "${config.isAiStudioWebBlockerEnabled}|$includeCalAble|${mergedRules.size}|${mergedRules.hashCode()}"
-        val fileExists = BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
-        if (signature == lastSyncedHostsSignature && (!forceIfMissing || fileExists)) {
-            return
-        }
-        val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
-            context = this@BlockerMonitorService,
-            extraRules = mergedRules,
-            includeAiDomains = config.isAiStudioWebBlockerEnabled,
-            includeCalAbleGovSavings = includeCalAble
-        )
-        lastSyncedHostsSignature = signature
-        repository.securityPrefs.recordHostsSyncStats(
-            domainCount = syncStatus.uniqueDomainCount,
-            entryCount = syncStatus.hostEntryCount,
-            syncedAtMillis = syncStatus.lastSyncedMillis
-        )
     }
 
     private fun startMonitoringLoop() {
@@ -230,10 +206,18 @@ class BlockerMonitorService : Service() {
             launch {
                 repository.forbiddenSiteRules.collect { rules ->
                     cachedForbiddenSiteRules = rules.toSet()
-                    syncHostsIfRulesChanged(
-                        rules = cachedForbiddenSiteRules,
-                        config = repository.securityPrefs.getConfig(),
-                        forceIfMissing = true
+                    val cfg = repository.securityPrefs.getConfig()
+                    val includeCalAble = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
+                    val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+                        context = this@BlockerMonitorService,
+                        extraRules = cachedForbiddenSiteRules + cfg.customBlockedUrls + cfg.learnedBankPortals,
+                        includeAiDomains = cfg.isAiStudioWebBlockerEnabled,
+                        includeCalAbleGovSavings = includeCalAble
+                    )
+                    repository.securityPrefs.recordHostsSyncStats(
+                        domainCount = syncStatus.uniqueDomainCount,
+                        entryCount = syncStatus.hostEntryCount,
+                        syncedAtMillis = syncStatus.lastSyncedMillis
                     )
                 }
             }
@@ -241,67 +225,46 @@ class BlockerMonitorService : Service() {
             cachedBlockedPackages = repository.getActiveBlockedPackages()
             cachedForbiddenSiteRules = repository.getAllForbiddenSiteRules()
             val initialCfg = repository.securityPrefs.getConfig()
-            syncHostsIfRulesChanged(
-                rules = cachedForbiddenSiteRules,
-                config = initialCfg,
-                forceIfMissing = true
+            val initialIncludeCalAble = initialCfg.isCalAbleGovSavingsBlockerEnabled || initialCfg.hasActiveCalAbleSixMonthLock
+            val initialHostsSync = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+                context = this@BlockerMonitorService,
+                extraRules = cachedForbiddenSiteRules + initialCfg.customBlockedUrls + initialCfg.learnedBankPortals,
+                includeAiDomains = initialCfg.isAiStudioWebBlockerEnabled,
+                includeCalAbleGovSavings = initialIncludeCalAble
+            )
+            repository.securityPrefs.recordHostsSyncStats(
+                domainCount = initialHostsSync.uniqueDomainCount,
+                entryCount = initialHostsSync.hostEntryCount,
+                syncedAtMillis = initialHostsSync.lastSyncedMillis
             )
             repository.securityPrefs.record24x7Heartbeat()
 
             var lastReadyState = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
+            var scanTickCount = 0
 
             while (isActive) {
-                val now = System.currentTimeMillis()
-                var config = repository.securityPrefs.getConfig()
-
-                if (now - lastPeriodicHousekeepingMillis >= HOUSEKEEPING_INTERVAL_MS) {
-                    lastPeriodicHousekeepingMillis = now
-
-                    repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed(now)
-                    val rolledCycle = repository.securityPrefs.checkAndRolloverThreeMonthCycleIfNeeded(now)
-                    if (rolledCycle != null) {
-                        repository.logSecurityEvent(
-                            eventType = VaultRepository.EVENT_LOCK_STARTED,
-                            title = "Auto-Locked for 3-Month Cycle #$rolledCycle",
-                            detail = "VaultLock automatically re-engaged its 3-month self-lock and issued a fresh cycle."
-                        )
-                    }
-                    val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(now)
-                    if (rolledCalAbleCycle != null) {
-                        repository.logSecurityEvent(
-                            eventType = VaultRepository.EVENT_LOCK_STARTED,
-                            title = "Auto-Locked CalABLE 3-Month Cycle #$rolledCalAbleCycle",
-                            detail = "VaultLock automatically re-engaged its 3-month CalABLE & Government Savings unit lock."
-                        )
-                    }
-
-                    revokeCompletedPermissionSetupGraceIfNeeded()
-                    config = repository.securityPrefs.getConfig()
-
-                    WatchdogScheduler.ensure24x7WatchdogScheduled(this@BlockerMonitorService)
-                    repository.securityPrefs.record24x7Heartbeat()
-                    if (config.isVpnDnsBlockerEnabled &&
-                        BankingDnsVpnService.isPrepared(this@BlockerMonitorService) &&
-                        !BankingDnsVpnService.isRunning
-                    ) {
-                        BankingDnsVpnService.start(this@BlockerMonitorService)
-                    }
-                    cachedBrowserPackages = DeviceAppScanner.getInstalledBrowserPackageSet(this@BlockerMonitorService)
-                    if (BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
-                        !BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
-                    ) {
-                        syncHostsIfRulesChanged(
-                            rules = cachedForbiddenSiteRules,
-                            config = config,
-                            forceIfMissing = true
-                        )
-                    }
-                } else if (config.settingsGraceUntilMillis > now) {
-                    revokeCompletedPermissionSetupGraceIfNeeded()
-                    config = repository.securityPrefs.getConfig()
+                repository.securityPrefs.ensureSixMonthCalAbleCycleInitializedIfArmed()
+                val rolledCycle = repository.securityPrefs.checkAndRolloverTwoYearCycleIfNeeded()
+                if (rolledCycle != null) {
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_LOCK_STARTED,
+                        title = "Auto-Locked for 2-Year Cycle #$rolledCycle",
+                        detail = "VaultLock automatically re-engaged its 2-year self-lock and issued a fresh 1-Time PIN cycle."
+                    )
+                }
+                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded()
+                if (rolledCalAbleCycle != null) {
+                    repository.logSecurityEvent(
+                        eventType = VaultRepository.EVENT_LOCK_STARTED,
+                        title = "Auto-Locked CalABLE 6-Month Cycle #$rolledCalAbleCycle",
+                        detail = "VaultLock automatically re-engaged its 6-month CalABLE & Government Savings unit lock."
+                    )
                 }
 
-                val hasAnyActiveLock = config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
+                revokeCompletedPermissionSetupGraceIfNeeded()
+
+                var config = repository.securityPrefs.getConfig()
+                val hasAnyActiveLock = config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
                 if (hasAnyActiveLock && !config.isProtectionActive) {
                     repository.securityPrefs.setProtectionActive(true)
                     config = repository.securityPrefs.getConfig()
@@ -311,37 +274,63 @@ class BlockerMonitorService : Service() {
                     break
                 }
 
-                if (now - lastUsagePermCheckMillis >= USAGE_PERM_CHECK_INTERVAL_MS) {
-                    lastUsagePermCheckMillis = now
-                    val hasUsage = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
-                    if (hasUsage != lastReadyState) {
-                        lastReadyState = hasUsage
-                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                        nm?.notify(NOTIFICATION_ID, buildNotification(isReady = hasUsage))
+                if (scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {
+                    WatchdogScheduler.ensure24x7WatchdogScheduled(this@BlockerMonitorService)
+                    repository.securityPrefs.record24x7Heartbeat()
+                    if (config.isVpnDnsBlockerEnabled &&
+                        BankingDnsVpnService.isPrepared(this@BlockerMonitorService) &&
+                        !BankingDnsVpnService.isRunning
+                    ) {
+                        BankingDnsVpnService.start(this@BlockerMonitorService)
+                    }
+                    val detectedBrowsers = DeviceAppScanner.getInstalledBrowserPackageSet(this@BlockerMonitorService)
+                    cachedBrowserPackages = detectedBrowsers
+                    // Verify 24/7 hosts blocklist stays intact on disk every scan cycle (zero off-hours removal)
+                    if (BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
+                        !BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
+                    ) {
+                        val includeCalAble = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock
+                        val repaired = BankingHostsBlockerEngine.syncHostsBlocklistFile(
+                            context = this@BlockerMonitorService,
+                            extraRules = cachedForbiddenSiteRules + config.customBlockedUrls + config.learnedBankPortals,
+                            includeAiDomains = config.isAiStudioWebBlockerEnabled,
+                            includeCalAbleGovSavings = includeCalAble
+                        )
+                        repository.securityPrefs.recordHostsSyncStats(
+                            domainCount = repaired.uniqueDomainCount,
+                            entryCount = repaired.hostEntryCount,
+                            syncedAtMillis = repaired.lastSyncedMillis
+                        )
                     }
                 }
+                scanTickCount++
 
-                if (lastReadyState) {
+                val hasUsage = SystemPermissionsHelper.hasUsageStatsPermission(this@BlockerMonitorService)
+                if (hasUsage != lastReadyState) {
+                    lastReadyState = hasUsage
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.notify(NOTIFICATION_ID, buildNotification(isReady = hasUsage))
+                }
+
+                if (hasUsage) {
                     checkForegroundUsageEvents(
                         isTamperGuardEnabled = config.isTamperGuardEnabled,
                         learnedHabitTerms = config.learnedHabitTerms
                     )
                 }
 
-                // Only poll clipboard if OnPrimaryClipChangedListener failed to register
-                if (clipboardListener == null) {
-                    try {
-                        val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        val clipText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                        if (!clipboardBaselineCaptured) {
-                            lastClipboardText = clipText
-                            clipboardBaselineCaptured = true
-                        } else if (clipText.isNotBlank() && clipText != lastClipboardText) {
-                            lastClipboardText = clipText
-                            inspectClipboardAndBlockIfBankPortal(clipText)
-                        }
-                    } catch (_: Exception) {
+                // Automatic clipboard auto-learning fallback poll: only inspects NEWLY copied text after service startup
+                try {
+                    val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val clipText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                    if (!clipboardBaselineCaptured) {
+                        lastClipboardText = clipText
+                        clipboardBaselineCaptured = true
+                    } else if (clipText.isNotBlank() && clipText != lastClipboardText) {
+                        lastClipboardText = clipText
+                        inspectClipboardAndBlockIfBankPortal(clipText)
                     }
+                } catch (_: Exception) {
                 }
 
                 delay(POLL_INTERVAL_MS)
@@ -351,8 +340,8 @@ class BlockerMonitorService : Service() {
 
     private suspend fun inspectClipboardAndBlockIfBankPortal(clipText: String) {
         val config = repository.securityPrefs.getConfig()
-        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
-        val isShieldArmed = config.isProtectionActive || config.hasActiveThreeMonthLock || config.hasActiveCalAbleThreeMonthLock
+        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock
+        val isShieldArmed = config.isProtectionActive || config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
         if (!isShieldArmed || (!config.isOnlineBankingWebBlockerEnabled && !config.isAiStudioWebBlockerEnabled && !calAbleEnabled)) return
 
         val extractedUrl = WebBlockFilter.extractFirstUrlFromText(clipText)
@@ -369,7 +358,7 @@ class BlockerMonitorService : Service() {
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_WEB_BLOCKED,
                 title = "Blocked Copied CalABLE / Gov Savings Portal: $ruleOrHost",
-                detail = "VaultLock clipboard guard detected and blocked CalABLE or government ABLE savings access ($calAbleTargetInput) under the 3-month lock unit.",
+                detail = "VaultLock clipboard guard detected and blocked CalABLE or government ABLE savings access ($calAbleTargetInput) under the 6-month lock unit.",
                 packageName = ruleOrHost
             )
             launchBlockShield(
@@ -486,8 +475,6 @@ class BlockerMonitorService : Service() {
             PermissionSetupTarget.USAGE_ACCESS -> SystemPermissionsHelper.hasUsageStatsPermission(this)
             PermissionSetupTarget.OVERLAY -> SystemPermissionsHelper.hasOverlayPermission(this)
             PermissionSetupTarget.DEVICE_ADMIN -> SystemPermissionsHelper.isDeviceAdminActive(this)
-            PermissionSetupTarget.BATTERY_OPTIMIZATION -> SystemPermissionsHelper.isIgnoringBatteryOptimizations(this)
-            PermissionSetupTarget.DEFAULT_APPS -> SystemPermissionsHelper.isDefaultLinkGuard(this)
         }
         if (completed) {
             prefs.revokeSettingsGraceWindow()
@@ -503,38 +490,14 @@ class BlockerMonitorService : Service() {
         val target = prefs.getSettingsGraceTarget() ?: return false
         val cls = activeClass?.lowercase().orEmpty()
 
-        // Never allow factory reset, app reset / clear data / force stop / uninstall,
-        // Device Admin removal, date-time, VPN, developer options, or Settings homepage
-        if (BankingAppCatalog.isSettingsRootOrDisallowedClass(cls) ||
-            cls.contains("uninstall") ||
+        // Never allow uninstall, reset, force-stop, app-details, or date-time screens
+        if (cls.contains("uninstall") ||
             cls.contains("masterclear") ||
             cls.contains("factoryreset") ||
-            cls.contains("factorydatareset") ||
-            cls.contains("reset") ||
-            cls.contains("erase") ||
-            cls.contains("wipe") ||
-            cls.contains("recovery") ||
+            cls.contains("resetdashboard") ||
             cls.contains("forcestop") ||
-            cls.contains("cleardata") ||
-            cls.contains("clearstorage") ||
-            cls.contains("clearcache") ||
-            cls.contains("appstorage") ||
-            cls.contains("installedapp") ||
-            cls.contains("appdetails") ||
-            cls.contains("appinfo") ||
-            cls.contains("manageapplications") ||
-            cls.contains("applicationdetails") ||
-            cls.contains("applicationssettings") ||
-            cls.contains("disableapp") ||
-            cls.contains("datetime") ||
-            cls.contains("timezone") ||
-            cls.contains("vpnsettings") ||
-            cls.contains("vpndialog") ||
-            cls.contains("developmentsettings") ||
-            cls.contains("developer") ||
-            cls.contains("securitysettings") ||
-            cls.contains("removeadmin") ||
-            cls.contains("deactivate")
+            cls.contains("datetimesettings") ||
+            cls.contains("developmentsettings")
         ) {
             return false
         }
@@ -543,30 +506,20 @@ class BlockerMonitorService : Service() {
             PermissionSetupTarget.USAGE_ACCESS ->
                 !SystemPermissionsHelper.hasUsageStatsPermission(this) &&
                     !cls.contains("deviceadmin") &&
-                    !cls.contains("overlay")
+                    !cls.contains("installedapp") &&
+                    !cls.contains("appdetails")
 
             PermissionSetupTarget.OVERLAY ->
                 !SystemPermissionsHelper.hasOverlayPermission(this) &&
                     !cls.contains("deviceadmin") &&
-                    !cls.contains("usageaccess") &&
-                    !cls.contains("usagestats")
+                    !cls.contains("installedapp") &&
+                    !cls.contains("appdetails")
 
             PermissionSetupTarget.DEVICE_ADMIN ->
                 !SystemPermissionsHelper.isDeviceAdminActive(this) &&
                     (cls.contains("deviceadmin") || cls.contains("adddeviceadmin") || cls.isBlank()) &&
-                    !cls.contains("deviceadminsettings")
-
-            PermissionSetupTarget.BATTERY_OPTIMIZATION ->
-                !SystemPermissionsHelper.isIgnoringBatteryOptimizations(this) &&
-                    !cls.contains("deviceadmin") &&
-                    !cls.contains("usageaccess") &&
-                    !cls.contains("overlay")
-
-            PermissionSetupTarget.DEFAULT_APPS ->
-                !SystemPermissionsHelper.isDefaultLinkGuard(this) &&
-                    !cls.contains("deviceadmin") &&
-                    !cls.contains("usageaccess") &&
-                    !cls.contains("overlay")
+                    !cls.contains("removeadmin") &&
+                    !cls.contains("deactivate")
         }
     }
 
@@ -622,31 +575,23 @@ class BlockerMonitorService : Service() {
                     }
                     sawNewEvent = true
 
-                    if (BankingAppCatalog.isTamperSensitiveSettingsClass(cls) ||
-                        BankingAppCatalog.isSettingsRootOrDisallowedClass(cls)
-                    ) {
+                    if (BankingAppCatalog.isTamperSensitiveSettingsClass(cls)) {
                         repository.securityPrefs.revokeSoftwareUpdateGraceWindow()
                         repository.securityPrefs.revokeBluetoothGraceWindow()
                     } else if (BankingAppCatalog.isSoftwareUpdateActivity(pkg, cls)) {
-                        repository.securityPrefs.grantSoftwareUpdateGraceWindow()
+                        repository.securityPrefs.grantSoftwareUpdateGraceWindow(UPDATE_GRACE_WINDOW_MS)
                         val nowElapsed = System.currentTimeMillis()
                         if (nowElapsed - lastLoggedUpdateMillis >= UPDATE_LOG_DEBOUNCE_MS) {
                             lastLoggedUpdateMillis = nowElapsed
                             repository.logSecurityEvent(
                                 eventType = VaultRepository.EVENT_SYSTEM_UPDATE_ALLOWED,
-                                title = "OS Software Update Settings Opened",
-                                detail = "Allowed OS software update forever in ${if (pkg == "com.android.settings") "Settings" else pkg} ($cls).",
+                                title = "Android Software Update Detected",
+                                detail = "Allowed Android update flow in ${if (pkg == "com.android.settings") "Settings" else pkg} ($cls).",
                                 packageName = pkg
                             )
                         }
                     } else if (BankingAppCatalog.isBluetoothOrMediaSettingsActivity(pkg, cls)) {
-                        repository.securityPrefs.grantBluetoothGraceWindow()
-                    } else if (pkg != packageName &&
-                        !BankingAppCatalog.isProtectedSettingsPackage(pkg) &&
-                        !BankingAppCatalog.isSystemOrPopupPackage(pkg)
-                    ) {
-                        repository.securityPrefs.revokeSoftwareUpdateGraceWindow()
-                        repository.securityPrefs.revokeBluetoothGraceWindow()
+                        repository.securityPrefs.grantBluetoothGraceWindow(UPDATE_GRACE_WINDOW_MS)
                     }
                 } else if (isForegroundPause && currentForegroundPkg == event.packageName) {
                     lastPausedPkg = event.packageName
@@ -662,11 +607,8 @@ class BlockerMonitorService : Service() {
             lastHandledEventTimestamp = maxBatchTs
         }
 
-        // Fallback to recent UsageStats at most every 4 seconds when no fresh transition occurred
-        if (!sawNewEvent && currentForegroundPkg == null &&
-            (now - lastUsageStatsFallbackMillis) >= USAGE_STATS_FALLBACK_INTERVAL_MS
-        ) {
-            lastUsageStatsFallbackMillis = now
+        // Fallback to recent UsageStats only when no fresh pause/transition occurred for that package
+        if (!sawNewEvent && currentForegroundPkg == null) {
             val stats = usageStatsManager.queryUsageStats(
                 UsageStatsManager.INTERVAL_DAILY,
                 now - 15_000L,
@@ -693,46 +635,34 @@ class BlockerMonitorService : Service() {
         val activeClass = currentForegroundClass ?: lastClassByPackage[targetPkg]
         val isProtectedSettingsPkg = BankingAppCatalog.isProtectedSettingsPackage(targetPkg)
         val isSystemUpdatePkg = BankingAppCatalog.isSoftwareUpdatePackage(targetPkg)
+        val isSettingsUpdateDetected = BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
+            (isProtectedSettingsPkg && prefs.isInSoftwareUpdateGraceWindow())
+        val isBluetoothOrMediaSettingsDetected = BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
+            (isProtectedSettingsPkg && prefs.isInBluetoothGraceWindow())
 
-        // Always allow non-Settings system popups, permission dialogs, PackageInstaller uninstalls/installs,
-        // dedicated Software Update packages, Bluetooth services, Play Store, Galaxy Store, Launchers, and Browsers.
-        if (!isProtectedSettingsPkg && (
-                isSystemUpdatePkg ||
-                    BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
-                    BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
-                    BankingAppCatalog.isSystemOrPopupPackage(targetPkg) ||
-                    BankingAppCatalog.isPackageInstallerPackage(targetPkg) ||
-                    BankingAppCatalog.installerAndStorePackages.contains(targetPkg) ||
-                    BankingAppCatalog.isAppStorePackage(targetPkg) ||
-                    BankingAppCatalog.isLauncherPackage(targetPkg) ||
-                    BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages)
-                )
+        // Always allow system popups, permission dialogs, PackageInstaller uninstalls/installs,
+        // Software Updates, Bluetooth, Play Store, Galaxy Store, Launchers, and Browsers.
+        if (isSystemUpdatePkg ||
+            isSettingsUpdateDetected ||
+            isBluetoothOrMediaSettingsDetected ||
+            BankingAppCatalog.isSystemOrPopupPackage(targetPkg) ||
+            BankingAppCatalog.isPackageInstallerPackage(targetPkg) ||
+            BankingAppCatalog.installerAndStorePackages.contains(targetPkg) ||
+            BankingAppCatalog.isAppStorePackage(targetPkg) ||
+            BankingAppCatalog.isLauncherPackage(targetPkg) ||
+            BankingAppCatalog.isBrowserApp(targetPkg, cachedBrowserPackages)
         ) {
             overlayShieldWindow.dismiss()
             return
         }
 
-        // Strict Phone Settings Lockdown: only Bluetooth Settings & OS Software Update Settings stay open forever
-        // (plus targeted onboarding permission setup while not yet granted). Factory reset, App Info / Clear Data /
-        // Force Stop / Uninstall / Reset App, Device Admin removal, and general Settings screens are blocked.
-        if (isProtectedSettingsPkg) {
-            val isAllowedSettingsScreen = BankingAppCatalog.isPhoneSettingsScreenAllowed(
-                packageName = targetPkg,
-                className = activeClass,
-                isBluetoothSessionActive = prefs.isBluetoothSessionActive(),
-                isSoftwareUpdateSessionActive = prefs.isSoftwareUpdateSessionActive()
-            ) || isAllowedPermissionSetupGrace(targetPkg, activeClass)
+        val isAdminDeactivationTamper = isProtectedSettingsPkg &&
+            BankingAppCatalog.isTamperSensitiveSettingsClass(activeClass)
 
-            val configSnapshot = prefs.getConfig()
-            val shouldLockPhoneSettings = isTamperGuardEnabled ||
-                configSnapshot.hasActiveThreeMonthLock ||
-                configSnapshot.hasActiveCalAbleThreeMonthLock
-
-            if (isAllowedSettingsScreen || !shouldLockPhoneSettings) {
-                overlayShieldWindow.dismiss()
-                return
-            }
-
+        if (isTamperGuardEnabled &&
+            isAdminDeactivationTamper &&
+            !isAllowedPermissionSetupGrace(targetPkg, activeClass)
+        ) {
             val nowElapsed = System.currentTimeMillis()
             if (lastBlockedLaunchPkg == targetPkg &&
                 (nowElapsed - lastLaunchMillis) < RELAUNCH_DEBOUNCE_MS &&
@@ -748,18 +678,24 @@ class BlockerMonitorService : Service() {
                 lastLoggedLaunchMillis = nowElapsed
                 repository.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = "Blocked Phone Settings / Reset Attempt",
-                    detail = "Locked $targetPkg (${activeClass.orEmpty()}) to prevent factory reset, app reset/clear data, or settings tampering while Bluetooth & OS Software Update remain open forever.",
+                    title = "Blocked VaultLock Uninstall / Tamper Screen",
+                    detail = "Shielded $targetPkg (${activeClass.orEmpty()}) to prevent deactivating VaultLock during the 2-year lock.",
                     packageName = targetPkg
                 )
             }
             launchBlockShield(
                 blockedPackage = targetPkg,
-                blockedAppName = "Phone Settings & Reset Guard",
+                blockedAppName = "VaultLock Uninstall Protection",
                 isTamperShield = true,
                 isInstallGuard = false,
                 isWebShield = false
             )
+            return
+        }
+
+        // Allow general Android Settings screens (including Apps -> Uninstall for other apps)
+        if (isProtectedSettingsPkg) {
+            overlayShieldWindow.dismiss()
             return
         }
 
@@ -782,7 +718,7 @@ class BlockerMonitorService : Service() {
             detectedBrowserPackages = cachedBrowserPackages
         )
         val calAbleLockActive = prefs.getConfig().let {
-            it.isCalAbleGovSavingsBlockerEnabled || it.hasActiveCalAbleThreeMonthLock
+            it.isCalAbleGovSavingsBlockerEnabled || it.hasActiveCalAbleSixMonthLock
         }
 
         val isBlockedTarget = (cachedBlockedPackages.contains(targetPkg) ||
@@ -928,7 +864,7 @@ class BlockerMonitorService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val alert = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_shield_notification)
                 .setContentTitle("$blockedAppName is Locked by VaultLock")
                 .setContentText("Enable 'Display over other apps' in VaultLock to auto-project the lock shield.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -939,7 +875,7 @@ class BlockerMonitorService : Service() {
             nm?.notify(ALERT_NOTIFICATION_ID, alert)
             try {
                 startActivity(intent)
-            } catch (_: SecurityException) {
+            } catch (_: Exception) {
                 // Background launch blocked until user grants SYSTEM_ALERT_WINDOW
             }
         }
@@ -984,7 +920,7 @@ class BlockerMonitorService : Service() {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_shield_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -1050,13 +986,12 @@ class BlockerMonitorService : Service() {
         private const val ALERT_CHANNEL_ID = "vaultlock_block_alerts"
         private const val NOTIFICATION_ID = 4105
         private const val ALERT_NOTIFICATION_ID = 4106
-        private const val POLL_INTERVAL_MS = 500L
-        private const val USAGE_STATS_FALLBACK_INTERVAL_MS = 4_000L
-        private const val USAGE_PERM_CHECK_INTERVAL_MS = 2_000L
-        private const val HOUSEKEEPING_INTERVAL_MS = 60_000L
+        private const val POLL_INTERVAL_MS = 250L
+        private const val INSTALL_SCAN_EVERY_TICKS = 20
         private const val RELAUNCH_DEBOUNCE_MS = 750L
         private const val LOG_DEBOUNCE_MS = 4_000L
         private const val UPDATE_LOG_DEBOUNCE_MS = 30_000L
+        private const val UPDATE_GRACE_WINDOW_MS = 180_000L
         private const val ACTION_STOP = "com.example.blocker.ACTION_STOP"
         private const val ACTION_SHOW_TAMPER_SHIELD = "com.example.blocker.ACTION_SHOW_TAMPER_SHIELD"
         private const val EXTRA_SHIELD_TITLE = "extra_shield_title"
@@ -1067,8 +1002,10 @@ class BlockerMonitorService : Service() {
             private set
 
         fun start(context: Context) {
-            val intent = Intent(context, BlockerMonitorService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            runCatching {
+                val intent = Intent(context, BlockerMonitorService::class.java)
+                ContextCompat.startForegroundService(context, intent)
+            }
         }
 
         fun showImmediateTamperShield(
@@ -1076,19 +1013,23 @@ class BlockerMonitorService : Service() {
             title: String,
             blockedPackage: String = "com.android.settings"
         ) {
-            val intent = Intent(context, BlockerMonitorService::class.java).apply {
-                action = ACTION_SHOW_TAMPER_SHIELD
-                putExtra(EXTRA_SHIELD_TITLE, title)
-                putExtra(EXTRA_SHIELD_PACKAGE, blockedPackage)
+            runCatching {
+                val intent = Intent(context, BlockerMonitorService::class.java).apply {
+                    action = ACTION_SHOW_TAMPER_SHIELD
+                    putExtra(EXTRA_SHIELD_TITLE, title)
+                    putExtra(EXTRA_SHIELD_PACKAGE, blockedPackage)
+                }
+                ContextCompat.startForegroundService(context, intent)
             }
-            ContextCompat.startForegroundService(context, intent)
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, BlockerMonitorService::class.java).apply {
-                action = ACTION_STOP
+            runCatching {
+                val intent = Intent(context, BlockerMonitorService::class.java).apply {
+                    action = ACTION_STOP
+                }
+                context.startService(intent)
             }
-            context.startService(intent)
         }
     }
 }

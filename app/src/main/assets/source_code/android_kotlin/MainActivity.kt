@@ -3,7 +3,6 @@ package com.example
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -57,15 +56,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.credentials.CredentialManager
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,13 +84,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.data.remote.VaultCloudRepository
 import com.example.data.repository.VaultRepository
 import com.example.security.PermissionSetupTarget
 import com.example.security.SystemPermissionsHelper
 import com.example.ui.VaultViewModel
-import com.example.ui.auth.GoogleAuthScreen
-import com.example.ui.auth.signOutFromFirebase
 import com.example.ui.components.ADMIN_PIN_LENGTH
 import com.example.ui.components.NumericPinPad
 import com.example.ui.components.PinChallengeDialog
@@ -171,69 +162,29 @@ fun VaultLockRoot(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
-    }
-
-    val signedInUser = currentUser
-    if (signedInUser == null) {
-        GoogleAuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
-    } else {
-        val uid = signedInUser.uid
-        key(uid) {
-            val cloudRepository = remember(uid, appContext) {
-                VaultCloudRepository(appContext)
+    val vaultViewModel: VaultViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                VaultViewModel(
+                    appContext = appContext,
+                    repository = VaultRepository.getInstance(appContext)
+                )
             }
-            val vaultViewModel: VaultViewModel = viewModel(
-                key = uid,
-                factory = viewModelFactory {
-                    initializer {
-                        VaultViewModel(
-                            appContext = appContext,
-                            repository = VaultRepository.getInstance(appContext),
-                            cloudRepository = cloudRepository,
-                            authenticatedUserId = uid
-                        )
-                    }
-                }
-            )
-            VaultLockApp(
-                viewModel = vaultViewModel,
-                userEmail = signedInUser.email.orEmpty(),
-                onSignOut = {
-                    signOutFromFirebase(
-                        credentialManager = credentialManager,
-                        scope = scope,
-                        onBeforeAuthSignOut = { vaultViewModel.detachCloudListeners() },
-                        onSignOutComplete = { currentUser = null }
-                    )
-                },
-                externalUrlRequest = externalUrlRequest,
-                onExternalUrlConsumed = onExternalUrlConsumed,
-                openGamesHubRequest = openGamesHubRequest,
-                onGamesHubConsumed = onGamesHubConsumed
-            )
         }
-    }
+    )
+    VaultLockApp(
+        viewModel = vaultViewModel,
+        externalUrlRequest = externalUrlRequest,
+        onExternalUrlConsumed = onExternalUrlConsumed,
+        openGamesHubRequest = openGamesHubRequest,
+        onGamesHubConsumed = onGamesHubConsumed
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultLockApp(
     viewModel: VaultViewModel,
-    userEmail: String = "",
-    onSignOut: () -> Unit = {},
     externalUrlRequest: String? = null,
     onExternalUrlConsumed: () -> Unit = {},
     openGamesHubRequest: Boolean = false,
@@ -242,7 +193,6 @@ fun VaultLockApp(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
     val pendingAction by viewModel.pendingAction.collectAsStateWithLifecycle()
     val pinError by viewModel.pinError.collectAsStateWithLifecycle()
     val showNewCyclePinDialog by viewModel.showNewCyclePinDialog.collectAsStateWithLifecycle()
@@ -343,127 +293,111 @@ fun VaultLockApp(
         }
     }
 
-    val export2GbCodeZipLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val exportedCount = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            viewModel.export2GbVaultToStream(out)
-                        } ?: 0
-                    }.getOrDefault(0)
-                }
-                snackbarHostState.showSnackbar(
-                    if (exportedCount > 0) {
-                        "Exported $exportedCount files from 2.5GB download store to ZIP."
-                    } else {
-                        "Could not export 2.5GB download store ZIP."
-                    }
-                )
-            }
-        }
-    }
-
-    val importFileTo2_5GbStoreLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val fileName = runCatching {
-                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }
-            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "imported_file_${System.currentTimeMillis()}.bin"
-            val stream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
-            if (stream != null) {
-                viewModel.importFileStreamInto2_5GbStore("imports/$fileName", stream)
-            } else {
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Could not open selected file.")
-                }
-            }
-        }
-    }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        viewModel.refreshTelemetryNow()
-        viewModel.refreshDeviceState()
-    }
-
-    val openUsageAccess = {
+    val openUsageAccess: () -> Unit = {
         viewModel.grantPermissionSetupGrace(PermissionSetupTarget.USAGE_ACCESS)
-        context.startActivity(SystemPermissionsHelper.createUsageAccessIntent())
-    }
-
-    val openOverlayPermission = {
-        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.OVERLAY)
-        context.startActivity(SystemPermissionsHelper.createOverlayPermissionIntent(context))
-    }
-
-    val activateDeviceAdmin = {
-        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.DEVICE_ADMIN)
-        deviceAdminLauncher.launch(SystemPermissionsHelper.createDeviceAdminIntent(context))
-    }
-
-    val requestNotificationPermission = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        runCatching {
+            context.startActivity(SystemPermissionsHelper.createUsageAccessIntent())
         }
     }
 
-    val openAndroidSoftwareUpdate = {
+    val openOverlayPermission: () -> Unit = {
+        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.OVERLAY)
+        runCatching {
+            context.startActivity(SystemPermissionsHelper.createOverlayPermissionIntent(context))
+        }
+    }
+
+    val activateDeviceAdmin: () -> Unit = {
+        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.DEVICE_ADMIN)
+        runCatching {
+            deviceAdminLauncher.launch(SystemPermissionsHelper.createDeviceAdminIntent(context))
+        }
+    }
+
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    val openAndroidSoftwareUpdate: () -> Unit = {
         viewModel.grantSoftwareUpdateGraceBeforeLaunch()
-        context.startActivity(SystemPermissionsHelper.createSystemUpdateSettingsIntent(context))
+        runCatching {
+            context.startActivity(SystemPermissionsHelper.createSystemUpdateSettingsIntent(context))
+        }
     }
 
-    val openBluetoothSettings = {
+    val openBluetoothSettings: () -> Unit = {
         viewModel.grantBluetoothGraceBeforeLaunch()
-        context.startActivity(SystemPermissionsHelper.createBluetoothSettingsIntent())
+        runCatching {
+            context.startActivity(SystemPermissionsHelper.createBluetoothSettingsIntent())
+        }
     }
 
-    val openBatteryOptimizationSettings = {
-        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.BATTERY_OPTIMIZATION)
-        context.startActivity(SystemPermissionsHelper.createBatteryOptimizationSettingsIntent())
+    val openBatteryOptimizationSettings: () -> Unit = {
+        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        runCatching {
+            context.startActivity(SystemPermissionsHelper.createBatteryOptimizationSettingsIntent())
+        }
     }
 
-    val requestDefaultLinkGuard = {
-        viewModel.grantPermissionSetupGrace(PermissionSetupTarget.DEFAULT_APPS)
-        try {
+    val requestDefaultLinkGuard: () -> Unit = {
+        viewModel.grantSettingsGraceBeforePermissionLaunch()
+        runCatching {
             defaultBrowserRoleLauncher.launch(
                 SystemPermissionsHelper.createDefaultBrowserRoleIntent(context)
             )
-        } catch (_: Exception) {
-            context.startActivity(
-                Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            )
-        }
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+        }.let { }
     }
 
-    val activateVpnDnsShield = {
-        val prepareIntent = SystemPermissionsHelper.prepareVpnIntent(context)
-        if (prepareIntent == null) {
-            viewModel.startVpnDnsShieldIfPrepared()
-        } else {
-            vpnConsentLauncher.launch(prepareIntent)
+    val activateVpnDnsShield: () -> Unit = {
+        when (val prep = SystemPermissionsHelper.checkVpnPreparation(context)) {
+            SystemPermissionsHelper.VpnPrepareCheck.AlreadyPrepared -> {
+                viewModel.startVpnDnsShieldIfPrepared()
+            }
+            is SystemPermissionsHelper.VpnPrepareCheck.NeedsConsent -> {
+                val resolved = runCatching {
+                    prep.intent.resolveActivity(context.packageManager)
+                }.getOrNull()
+                if (resolved != null) {
+                    runCatching {
+                        vpnConsentLauncher.launch(prep.intent)
+                    }.onFailure { err ->
+                        viewModel.reportVpnLaunchError(
+                            err.localizedMessage ?: "Android VPN dialog could not open"
+                        )
+                    }
+                } else {
+                    viewModel.reportVpnLaunchError("Android VPN consent screen unavailable")
+                    runCatching {
+                        context.startActivity(SystemPermissionsHelper.createVpnSettingsIntent())
+                    }
+                }
+            }
+            is SystemPermissionsHelper.VpnPrepareCheck.Unsupported -> {
+                viewModel.reportVpnLaunchError(prep.reason)
+            }
         }
     }
 
     if (!uiState.config.isPinConfigured) {
         OnboardingSetupScreen(
-            onSetupComplete = { masterPin, separateAppPin, includeCoreBanks, enableWebBlocker, paydaySchedule, hourlyRateCents ->
+            onSetupComplete = { masterPin, separateAppPin, includeCoreBanks, enableWebBlocker ->
                 viewModel.completeOnboardingSetup(
                     masterPin = masterPin,
                     separateAppPin = separateAppPin,
                     includeChimeBanksAndYahoo = includeCoreBanks,
-                    enableOnlineBankingWebBlocker = enableWebBlocker,
-                    paydayScheduleText = paydaySchedule,
-                    hourlyPayRateCents = hourlyRateCents
+                    enableOnlineBankingWebBlocker = enableWebBlocker
                 )
             }
         )
@@ -538,55 +472,36 @@ fun VaultLockApp(
         }
     }
 
-    var showStartupConsentDialog by remember { mutableStateOf(true) }
+    var showNotificationConsentDialog by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !uiState.systemStatus.notificationsGranted
+        )
+    }
 
-    if (showStartupConsentDialog) {
+    if (showNotificationConsentDialog && !uiState.systemStatus.notificationsGranted) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showStartupConsentDialog = false },
+            onDismissRequest = { showNotificationConsentDialog = false },
             title = {
-                Text("Mandatory System Permission & Consent")
+                Text("24/7 Protection Notification Permission")
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("VaultLock requires genuine Android permission pop-ups to be accepted for 24/7 security auditing, live GPS location telemetry, Wi-Fi SSID monitoring, and banking protection.")
-                    Text("Tap 'Accept & Grant System Permissions' to trigger genuine OS prompts (Location, Overlay, UsageStats, Device Admin). You can also lookup setup guides on Google and YouTube.")
-                }
+                Text("Allow background guard notifications so Android keeps the 24/7 banking blocker active. VaultLock does not collect or request any personal location.")
             },
             confirmButton = {
                 androidx.compose.material3.Button(
                     onClick = {
-                        showStartupConsentDialog = false
-                        locationPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                        )
+                        showNotificationConsentDialog = false
                         requestNotificationPermission()
                     },
                     modifier = Modifier.testTag("accept_permissions_dialog_button")
                 ) {
-                    Text("Accept & Grant System Permissions")
+                    Text("Allow Notifications")
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=how+to+allow+location+permission+on+android"))
-                            context.startActivity(intent)
-                        }
-                    ) {
-                        Text("Google")
-                    }
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=android+location+permission+tutorial"))
-                            context.startActivity(intent)
-                        }
-                    ) {
-                        Text("YouTube")
-                    }
+                TextButton(onClick = { showNotificationConsentDialog = false }) {
+                    Text("Later")
                 }
             }
         )
@@ -725,8 +640,8 @@ fun VaultLockApp(
                                 onOpenBatteryOptimization = openBatteryOptimizationSettings,
                                 onActivateVpnDnsShield = activateVpnDnsShield,
                                 onSync24x7BankingHosts = { viewModel.syncAllBankingHostsNow() },
-                                onLogMonthlySavings = { amountCents, note, month ->
-                                    viewModel.logMonthlySavingsDeposit(amountCents, note, month)
+                                onLogPer24HourlySavings = { amountCents, note, periodNumber ->
+                                    viewModel.logPer24HourlySavingsDeposit(amountCents, note, periodNumber)
                                 },
                                 onDeleteSavingsDeposit = { id ->
                                     viewModel.deleteSavingsDeposit(id)
@@ -751,7 +666,9 @@ fun VaultLockApp(
                                 onActivateVpnDnsShield = activateVpnDnsShield,
                                 onSync24x7BankingHosts = { viewModel.syncAllBankingHostsNow() },
                                 onExport24x7HostsFile = {
-                                    exportHostsFileLauncher.launch("vaultlock_24_7_banking_hosts.txt")
+                                    runCatching {
+                                        exportHostsFileLauncher.launch("vaultlock_24_7_banking_hosts.txt")
+                                    }
                                 },
                                 onUninstallApp = { pkg -> viewModel.uninstallPhoneApp(pkg) },
                                 onRequestAdminAction = { action ->
@@ -766,36 +683,12 @@ fun VaultLockApp(
                                 onOpenAndroidUpdate = openAndroidSoftwareUpdate,
                                 onOpenBluetoothSettings = openBluetoothSettings,
                                 onExportDiagnosticReport = {
-                                    exportDiagnosticsLauncher.launch("vaultlock_live_diagnostics.json")
+                                    runCatching {
+                                        exportDiagnosticsLauncher.launch("vaultlock_live_diagnostics.json")
+                                    }
                                 },
                                 onRefreshTelemetry = { viewModel.refreshTelemetryNow() },
-                                onRefreshNetworkSpeed = { viewModel.refreshNetworkSpeedNow() },
-                                onRunLiveSpeedProbe = { viewModel.runLiveNetworkSpeedProbe() },
-                                onRequestLocationPermission = {
-                                    locationPermissionLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.ACCESS_FINE_LOCATION,
-                                            Manifest.permission.ACCESS_COARSE_LOCATION
-                                        )
-                                    )
-                                },
-                                onSync2GbCodeStore = { viewModel.sync2_5GbCodeStoreNow() },
-                                onSaveFeatureCodeFile = { path, code ->
-                                    viewModel.saveCustomFeatureCodeFile(path, code)
-                                },
-                                onDownloadUrlToStore = { url, path ->
-                                    viewModel.downloadUrlInto2_5GbStore(url, path)
-                                },
-                                onImportDeviceFileToStore = {
-                                    importFileTo2_5GbStoreLauncher.launch(arrayOf("*/*"))
-                                },
-                                onExport2GbVaultZip = {
-                                    export2GbCodeZipLauncher.launch("vaultlock_2_5gb_download_store.zip")
-                                },
-                                userEmail = userEmail,
-                                cloudSyncState = cloudSyncState,
-                                onSyncCloudNow = { viewModel.syncVaultToCloudNow() },
-                                onSignOut = onSignOut,
+                                onSync1GbCodeStore = { viewModel.sync1GbCodeStoreNow() },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }
@@ -818,9 +711,9 @@ fun VaultLockApp(
             subtitle = action.promptSubtitle,
             badgeLabel = if (action.requiresMasterPin) "Vault Master PIN" else "Separate In-App PIN",
             oneTimeWarning = if (action.requiresMasterPin) {
-                "3-month cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
+                "2-year cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
             } else {
-                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock stay locked per 3 months (installing apps remains allowed)."
+                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock stay locked per 2 years (installing apps remains allowed)."
             },
             errorMessage = pinError,
             onDismiss = { viewModel.dismissPinChallenge() },
@@ -832,7 +725,7 @@ fun VaultLockApp(
         ChangePinModal(
             onDismiss = { viewModel.dismissNewCyclePinDialog() },
             onNewPinsConfirmed = { newMasterPin, newSeparatePin ->
-                viewModel.completeNewThreeMonthCyclePin(newMasterPin, newSeparatePin)
+                viewModel.completeNewTwoYearCyclePin(newMasterPin, newSeparatePin)
             }
         )
     }

@@ -1,5 +1,6 @@
 package com.example.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -19,7 +20,7 @@ data class SavingsDepositEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val amountCents: Long,
     val note: String,
-    val monthNumber: Int,
+    @ColumnInfo(name = "monthNumber") val periodNumber: Int,
     val createdAt: Long = System.currentTimeMillis()
 )
 

@@ -157,7 +157,7 @@ fun EmbeddedCodeExplorerDialog(
                             )
                             Text(
                                 text = selectedFile?.path
-                                    ?: "${inventory.totalFiles} files • ${(inventory.totalBytes / 1024L)} KB • 2.5 GB (${inventory.vaultCapacityMb} MB) Download Store",
+                                    ?: "${inventory.totalFiles} files • ${(inventory.totalBytes / 1024L)} KB bundled in assets/source_code",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

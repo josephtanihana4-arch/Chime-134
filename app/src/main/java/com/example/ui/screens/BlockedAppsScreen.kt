@@ -65,7 +65,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.catalog.BankingAppCatalog
-import com.example.data.catalog.DomainListRegistry
 import com.example.data.catalog.GlobalBankDirectory
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
@@ -358,7 +357,7 @@ fun BlockedAppsScreen(
                             }
 
                             Text(
-                                text = "Resolves 20,000+ banking & credit union websites, Google AI Studio (aistudio.google.com), and AI app/code builders (v0.dev, bolt.new, replit.com, lovable.dev, cursor.com) & www. subdomains to 127.0.0.1 over VaultLock's Zero-Slowdown DNS-Only VPN (10.111.222.2/32) while 20,000 AI resume & cover-letter websites (including chatgpt.com, claude.ai, gemini.google.com, resume.io, zety.com) stay open at 100% Wi-Fi & 5G speed.",
+                                text = "Resolves every banking website, Google AI Studio (aistudio.google.com), and AI builder website (v0.dev, bolt.new, replit.com, lovable.dev, cursor.com, chatgpt.com, claude.ai, etc.) & www. subdomain to 127.0.0.1 over VaultLock's Zero-Slowdown 5G IPv6 & dual-stack DNS VPN and local hosts blocklist—so mobile data and Wi-Fi run at 100% native speed across Chrome, Firefox, Edge, Brave & all apps.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -684,82 +683,10 @@ fun BlockedAppsScreen(
                 }
 
                 item {
-                    val regStats = uiState.domainRegistryStats
-                    var registryMode by remember { mutableIntStateOf(0) } // 0 = 20K Blocked Banks, 1 = 20K AI Resume Allowlist
-                    val previewDomains = remember(registryMode, forbiddenSitesSearch, regStats) {
-                        if (registryMode == 0) {
-                            DomainListRegistry.searchBlockedBanks20k(forbiddenSitesSearch, limit = 8)
-                        } else {
-                            DomainListRegistry.searchAllowlistedAiResume20k(forbiddenSitesSearch, limit = 8)
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            if (registryMode == 0) CrimsonLock.copy(alpha = 0.45f) else EmeraldShield.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("domain_registries_20k_card")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "20,000 Blocked Banks + 20,000 AI Resume Allowlist (O(1) HashSet)",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "${regStats.blockedBankCount} bank domains blocked • ${regStats.allowlistedAiResumeCount} AI resume & cover letter sites allowlisted (e.g. chatgpt.com, claude.ai, resume.io, zety.com) in 2.5 GB store with 0% Wi-Fi/5G slowdown.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterChip(
-                                    selected = registryMode == 0,
-                                    onClick = { registryMode = 0 },
-                                    label = { Text("Blocked Banks (${regStats.blockedBankCount})") },
-                                    modifier = Modifier.testTag("chip_registry_blocked_20k"),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = CrimsonLock.copy(alpha = 0.2f),
-                                        selectedLabelColor = CrimsonLock
-                                    )
-                                )
-                                FilterChip(
-                                    selected = registryMode == 1,
-                                    onClick = { registryMode = 1 },
-                                    label = { Text("AI Resume Allowlist (${regStats.allowlistedAiResumeCount})") },
-                                    modifier = Modifier.testTag("chip_registry_allowlist_20k"),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = EmeraldShield.copy(alpha = 0.2f),
-                                        selectedLabelColor = EmeraldShield
-                                    )
-                                )
-                            }
-                            previewDomains.forEach { domain ->
-                                Text(
-                                    text = if (registryMode == 0) "• BLOCKED (127.0.0.1): $domain" else "• ALLOWED (Full 5G/Wi-Fi): $domain",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (registryMode == 0) CrimsonLock else EmeraldShield,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
                     OutlinedTextField(
                         value = forbiddenSitesSearch,
                         onValueChange = { forbiddenSitesSearch = it },
-                        placeholder = { Text("Filter 20k banks, 20k AI resume sites (chatgpt.com)...") },
+                        placeholder = { Text("Filter forbidden sites (chime, bank, domain, country)...") },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Search,
@@ -1011,8 +938,8 @@ fun BlockedAppsScreen(
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Text(
-                                    text = if (uiState.config.isUnlockForbiddenInThreeMonthUnit) {
-                                        "3-Month Unit Sealed — unlocking banking institutions, online banks, prepaid banks, or Yahoo Mail is forbidden until cycle ends. Adding apps uses your Separate In-App PIN."
+                                    text = if (uiState.config.isUnlockForbiddenInTwoYearUnit) {
+                                        "2-Year Unit Sealed — unlocking banking institutions, online banks, prepaid banks, or Yahoo Mail is forbidden until cycle ends. Adding apps uses your Separate In-App PIN."
                                     } else {
                                         "Blocks banking institutions, online banking, prepaid banks, and Yahoo Mail (managed via Separate In-App PIN)."
                                     },

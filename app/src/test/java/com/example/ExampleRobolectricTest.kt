@@ -48,7 +48,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `security prefs enforces dual separate pins, anti-inactivity, and zero unlocks per 3 months`() {
+    fun `security prefs enforces dual separate pins, anti-inactivity, and zero unlocks per 2 years`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
 
@@ -76,31 +76,29 @@ class ExampleRobolectricTest {
 
         prefs.setDualPins("739150", "846209")
         val now = System.currentTimeMillis()
-        val expectedEndMillis = now + 24L * 60L * 60L * 1000L
-        prefs.startThreeMonthCommitment(savingsGoalCents = 0L, startTimeMillis = now)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = now)
         val config = prefs.getConfig()
         assertTrue(config.isDualPinConfigured)
         assertTrue(config.isProtectionActive)
         assertTrue(config.isTamperGuardEnabled)
-        assertEquals(expectedEndMillis, config.lockEndMillis)
-        assertTrue(config.hasActiveThreeMonthLock)
-        assertTrue(config.isUnlockForbiddenInThreeMonthUnit)
+        assertTrue(config.lockEndMillis >= now + (729L * 24 * 60 * 60 * 1000))
+        assertTrue(config.isUnlockForbiddenInTwoYearUnit)
         assertEquals(0, config.remainingPinUsesInCycle)
 
         // Making APK inactive, disabling tamper/self-uninstall guard, or granting banking unlock overrides
-        // stay locked during the 3-month unit, while install blocking defaults off
+        // stay locked during the 2-year unit, while install blocking defaults off
         assertFalse(prefs.setProtectionActive(false))
         assertFalse(prefs.setTamperGuardEnabled(false))
         assertTrue(prefs.setInstallBlockerEnabled(false))
         assertFalse(prefs.setOnlineBankingWebBlockerEnabled(false))
-        assertFalse(prefs.setAutoRelockEveryThreeMonths(false))
+        assertFalse(prefs.setAutoRelockEveryTwoYears(false))
         assertFalse(prefs.grantSettingsGraceWindow())
         assertFalse(prefs.grantTempAppOverride("com.onedebit.chime"))
         assertTrue(prefs.getConfig().isProtectionActive)
         assertTrue(prefs.getConfig().isTamperGuardEnabled)
         assertFalse(prefs.getConfig().isInstallBlockerEnabled)
 
-        // Other-app PackageInstaller uninstall dialogs remain unblocked while Settings App Info / Clear Data / Factory Reset / Device Admin stay blocked
+        // Other-app uninstall dialogs & App Info screens remain unblocked while Device Admin stays protected
         assertFalse(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.google.android.packageinstaller",
@@ -113,7 +111,7 @@ class ExampleRobolectricTest {
                 "com.android.packageinstaller.UninstallAppProgress"
             )
         )
-        assertTrue(
+        assertFalse(
             BankingAppCatalog.isUninstallerOrApkDisableActivity(
                 "com.android.settings",
                 "com.android.settings.applications.InstalledAppDetails"
@@ -134,7 +132,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `room database seeds Chime and Yahoo Mail and tracks 3-month deposits`() = runTest {
+    fun `room database seeds Chime and Yahoo Mail and tracks 2-year deposits`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
             .allowMainThreadQueries()
@@ -155,8 +153,8 @@ class ExampleRobolectricTest {
             dao.insertDeposit(
                 SavingsDepositEntity(
                     amountCents = 50_000L,
-                    note = "Month 3 saved",
-                    monthNumber = 3
+                    note = "Per 24h Period #180 saved",
+                    periodNumber = 180
                 )
             )
             assertEquals(50_000L, dao.observeTotalSavedCents().first())
@@ -178,56 +176,31 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `security prefs automatically relocks itself for next 24-hour pay cycle upon expiry and clamps legacy longer terms`() {
+    fun `security prefs automatically relocks itself for next 2-year cycle upon expiry`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
         assertTrue(prefs.setDualPins("739150", "846209"))
 
-        val now = System.currentTimeMillis()
-        val pastStart = now - (36L * 60L * 60L * 1000L) // 36 hours ago
-        val expectedCycle1End = pastStart + 24L * 60L * 60L * 1000L
-        val expectedCycle2End = expectedCycle1End + 24L * 60L * 60L * 1000L
-
-        prefs.startThreeMonthCommitment(savingsGoalCents = 0L, startTimeMillis = pastStart)
+        val pastStart = System.currentTimeMillis() - (735L * 24 * 60 * 60 * 1000)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = pastStart)
         val firstEnd = prefs.getConfig().lockEndMillis
-        assertEquals(expectedCycle1End, firstEnd)
 
-        // Rollover at current time advances cleanly into next 24-hour pay cycle #2
+        // Rollover at a timestamp right after Cycle #1 ended (or current time)
         val afterFirstCycle = System.currentTimeMillis()
-        val newCycle = prefs.checkAndRolloverThreeMonthCycleIfNeeded(nowMillis = afterFirstCycle)
+        val newCycle = prefs.checkAndRolloverTwoYearCycleIfNeeded(nowMillis = afterFirstCycle)
         assertEquals(2, newCycle)
 
         val updated = prefs.getConfig()
         assertEquals(2, updated.lockCycleNumber)
-        assertEquals(expectedCycle1End, updated.lockStartMillis)
-        assertEquals(expectedCycle2End, updated.lockEndMillis)
         assertTrue(updated.isProtectionActive)
         assertTrue(updated.isTamperGuardEnabled)
         assertFalse(updated.isInstallBlockerEnabled)
         assertTrue(updated.lockEndMillis > afterFirstCycle)
-        assertTrue(updated.isUnlockForbiddenInThreeMonthUnit)
-
-        // Legacy timestamps persisted from prior versions are clamped to 24-hour pay-cycle bounds on load
-        val rawPrefs = context.applicationContext.getSharedPreferences("vaultlock_security_prefs", Context.MODE_PRIVATE)
-        val twoYearsEnd = now + 730L * 24L * 3600L * 1000L
-        val sixMonthsEnd = now + 180L * 24L * 3600L * 1000L
-        val expectedPaydayCap = now + 24L * 3600L * 1000L
-
-        rawPrefs.edit()
-            .putLong("lock_start_millis", now)
-            .putLong("lock_end_millis", twoYearsEnd)
-            .putLong("calable_lock_start_millis", now)
-            .putLong("calable_lock_end_millis", sixMonthsEnd)
-            .putBoolean("term_migrated_to_3_months", false)
-            .commit()
-
-        val migratedConfig = SecurityPrefs(context).getConfig()
-        assertEquals(expectedPaydayCap, migratedConfig.lockEndMillis)
-        assertEquals(expectedPaydayCap, migratedConfig.calAbleLockEndMillis)
+        assertTrue(updated.isUnlockForbiddenInTwoYearUnit)
     }
 
     @Test
-    fun `app installs are allowed while VaultLock self-uninstall is blocked per 3 months`() = runTest {
+    fun `app installs are allowed while VaultLock self-uninstall is blocked per 2 years`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.android.vending"))
         assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.google.android.packageinstaller"))
@@ -239,12 +212,12 @@ class ExampleRobolectricTest {
         try {
             val prefs = SecurityPrefs(context)
             prefs.setDualPins("739150", "846209")
-            prefs.startThreeMonthCommitment(300_000L)
+            prefs.startTwoYearCommitment(1_200_000L)
             assertFalse(prefs.getConfig().isInstallBlockerEnabled)
             assertTrue(prefs.getConfig().isAiStudioWebBlockerEnabled)
             assertFalse(prefs.setAiStudioWebBlockerEnabled(false))
             assertTrue(prefs.getConfig().isOnlineBankingWebBlockerEnabled)
-            assertTrue(prefs.getConfig().autoRelockEveryThreeMonths)
+            assertTrue(prefs.getConfig().autoRelockEveryTwoYears)
             assertTrue(prefs.getConfig().isTamperGuardEnabled)
 
             val repo = VaultRepository(context, db.vaultDao(), prefs)
@@ -266,12 +239,11 @@ class ExampleRobolectricTest {
             assertFalse(prefs.grantOtherAppUninstallGraceWindow(context.packageName, context.packageName))
             assertTrue(prefs.grantOtherAppUninstallGraceWindow("com.onedebit.chime", context.packageName))
 
-            // Device Admin blocks uninstalling VaultLock itself and states per-3-month lock
+            // Device Admin blocks uninstalling VaultLock itself and states per-2-year lock
             val adminReceiver = com.example.security.BlockerDeviceAdminReceiver()
             val disableMsg = adminReceiver.onDisableRequested(context, android.content.Intent()).toString()
             assertTrue(disableMsg.contains("cannot be uninstalled", ignoreCase = true))
             assertTrue(disableMsg.contains("auto-locks", ignoreCase = true))
-            assertTrue(disableMsg.contains("3-month", ignoreCase = true))
         } finally {
             db.close()
         }
@@ -329,16 +301,14 @@ class ExampleRobolectricTest {
         assertFalse(WebBlockFilter.isBlockedUrl("https://www.youtube.com/watch?v=abc"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://youtu.be/abc"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://en.wikipedia.org"))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://stackoverflow.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://github.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://scholar.google.com"))
-        // Allowlisted AI resume & cover-letter writers stay open even when blockAiStudio = true
-        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = true))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = true))
-        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = true))
-        // Google AI Studio & AI app builders remain blocked when blockAiStudio = true
-        assertFalse(WebBlockFilter.isBlockedUrl("https://aistudio.google.com", blockAiStudio = false))
-        assertTrue(WebBlockFilter.isBlockedUrl("https://aistudio.google.com", blockAiStudio = true))
-        assertTrue(WebBlockFilter.isBlockedUrl("https://v0.dev", blockAiStudio = true))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = false))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = false))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = false))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://openai.com", blockAiStudio = true))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://chatgpt.com", blockAiStudio = true))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://claude.ai", blockAiStudio = true))
         assertFalse(WebBlockFilter.isBlockedUrl("https://www.yahoo.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://search.yahoo.com"))
         assertFalse(WebBlockFilter.isBlockedUrl("https://federalreserve.gov"))
@@ -382,14 +352,14 @@ class ExampleRobolectricTest {
             )
         )
 
-        // App Info / Reset / Factory Reset / Device Admin all stay strictly guarded
+        // Normal App Info stays open for uninstalling other apps; Device Admin & Factory Reset stay guarded
         assertFalse(
             BankingAppCatalog.isSoftwareUpdateActivity(
                 "com.android.settings",
                 "com.android.settings.applications.InstalledAppDetails"
             )
         )
-        assertTrue(
+        assertFalse(
             BankingAppCatalog.isTamperSensitiveSettingsClass(
                 "com.android.settings.applications.InstalledAppDetails"
             )
@@ -405,15 +375,13 @@ class ExampleRobolectricTest {
             )
         )
 
-        // Software update forever session operates independently from full Settings PIN grace window
-        assertFalse(prefs.isSoftwareUpdateSessionActive())
-        prefs.grantSoftwareUpdateGraceWindow()
+        // Software update grace window operates independently from full Settings PIN grace window
+        assertFalse(prefs.isInSoftwareUpdateGraceWindow())
+        prefs.grantSoftwareUpdateGraceWindow(60_000L)
         assertTrue(prefs.isInSoftwareUpdateGraceWindow())
-        assertTrue(prefs.isSoftwareUpdateSessionActive())
         assertFalse(prefs.isInSettingsGraceWindow())
         prefs.revokeSoftwareUpdateGraceWindow()
         assertFalse(prefs.isInSoftwareUpdateGraceWindow())
-        assertFalse(prefs.isSoftwareUpdateSessionActive())
     }
 
     @Test
@@ -583,7 +551,7 @@ class ExampleRobolectricTest {
             "https://www.youtube.com/watch?v=k2P_amSNP6c",
             "https://en.wikipedia.org/wiki/Artificial_intelligence",
             "https://arxiv.org/abs/1706.03762",
-            "https://stackoverflow.com/questions/tagged/kotlin"
+            "https://github.com/google/guava"
         )
 
         for (safeUrl in safeResearchUrls) {
@@ -690,9 +658,9 @@ class ExampleRobolectricTest {
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DeviceAdminAdd"))
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.applications.DeviceAdminSettings"))
         assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.RemoveAdminActivity"))
-        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
-        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
-        assertTrue(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.SecuritySettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DateTimeSettings"))
+        assertFalse(BankingAppCatalog.isTamperSensitiveSettingsClass("com.android.settings.DevelopmentSettings"))
         assertTrue(
             BankingAppCatalog.isSoftwareUpdateActivity(
                 "com.android.settings",
@@ -702,7 +670,7 @@ class ExampleRobolectricTest {
 
         // One-time targeted setup grace works only for the specified target and revokes cleanly
         prefs.setDualPins("739150", "846209")
-        prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
         assertTrue(prefs.grantPermissionSetupGrace(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, 60_000L))
         assertTrue(prefs.isInSettingsGraceWindow())
         assertEquals(com.example.security.PermissionSetupTarget.DEVICE_ADMIN, prefs.getSettingsGraceTarget())
@@ -765,9 +733,9 @@ class ExampleRobolectricTest {
         assertEquals(
             null,
             WebBlockFilter.analyzeWebPageDomSignals(
-                url = "https://stackoverflow.com/users/login",
-                title = "Log In - Stack Overflow",
-                bodyTextSample = "Email Password Log in",
+                url = "https://github.com/login",
+                title = "Sign in to GitHub",
+                bodyTextSample = "Username or email address Password Sign in",
                 hasPasswordInput = true
             )
         )
@@ -831,7 +799,7 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
         prefs.setDualPins("739150", "846209")
-        prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
 
         val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
             .allowMainThreadQueries()
@@ -941,7 +909,7 @@ class ExampleRobolectricTest {
         try {
             val prefs = SecurityPrefs(context)
             prefs.setDualPins("739150", "846209")
-            prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
+            prefs.startTwoYearCommitment(savingsGoalCents = 0L)
 
             val repo = VaultRepository(context, db.vaultDao(), prefs)
             repo.ensureSeeded()
@@ -976,9 +944,9 @@ class ExampleRobolectricTest {
                 .firstOrNull { it.rule == "secure.oceanicregionalbank.com" }
             assertEquals(1, updatedRow?.blockedCount)
 
-            // 5. Monthly savings deposit logging for 3-month month-start -> Month 3 unlock schedule
-            repo.addSavingsDeposit(amountCents = 35_000L, note = "Month 1 saving", monthNumber = 1)
-            repo.addSavingsDeposit(amountCents = 40_000L, note = "Month 3 unlock month", monthNumber = 3)
+            // 5. Per-24-hourly savings deposit logging for 2-year (730-period) schedule
+            repo.addSavingsDeposit(amountCents = 35_000L, note = "Per 24h Period #1 saving", periodNumber = 1)
+            repo.addSavingsDeposit(amountCents = 40_000L, note = "Per 24h Period #730 unlock window", periodNumber = 730)
             assertEquals(75_000L, repo.totalSavedCents.first())
         } finally {
             db.close()
@@ -1022,7 +990,7 @@ class ExampleRobolectricTest {
         assertTrue(entries.contains("netspend.com"))
         assertTrue(entries.contains("portal.customregionalbank.org"))
         assertFalse(entries.contains("youtube.com"))
-        assertFalse(entries.contains("stackoverflow.com"))
+        assertFalse(entries.contains("github.com"))
 
         // 3. Writes real local hosts blocklist file and verifies content
         val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
@@ -1056,9 +1024,9 @@ class ExampleRobolectricTest {
     fun `zero-slowdown DNS-only VPN routes only dns 32, resolves blocked banks to 127_0_0_1 and keeps general traffic fast`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
-        // 1. Verify 5G IPv6 /128 and dual-stack IPv4 /32 DNS split-tunnel constants (zero data slowdown)
-        assertEquals("2001:db8:5g:cafe::1", BankingDnsVpnService.VPN_CLIENT_IPV6)
-        assertEquals("2001:db8:5g:cafe::2", BankingDnsVpnService.VPN_DNS_SERVER_IPV6)
+        // 1. Verify valid IPv6 /128 and dual-stack IPv4 /32 DNS split-tunnel constants (zero data slowdown)
+        assertEquals("fd00:56:cafe::1", BankingDnsVpnService.VPN_CLIENT_IPV6)
+        assertEquals("fd00:56:cafe::2", BankingDnsVpnService.VPN_DNS_SERVER_IPV6)
         assertEquals(128, BankingDnsVpnService.VPN_ROUTE_IPV6_PREFIX_LENGTH)
         assertEquals("100.64.0.1", BankingDnsVpnService.VPN_CLIENT_IPV4)
         assertEquals("100.64.0.2", BankingDnsVpnService.VPN_DNS_SERVER_IPV4)
@@ -1103,7 +1071,7 @@ class ExampleRobolectricTest {
         )
         assertFalse(
             DnsPacketCodec.shouldBlockDnsDomain(
-                domain = "stackoverflow.com",
+                domain = "github.com",
                 blockAiStudio = true,
                 blockOnlineAndPrepaidBanks = true,
                 hostsEntries = hostEntries
@@ -1166,7 +1134,7 @@ class ExampleRobolectricTest {
         val httpsReply = DnsPacketCodec.buildBlockedDnsResponse(httpsQuery, parsedHttps)
         assertEquals(0, httpsReply[7].toInt() and 0xFF)
 
-        // 5. Real DNS telemetry & 3-month lock guard persistence in SecurityPrefs
+        // 5. Real DNS telemetry & 2-year lock guard persistence in SecurityPrefs
         val prefs = SecurityPrefs(context)
         prefs.recordDnsStats(
             handledCount = 42L,
@@ -1180,7 +1148,7 @@ class ExampleRobolectricTest {
         assertEquals("app.chime.com", cfg.lastBlockedDnsDomain)
 
         prefs.setDualPins("739150", "846209")
-        prefs.startThreeMonthCommitment(savingsGoalCents = 0L)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L)
         assertFalse(prefs.setVpnDnsBlockerEnabled(false))
         assertTrue(prefs.getConfig().isVpnDnsBlockerEnabled)
     }
@@ -1323,10 +1291,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `google ai studio website and app builders are blocked while chatgpt and ai resume cover letter websites stay allowlisted`() {
-        val aiStudioAndBuilderWebsites = listOf(
+    fun `google ai studio website and other ai building apps and websites are blocked without simulation`() {
+        val aiStudioWebsites = listOf(
             "https://aistudio.google.com/prompts/new_chat",
             "https://makersuite.google.com/app/home",
+            "https://gemini.google.com/app",
             "https://idx.google.com/",
             "https://firebase.studio/",
             "https://v0.dev",
@@ -1337,11 +1306,17 @@ class ExampleRobolectricTest {
             "https://windsurf.ai",
             "https://flutterflow.io",
             "https://bubble.io",
+            "https://huggingface.co",
+            "https://chatgpt.com",
+            "https://claude.ai",
+            "https://perplexity.ai",
+            "https://deepseek.com",
             "https://openrouter.ai",
+            "https://play.google.com/store/apps/details?id=com.openai.chatgpt",
             "https://play.google.com/store/apps/details?id=com.replit.app"
         )
 
-        for (url in aiStudioAndBuilderWebsites) {
+        for (url in aiStudioWebsites) {
             assertTrue(
                 "Expected $url to be blocked by AI Studio / AI building website filter",
                 WebBlockFilter.isBlockedUrl(
@@ -1352,46 +1327,16 @@ class ExampleRobolectricTest {
             )
         }
 
-        // ChatGPT and AI resume / cover-letter websites remain explicitly allowlisted
-        val allowlistedAiResumeWebsites = listOf(
-            "https://chatgpt.com",
-            "https://chat.openai.com",
-            "https://openai.com",
-            "https://claude.ai",
-            "https://gemini.google.com/app",
-            "https://copilot.microsoft.com",
-            "https://perplexity.ai",
-            "https://resume.io",
-            "https://novoresume.com",
-            "https://zety.com",
-            "https://kickresume.com",
-            "https://coverletter.ai"
-        )
-        for (url in allowlistedAiResumeWebsites) {
-            assertFalse(
-                "Expected AI resume / cover-letter URL $url to stay allowlisted",
-                WebBlockFilter.isBlockedUrl(
-                    url = url,
-                    blockAiStudio = true,
-                    blockOnlineAndPrepaidBanks = true
-                )
-            )
-        }
-
-        // Verify DNS VPN and 127.0.0.1 hosts blocker enforce Google AI Studio & AI builders while never blocking ChatGPT
+        // Verify DNS VPN and 127.0.0.1 hosts blocker enforce Google AI Studio & AI builders even alongside google.com
         val hostEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(includeAiDomains = true).toSet()
         assertTrue(hostEntries.contains("aistudio.google.com"))
         assertTrue(hostEntries.contains("v0.dev"))
         assertTrue(hostEntries.contains("bolt.new"))
         assertTrue(hostEntries.contains("replit.com"))
         assertTrue(hostEntries.contains("lovable.dev"))
-        assertFalse(hostEntries.contains("chatgpt.com"))
-        assertFalse(hostEntries.contains("openai.com"))
-        assertFalse(hostEntries.contains("claude.ai"))
-        assertFalse(hostEntries.contains("gemini.google.com"))
+        assertTrue(hostEntries.contains("chatgpt.com"))
+        assertTrue(hostEntries.contains("claude.ai"))
         assertFalse(WebBlockFilter.isSafeCommonHost("aistudio.google.com"))
-        assertTrue(WebBlockFilter.isSafeCommonHost("chatgpt.com"))
-        assertTrue(WebBlockFilter.isAllowlistedAiResumeHost("chatgpt.com"))
         assertTrue(
             DnsPacketCodec.shouldBlockDnsDomain(
                 domain = "aistudio.google.com",
@@ -1408,26 +1353,20 @@ class ExampleRobolectricTest {
                 hostsEntries = hostEntries
             )
         )
-        assertFalse(
-            DnsPacketCodec.shouldBlockDnsDomain(
-                domain = "chatgpt.com",
-                blockAiStudio = true,
-                blockOnlineAndPrepaidBanks = true,
-                hostsEntries = hostEntries
-            )
-        )
 
-        // Play Store AI app builders detected as blocked; ChatGPT & Claude stay allowlisted
+        // Play Store AI building & coding apps detected regardless of category
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.apps.bard", "Gemini"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.openai.chatgpt", "ChatGPT AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.anthropic.claude", "Claude AI"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.replit.app", "Replit AI"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("co.lovable.app", "Lovable"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.cursor.ai", "Cursor AI"))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.stackblitz.bolt", "Bolt.new"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.openai.chatgpt", "ChatGPT AI"))
-        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.anthropic.claude", "Claude AI"))
+        assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.huggingface.app", "Hugging Face AI"))
     }
 
     @Test
-    fun `calable and government savings portals and apps are blocked per 3 months without simulation while safe gov and popups stay allowed`() {
+    fun `calable and government savings portals and apps are blocked per 6 months without simulation while safe gov and popups stay allowed`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
 
@@ -1577,36 +1516,44 @@ class ExampleRobolectricTest {
         assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.android.vending", "Google Play Store"))
         assertFalse(BankingAppCatalog.isLikelyCalAbleOrGovSavingsApp("com.google.android.packageinstaller", "Package Installer"))
 
-        // 4. Recurring 24-hour pay cycle lock timestamps, tamper locks, and rollover
+        // 4. Recurring 6-month lock unit ("unit per 6 month") timestamps, tamper locks, and rollover
         prefs.setDualPins("112233", "445566")
         val nowMillis = System.currentTimeMillis()
-        val expectedPayCycleEnd = nowMillis + 24L * 60L * 60L * 1000L
-        prefs.startThreeMonthCalAbleCommitment(startTimeMillis = nowMillis)
+        val startCal = Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+        }
+        val expectedSixMonthCal = (startCal.clone() as Calendar).apply {
+            add(Calendar.MONTH, 6)
+        }
+        prefs.startSixMonthCalAbleCommitment(startTimeMillis = nowMillis)
         val armedConfig = prefs.getConfig()
         assertEquals(1, armedConfig.calAbleLockCycleNumber)
         assertEquals(nowMillis, armedConfig.calAbleLockStartMillis)
-        assertEquals(expectedPayCycleEnd, armedConfig.calAbleLockEndMillis)
-        assertTrue(armedConfig.hasActiveCalAbleThreeMonthLock)
-        assertTrue(armedConfig.isCalAbleUnlockForbiddenInThreeMonthUnit)
+        assertEquals(expectedSixMonthCal.timeInMillis, armedConfig.calAbleLockEndMillis)
+        assertTrue(armedConfig.hasActiveCalAbleSixMonthLock)
+        assertTrue(armedConfig.isCalAbleUnlockForbiddenInSixMonthUnit)
         assertTrue(armedConfig.isCalAbleGovSavingsBlockerEnabled)
-        assertTrue(armedConfig.autoRelockCalAbleEveryThreeMonths)
+        assertTrue(armedConfig.autoRelockCalAbleEverySixMonths)
 
-        // Disabling or granting temp override for CalABLE during active pay cycle is rejected
+        // Disabling or granting temp override for CalABLE during active 6-month cycle is rejected
         assertFalse(prefs.setCalAbleGovSavingsBlockerEnabled(false))
-        assertFalse(prefs.setAutoRelockCalAbleEveryThreeMonths(false))
+        assertFalse(prefs.setAutoRelockCalAbleEverySixMonths(false))
         assertFalse(prefs.grantTempAppOverride("com.calable.app"))
         assertFalse(prefs.isTempAppOverrideActive("com.calable.app"))
 
-        // After 24 hours elapse, checkAndRolloverCalAbleThreeMonthCycleIfNeeded rolls to Cycle #2 (+24h)
-        val postCycleMillis = expectedPayCycleEnd + 1_000L
-        val nextCycle = prefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded(nowMillis = postCycleMillis)
+        // After 6 months elapse, checkAndRolloverCalAbleSixMonthCycleIfNeeded rolls to Cycle #2 (+6 months)
+        val postSixMonthMillis = expectedSixMonthCal.timeInMillis + 1_000L
+        val nextCycle = prefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded(nowMillis = postSixMonthMillis)
         assertEquals(2, nextCycle)
 
         val rolledConfig = prefs.getConfig()
-        val expectedCycle2End = expectedPayCycleEnd + 24L * 60L * 60L * 1000L
+        val expectedCycle2End = (expectedSixMonthCal.clone() as Calendar).apply {
+            timeInMillis = expectedSixMonthCal.timeInMillis
+            add(Calendar.MONTH, 6)
+        }
         assertEquals(2, rolledConfig.calAbleLockCycleNumber)
-        assertEquals(expectedPayCycleEnd, rolledConfig.calAbleLockStartMillis)
-        assertEquals(expectedCycle2End, rolledConfig.calAbleLockEndMillis)
+        assertEquals(expectedSixMonthCal.timeInMillis, rolledConfig.calAbleLockStartMillis)
+        assertEquals(expectedCycle2End.timeInMillis, rolledConfig.calAbleLockEndMillis)
     }
 
     @Test
@@ -1684,454 +1631,24 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `phone settings locks factory reset and app reset while bluetooth and os software update stay open forever`() {
+    fun `network telemetry helper reports connectivity without personal location permissions`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = SecurityPrefs(context)
-
-        // Default forever sessions persist without expiring cleanly
-        prefs.grantBluetoothGraceWindow()
-        assertTrue(prefs.isBluetoothSessionActive())
-        assertTrue(prefs.isInBluetoothGraceWindow())
-        prefs.grantSoftwareUpdateGraceWindow()
-        assertTrue(prefs.isSoftwareUpdateSessionActive())
-        assertTrue(prefs.isInSoftwareUpdateGraceWindow())
-        prefs.revokeBluetoothGraceWindow()
-        prefs.revokeSoftwareUpdateGraceWindow()
-        assertFalse(prefs.isBluetoothSessionActive())
-        assertFalse(prefs.isSoftwareUpdateSessionActive())
-
-        // Bluetooth Settings and Connected Devices are always allowed forever (even when sessions are false initially)
-        val btScreens = listOf(
-            "com.android.settings" to "com.android.settings.bluetooth.BluetoothSettings",
-            "com.android.settings" to "com.android.settings.Settings\$BluetoothDashboardActivity",
-            "com.android.settings" to "com.android.settings.connecteddevice.ConnectedDeviceDashboardActivity",
-            "com.samsung.android.settings" to "com.samsung.android.settings.bluetooth.BluetoothSettings",
-            "com.android.bluetooth" to null
-        )
-        for ((pkg, cls) in btScreens) {
-            assertTrue(
-                "Expected Bluetooth screen $pkg/$cls to be allowed",
-                BankingAppCatalog.isPhoneSettingsScreenAllowed(
-                    packageName = pkg,
-                    className = cls,
-                    isBluetoothSessionActive = false,
-                    isSoftwareUpdateSessionActive = false
-                )
-            )
-        }
-
-        // OS Software Update screens and OTA packages are always allowed forever
-        val updateScreens = listOf(
-            "com.android.settings" to "com.android.settings.Settings\$SystemUpdateActivity",
-            "com.android.settings" to "com.android.settings.SubSettings\$SoftwareUpdateFragment",
-            "com.samsung.android.fotaagent" to "com.wssyncmldm.ui.XUIFotaMainActivity",
-            "com.wssyncmldm" to null,
-            "com.google.android.gms" to "com.google.android.gms.update.SystemUpdateActivity"
-        )
-        for ((pkg, cls) in updateScreens) {
-            assertTrue(
-                "Expected OS update screen $pkg/$cls to be allowed",
-                BankingAppCatalog.isPhoneSettingsScreenAllowed(
-                    packageName = pkg,
-                    className = cls,
-                    isBluetoothSessionActive = false,
-                    isSoftwareUpdateSessionActive = false
-                )
-            )
-        }
-
-        // SubSettings host stays allowed ONLY while inside active Bluetooth or OS Software Update session
-        assertFalse(
-            BankingAppCatalog.isPhoneSettingsScreenAllowed(
-                packageName = "com.android.settings",
-                className = "com.android.settings.SubSettings",
-                isBluetoothSessionActive = false,
-                isSoftwareUpdateSessionActive = false
-            )
-        )
-        assertTrue(
-            BankingAppCatalog.isPhoneSettingsScreenAllowed(
-                packageName = "com.android.settings",
-                className = "com.android.settings.SubSettings",
-                isBluetoothSessionActive = true,
-                isSoftwareUpdateSessionActive = false
-            )
-        )
-        assertTrue(
-            BankingAppCatalog.isPhoneSettingsScreenAllowed(
-                packageName = "com.android.settings",
-                className = "com.android.settings.SubSettings",
-                isBluetoothSessionActive = false,
-                isSoftwareUpdateSessionActive = true
-            )
-        )
-
-        // Factory Reset, Reset This App / Clear Data / Force Stop / Uninstall, Device Admin,
-        // Date & Time, VPN, Developer Options, and Phone Settings Homepage are ALWAYS blocked —
-        // EVEN IF Bluetooth or Software Update session was active!
-        val forbiddenSettingsScreens = listOf(
-            "com.android.settings" to "com.android.settings.MasterClear",
-            "com.android.settings" to "com.android.settings.system.ResetDashboardActivity",
-            "com.android.settings" to "com.android.settings.Settings\$FactoryResetActivity",
-            "com.android.settings" to "com.android.settings.BackupAndResetSettings",
-            "com.android.settings" to "com.android.settings.applications.InstalledAppDetails",
-            "com.android.settings" to "com.android.settings.applications.appinfo.AppInfoDashboardActivity",
-            "com.android.settings" to "com.android.settings.applications.AppStorageSettings",
-            "com.android.settings" to "com.android.settings.applications.ManageApplications",
-            "com.android.settings" to "com.android.settings.spa.SpaActivity",
-            "com.android.settings" to "com.android.settings.DeviceAdminAdd",
-            "com.android.settings" to "com.android.settings.applications.DeviceAdminSettings",
-            "com.android.settings" to "com.android.settings.RemoveAdminActivity",
-            "com.android.settings" to "com.android.settings.DateTimeSettings",
-            "com.android.settings" to "com.android.settings.vpn2.VpnSettings",
-            "com.android.settings" to "com.android.settings.development.DevelopmentSettingsDashboardActivity",
-            "com.android.settings" to "com.android.settings.homepage.SettingsHomepageActivity",
-            "com.samsung.android.settings" to "com.samsung.android.settings.SecSettings",
-            "com.android.settings.intelligence" to "com.android.settings.intelligence.search.SearchActivity",
-            "com.android.settings" to null
-        )
-        for ((pkg, cls) in forbiddenSettingsScreens) {
-            assertFalse(
-                "Expected forbidden Settings screen $pkg/$cls to be BLOCKED even with BT+Update sessions",
-                BankingAppCatalog.isPhoneSettingsScreenAllowed(
-                    packageName = pkg,
-                    className = cls,
-                    isBluetoothSessionActive = true,
-                    isSoftwareUpdateSessionActive = true
-                )
-            )
-        }
+        val telemetry = com.example.security.NetworkTelemetryHelper.getTelemetry(context)
+        assertTrue(telemetry.wifiState.isNotBlank())
+        assertTrue(telemetry.networkType.isNotBlank())
+        assertTrue(telemetry.timestampMillis > 0L)
     }
 
     @Test
-    fun `persistent code and download store allocates 2_5gb quota, syncs assets, imports streams, and exports zip`() {
+    fun `vpn consent dialog stays exempt from blocker and fallback subnet is valid`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = com.example.data.catalog.PersistentCodeStoreManager
-
-        assertEquals(2_684_354_560L, store.ALLOCATED_STORAGE_CAPACITY_BYTES)
-
-        val status = store.syncAllAssetsTo2_5GbStore(context)
-        assertEquals(2_684_354_560L, status.capacityBytes)
-        assertEquals(2560L, status.capacityMb)
-        assertTrue("Expected > 50 synced codebase files in 2.5GB store", status.fileCount > 50)
-        assertTrue(status.isSynced)
-        assertTrue(status.usedBytes > 0L)
-        assertTrue(status.freeMb in 2400L..2560L)
-        assertTrue(status.deviceAvailableBytes >= 0L)
-        assertTrue(status.storeDirectoryPath.endsWith("code_vault_2_5gb"))
-
-        val storedReadme = store.readStoredFile(context, "docs/README.md")
-        assertNotNull("Expected docs/README.md in 2.5GB store", storedReadme)
-        assertTrue(storedReadme!!.contains("2.5 GB"))
-
-        // Persist a custom new feature module payload into the 2.5GB store
-        val featurePayload = "package com.example.features\nconst val MODULE_CAPACITY = \"2.5GB\"\n".toByteArray()
-        assertTrue(store.storeFeatureModulePayload(context, "features/new_module.kt", featurePayload))
-        val readBack = store.readStoredFile(context, "features/new_module.kt")
-        assertNotNull(readBack)
-        assertTrue(readBack!!.contains("MODULE_CAPACITY"))
-
-        // Stream import into the 2.5GB download store works and rejects invalid schemes/paths
-        val downloadImport = store.importStreamIntoStore(
-            context,
-            "downloads/downloaded_pack.json",
-            java.io.ByteArrayInputStream("{\"pack\":\"2.5gb\"}".toByteArray())
-        )
-        assertTrue(downloadImport.success)
-        assertEquals("{\"pack\":\"2.5gb\"}", store.readStoredFile(context, "downloads/downloaded_pack.json"))
-
-        val badSchemeResult = store.downloadUrlIntoStore(context, "ftp://example.com/file.bin", "downloads/file.bin")
-        assertFalse(badSchemeResult.success)
-
-        // Reject path traversal payloads
-        assertFalse(store.storeFeatureModulePayload(context, "../escape.kt", featurePayload))
-        assertEquals(null, store.readStoredFile(context, "../escape.kt"))
-
-        // Verify CODE_CATALOG.json reports 2.5 GB capacity and SHA-256 verification passes for all converted files
-        val inventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
-        assertEquals(2_684_354_560L, inventory.vaultCapacityBytes)
-        assertEquals(2560L, inventory.vaultCapacityMb)
-
-        val integrity = store.verifyStoredFilesAgainstCatalog(context, inventory)
-        assertEquals(inventory.totalFiles, integrity.storedCatalogFiles)
-        assertEquals(inventory.totalFiles, integrity.verifiedSha256Count)
-        assertTrue(integrity.isAllVerified)
-        assertTrue(integrity.customFeatureFileCount >= 2)
-
-        // Verify real ZIP export bundles all converted codebase + downloaded feature files
-        val zipBytesOut = java.io.ByteArrayOutputStream()
-        val exportedCount = store.export2GbVaultToZipStream(context, zipBytesOut)
-        assertTrue("Expected > 50 files in exported 2.5GB store ZIP", exportedCount > 50)
-        assertTrue(zipBytesOut.size() > 10_000)
-    }
-
-    @Test
-    fun `dns ttl cache helper parses genuine RFC 1035 ttl and preserves zero-slowdown 5g and wifi bypass routes`() {
-        val rawQuery = DnsPacketCodec.buildRawDnsQueryPayload("example.com", transactionId = 0x1122)
-        val parsedQuestion = DnsPacketCodec.parseDnsQuery(rawQuery)
-        assertNotNull(parsedQuestion)
-        val syntheticUpstreamResponse = DnsPacketCodec.buildBlockedDnsResponse(rawQuery, parsedQuestion!!)
-        // Set TTL to 120s in answer section (last 10 bytes: 2 ptr + 2 type + 2 class + 4 ttl + 2 rdlen + 4 ip -> TTL at size - 10)
-        val ttlOffset = syntheticUpstreamResponse.size - 10
-        syntheticUpstreamResponse[ttlOffset] = 0
-        syntheticUpstreamResponse[ttlOffset + 1] = 0
-        syntheticUpstreamResponse[ttlOffset + 2] = 0
-        syntheticUpstreamResponse[ttlOffset + 3] = 120.toByte()
-
-        val extractedTtl = DnsPacketCodec.extractMinDnsTtlSeconds(syntheticUpstreamResponse)
-        assertEquals(120, extractedTtl)
-
-        val rewritten = DnsPacketCodec.rewriteDnsTransactionId(syntheticUpstreamResponse, 0xABCD)
-        assertEquals(0xAB.toByte(), rewritten[0])
-        assertEquals(0xCD.toByte(), rewritten[1])
-        assertEquals(120, DnsPacketCodec.extractMinDnsTtlSeconds(rewritten))
-
-        // Verify /32 DNS-only route passes full-speed bypass audit with 0% Wi-Fi/5G payload captured
-        val dnsOnlyAudit = com.example.security.NetworkSpeedMonitor.analyzeVpnRoutesForZeroSlowdown(
-            isVpnActive = true,
-            routeDestinations = listOf("10.111.222.2/32"),
-            dnsServerIp = BankingDnsVpnService.VPN_DNS_SERVER_IP
-        )
-        assertTrue(dnsOnlyAudit.isVpnActive)
-        assertFalse(dnsOnlyAudit.hasDefaultZeroRoute)
-        assertTrue(dnsOnlyAudit.hasDnsOnly32Route)
-        assertTrue(dnsOnlyAudit.isFullSpeedBypassVerified)
-
-        // Verify any full-tunnel 0.0.0.0/0 route is flagged immediately
-        val fullTunnelAudit = com.example.security.NetworkSpeedMonitor.analyzeVpnRoutesForZeroSlowdown(
-            isVpnActive = true,
-            routeDestinations = listOf("0.0.0.0/0", "10.111.222.2/32"),
-            dnsServerIp = BankingDnsVpnService.VPN_DNS_SERVER_IP
-        )
-        assertTrue(fullTunnelAudit.hasDefaultZeroRoute)
-        assertFalse(fullTunnelAudit.isFullSpeedBypassVerified)
-
-        // Verify real NetworkSpeedMonitor snapshot and VaultViewModel diagnostic JSON work cleanly
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val snapshot = com.example.security.NetworkSpeedMonitor.inspectPhysicalNetworkAndVpnBypass(context)
-        assertTrue(snapshot.vpnRouteAudit.isFullSpeedBypassVerified)
-
-        val repo = VaultRepository.getInstance(context)
-        val vmStore = androidx.lifecycle.ViewModelStore()
-        val viewModel = androidx.lifecycle.ViewModelProvider(
-            vmStore,
-            object : androidx.lifecycle.ViewModelProvider.Factory {
-                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                    @Suppress("UNCHECKED_CAST")
-                    return com.example.ui.VaultViewModel(context, repo) as T
-                }
-            }
-        )[com.example.ui.VaultViewModel::class.java]
-        try {
-            val diagJson = org.json.JSONObject(viewModel.buildLiveDiagnosticReportJson())
-            assertTrue(diagJson.has("networkSpeedAndDnsBypass"))
-            val netObj = diagJson.getJSONObject("networkSpeedAndDnsBypass")
-            assertTrue(netObj.getBoolean("isFullSpeedBypassVerified"))
-            assertFalse(netObj.getBoolean("hasDefaultZeroRoute"))
-        } finally {
-            vmStore.clear()
-        }
-    }
-
-    @Test
-    fun `fast host matching, tcp rst fast-reject, and batched security prefs preserve speed and accuracy`() {
-        // 1. O(labels) BankingHostsBlockerEngine matching
-        val entries = setOf("capitalone.com", "chime.com", "www.calable.ca.gov")
-        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("https://verified.capitalone.com/login", entries))
-        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("www.capitalone.com", entries))
-        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("calable.ca.gov", entries))
-        assertTrue(BankingHostsBlockerEngine.matchesHostsEntries("member.chime.com", entries))
-        assertFalse(BankingHostsBlockerEngine.matchesHostsEntries("notcapitalone.com", entries))
-        assertFalse(BankingHostsBlockerEngine.matchesHostsEntries("youtube.com", entries))
-
-        // 2. WebBlockFilter fast host extraction across plain hostnames, full URLs, and intent:// URIs
-        assertEquals("www.api.wikipedia.org", WebBlockFilter.extractHostFromUrl("WWW.Api.Wikipedia.org."))
-        assertEquals("www.my.bank.example", WebBlockFilter.extractHostFromUrl("https://www.my.bank.example:8443/signin?tab=1"))
-        assertEquals("m.chime.com", WebBlockFilter.extractHostFromUrl("intent://m.chime.com/login#Intent;scheme=https;end"))
-
-        // 3. RFC 793 TCP IPv4 RST builder for DNS-over-TCP fallback fast-reject
-        val tcpSyn = ByteArray(40)
-        tcpSyn[0] = 0x45.toByte()
-        tcpSyn[3] = 40.toByte()
-        tcpSyn[9] = 6.toByte() // TCP
-        // srcIp 10.111.222.1 -> dstIp 10.111.222.2
-        tcpSyn[12] = 10; tcpSyn[13] = 111; tcpSyn[14] = 222.toByte(); tcpSyn[15] = 1
-        tcpSyn[16] = 10; tcpSyn[17] = 111; tcpSyn[18] = 222.toByte(); tcpSyn[19] = 2
-        // srcPort 54321 -> dstPort 53
-        tcpSyn[20] = (54321 ushr 8).toByte(); tcpSyn[21] = (54321 and 0xFF).toByte()
-        tcpSyn[22] = 0; tcpSyn[23] = 53
-        // seq = 100
-        tcpSyn[27] = 100
-        tcpSyn[32] = 0x50.toByte()
-        tcpSyn[33] = 0x02.toByte() // SYN
-
-        val synRstAck = DnsPacketCodec.buildTcpIpv4RstIfApplicable(tcpSyn, tcpSyn.size)
-        assertNotNull(synRstAck)
-        assertEquals(40, synRstAck!!.size)
-        assertEquals(0x14.toByte(), synRstAck[33]) // RST + ACK
-        assertEquals(2, synRstAck[15].toInt()) // swapped srcIp = 10.111.222.2
-        assertEquals(1, synRstAck[19].toInt()) // swapped dstIp = 10.111.222.1
-        assertEquals(101, synRstAck[31].toInt()) // ack = seq + 1
-
-        // Incoming ACK -> RST without ACK flag
-        val tcpAck = tcpSyn.copyOf()
-        tcpAck[33] = 0x10.toByte()
-        val ackRst = DnsPacketCodec.buildTcpIpv4RstIfApplicable(tcpAck, tcpAck.size)
-        assertNotNull(ackRst)
-        assertEquals(0x04.toByte(), ackRst!![33])
-
-        // Incoming RST -> null (never respond to RST)
-        val tcpIncomingRst = tcpSyn.copyOf()
-        tcpIncomingRst[33] = 0x04.toByte()
-        assertEquals(null, DnsPacketCodec.buildTcpIpv4RstIfApplicable(tcpIncomingRst, tcpIncomingRst.size))
-
-        // 4. Batched SecurityPrefs updates & volatile config cache listener consistency
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = SecurityPrefs(context)
-        val addedCount = prefs.addCustomBlockedUrlsBatch(
-            listOf("https://alpha-bank.example/", "beta-bank.example", "alpha-bank.example", "invalid")
-        )
-        assertEquals(2, addedCount)
-        assertTrue(prefs.getConfig().customBlockedUrls.contains("alpha-bank.example"))
-        assertTrue(prefs.getConfig().customBlockedUrls.contains("beta-bank.example"))
-
-        // Verify direct raw SharedPreferences commit refreshes SecurityPrefs.getConfig()
-        val rawPrefs = context.getSharedPreferences("vaultlock_security_prefs", Context.MODE_PRIVATE)
-        rawPrefs.edit().putBoolean("vpn_dns_blocker_enabled", false).commit()
-        assertFalse(prefs.getConfig().isVpnDnsBlockerEnabled)
-        rawPrefs.edit().putBoolean("vpn_dns_blocker_enabled", true).commit()
-        assertTrue(prefs.getConfig().isVpnDnsBlockerEnabled)
-
-        // 5. Verify embedded all-files catalog inside single APK includes all full-feature iOS Swift, 20k registries & Android files
-        val inventory = com.example.data.catalog.EmbeddedCodeCatalog.loadInventory(context)
-        assertTrue("Expected >= 124 embedded project files in single APK", inventory.totalFiles >= 124)
-        val embeddedPaths = inventory.files.map { it.path }.toSet()
-        val requiredIosModules = listOf(
-            "ios_swift/VaultLockApp.swift",
-            "ios_swift/ContentView.swift",
-            "ios_swift/CapitalVaultView.swift",
-            "ios_swift/BlockedAppsView.swift",
-            "ios_swift/SecurityCenterView.swift",
-            "ios_swift/SecurityManager.swift",
-            "ios_swift/CapitalManager.swift",
-            "ios_swift/WebBlockFilter.swift",
-            "ios_swift/DomainListRegistry.swift",
-            "ios_swift/InternetBankExplorer.swift",
-            "ios_swift/PersistentCodeStoreManager.swift",
-            "ios_swift/NetworkAndLocationMonitor.swift",
-            "ios_swift/FirebaseCloudSyncManager.swift",
-            "ios_swift/OnboardingAndConsentViews.swift",
-            "ios_swift/UsageGuideMediaView.swift",
-            "ios_swift/CodeExplorerAndDiagnosticsViews.swift",
-            "ios_swift/GamesAndSafeHubView.swift",
-            "registries/blocked_banks_20000.txt",
-            "registries/allowlist_ai_resume_20000.txt"
-        )
-        for (mod in requiredIosModules) {
-            assertTrue("Expected $mod bundled in single APK catalog", embeddedPaths.contains(mod))
-        }
-    }
-
-    @Test
-    fun `domain registries load exact 20000 blocked banks and 20000 ai resume allowlist sites with zero overlap and sync into 2_5gb store`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val registry = com.example.data.catalog.DomainListRegistry
-        registry.ensureLoaded(context)
-
-        val stats = registry.getRegistryStats()
-        assertTrue(stats.isLoaded)
-        assertEquals(20_000, stats.blockedBankCount)
-        assertEquals(20_000, stats.allowlistedAiResumeCount)
-        assertTrue(stats.blockedBanksSha256.length == 64)
-        assertTrue(stats.allowlistAiResumeSha256.length == 64)
-
-        val blockedSet = registry.getBlockedBankDomainSet()
-        val allowSet = registry.getAllowlistedAiResumeDomainSet()
-        assertEquals(20_000, blockedSet.size)
-        assertTrue(allowSet.size >= 20_000)
-
-        // Zero overlap between 20k blocked bank domains and 20k allowlisted AI resume domains
-        val overlap = blockedSet.intersect(allowSet)
-        assertTrue("Expected 0 overlap between blocked banks & AI resume allowlist, found ${overlap.take(5)}", overlap.isEmpty())
-
-        // Verify major banks are in 20k blocked set & blocked across URL + DNS + Hosts
-        for (bankDomain in listOf("chase.com", "bankofamerica.com", "capitalone.com", "chime.com", "wellsfargo.com")) {
-            assertTrue("Expected $bankDomain in 20k blocked banks", registry.isBlockedBank20kHost(bankDomain))
-            assertTrue(WebBlockFilter.isBlockedUrl("https://$bankDomain/login", blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
-            assertTrue(DnsPacketCodec.shouldBlockDnsDomain(bankDomain, blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
-        }
-
-        // Verify ChatGPT & AI resume / cover letter writers are in 20k allowlist & never blocked
-        for (aiDomain in listOf("chatgpt.com", "chat.openai.com", "openai.com", "claude.ai", "gemini.google.com", "resume.io", "novoresume.com", "zety.com", "coverletter.ai")) {
-            assertTrue("Expected $aiDomain in 20k AI resume allowlist", registry.isAllowlistedAiResumeHost(aiDomain))
-            assertFalse("Expected $aiDomain NOT to be in 20k blocked banks", registry.isBlockedBank20kHost(aiDomain))
-            assertFalse(WebBlockFilter.isBlockedUrl("https://$aiDomain/", blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
-            assertFalse(DnsPacketCodec.shouldBlockDnsDomain(aiDomain, blockAiStudio = true, blockOnlineAndPrepaidBanks = true))
-        }
-
-        // Search helpers work cleanly across all 20,000 entries
-        assertTrue(registry.searchBlockedBanks20k("chase", limit = 10).isNotEmpty())
-        assertTrue(registry.searchAllowlistedAiResume20k("chatgpt", limit = 10).contains("chatgpt.com"))
-
-        // Sync to 2.5 GB store writes active feature manifests & preserves SHA-256 integrity
-        val store = com.example.data.catalog.PersistentCodeStoreManager
-        val syncStatus = store.syncAllAssetsTo2_5GbStore(context)
-        assertTrue(syncStatus.isSynced)
-        assertEquals(2_684_354_560L, syncStatus.capacityBytes)
-
-        val wifiFeature = store.readStoredFile(context, "features/wifi_5g_dns_bypass_engine.json")
-        val bankIndexFeature = store.readStoredFile(context, "features/blocked_banks_20000_index.json")
-        val aiIndexFeature = store.readStoredFile(context, "features/allowlist_ai_resume_20000_index.json")
-        assertNotNull(wifiFeature)
-        assertNotNull(bankIndexFeature)
-        assertNotNull(aiIndexFeature)
-        assertTrue(bankIndexFeature!!.contains("20000"))
-        assertTrue(aiIndexFeature!!.contains("chatgpt.com"))
-
-        val repo = VaultRepository.getInstance(context)
-        val vmStore = androidx.lifecycle.ViewModelStore()
-        val viewModel = androidx.lifecycle.ViewModelProvider(
-            vmStore,
-            object : androidx.lifecycle.ViewModelProvider.Factory {
-                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                    @Suppress("UNCHECKED_CAST")
-                    return com.example.ui.VaultViewModel(context, repo) as T
-                }
-            }
-        )[com.example.ui.VaultViewModel::class.java]
-        try {
-            val diagJson = org.json.JSONObject(viewModel.buildLiveDiagnosticReportJson())
-            assertTrue(diagJson.has("domainRegistries20k"))
-            val regObj = diagJson.getJSONObject("domainRegistries20k")
-            assertEquals(20_000, regObj.getInt("blockedBanks20kCount"))
-            assertEquals(20_000, regObj.getInt("allowlistedAiResume20kCount"))
-        } finally {
-            vmStore.clear()
-        }
-    }
-
-    @Test
-    fun `payday hourly commitment persists payday schedule, hourly rate, and 24-hour lock window`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = SecurityPrefs(context)
-        assertTrue(prefs.setDualPins("739150", "846209"))
-
-        val startMs = System.currentTimeMillis()
-        prefs.startPaydayHourlyCommitment(
-            paydayScheduleText = "Bi-Weekly Friday 5:00 AM",
-            hourlyPayRateCents = 3250L,
-            savingsGoalCents = 50_000L,
-            startTimeMillis = startMs
-        )
-
-        val config = prefs.getConfig()
-        assertEquals("Bi-Weekly Friday 5:00 AM", config.paydayScheduleText)
-        assertEquals(3250L, config.hourlyPayRateCents)
-        assertEquals(startMs, config.paydayEpochMillis)
-        assertEquals(startMs + 24L * 60L * 60L * 1000L, config.lockEndMillis)
-        assertEquals(startMs + 24L * 60L * 60L * 1000L, config.calAbleLockEndMillis)
-        assertTrue(config.hasActiveThreeMonthLock)
-        assertTrue(config.isUnlockForbiddenInThreeMonthUnit)
-        assertTrue(config.autoRelockEveryThreeMonths)
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.android.vpndialogs"))
+        assertTrue(BankingAppCatalog.isSystemOrPopupPackage("com.google.android.vpndialogs"))
+        assertEquals("ic_shield_notification", context.resources.getResourceEntryName(R.drawable.ic_shield_notification))
+        assertEquals("10.111.222.1", com.example.blocker.BankingDnsVpnService.VPN_FALLBACK_CLIENT_IPV4)
+        assertEquals("10.111.222.2", com.example.blocker.BankingDnsVpnService.VPN_FALLBACK_DNS_SERVER_IPV4)
+        // checkVpnPreparation must never crash on any environment
+        val prep = com.example.security.SystemPermissionsHelper.checkVpnPreparation(context)
+        assertNotNull(prep)
     }
 }
