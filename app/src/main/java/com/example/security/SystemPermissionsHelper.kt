@@ -176,6 +176,42 @@ object SystemPermissionsHelper {
         }
     }
 
+    fun createWifiSpeedConnectIntent(context: Context): Intent {
+        val pm = context.packageManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val panelIntent = Intent(Settings.Panel.ACTION_WIFI).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (panelIntent.resolveActivity(pm) != null) {
+                return panelIntent
+            }
+        }
+        return Intent(Settings.ACTION_WIFI_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun createMobileDataSpeedConnectIntent(context: Context): Intent {
+        val pm = context.packageManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val connectivityPanel = Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (connectivityPanel.resolveActivity(pm) != null) {
+                return connectivityPanel
+            }
+        }
+        val roamingIntent = Intent(Settings.ACTION_DATA_ROAMING_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (roamingIntent.resolveActivity(pm) != null) {
+            return roamingIntent
+        }
+        return Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
     fun createUninstallAppIntent(packageName: String): Intent {
         return Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

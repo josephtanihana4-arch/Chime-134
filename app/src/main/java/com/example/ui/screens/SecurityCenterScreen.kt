@@ -378,8 +378,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
-                        title = "Zero-Slowdown Banking DNS VPN (/32)",
-                        subtitle = "Routes only DNS queries (10.111.222.2/32) to resolve banking domains to 127.0.0.1 while mobile data and Wi-Fi run natively at full speed.",
+                        title = "Zero-Slowdown 5G Banking DNS VPN",
+                        subtitle = "Routes only DNS queries over 5G IPv6 & dual-stack split-tunnel to resolve banking domains to 127.0.0.1 while mobile data and Wi-Fi run natively at full speed.",
                         checked = config.isVpnDnsBlockerEnabled,
                         testTag = "switch_vpn_dns_blocker",
                         onToggle = {

@@ -1056,10 +1056,13 @@ class ExampleRobolectricTest {
     fun `zero-slowdown DNS-only VPN routes only dns 32, resolves blocked banks to 127_0_0_1 and keeps general traffic fast`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
-        // 1. Verify /32 DNS-only split-tunnel constants (zero 0.0.0.0/0 catch-all slowdown)
-        assertEquals("10.111.222.1", BankingDnsVpnService.VPN_CLIENT_IP)
-        assertEquals("10.111.222.2", BankingDnsVpnService.VPN_DNS_SERVER_IP)
-        assertEquals(32, BankingDnsVpnService.VPN_ROUTE_PREFIX_LENGTH)
+        // 1. Verify 5G IPv6 /128 and dual-stack IPv4 /32 DNS split-tunnel constants (zero data slowdown)
+        assertEquals("2001:db8:5g:cafe::1", BankingDnsVpnService.VPN_CLIENT_IPV6)
+        assertEquals("2001:db8:5g:cafe::2", BankingDnsVpnService.VPN_DNS_SERVER_IPV6)
+        assertEquals(128, BankingDnsVpnService.VPN_ROUTE_IPV6_PREFIX_LENGTH)
+        assertEquals("100.64.0.1", BankingDnsVpnService.VPN_CLIENT_IPV4)
+        assertEquals("100.64.0.2", BankingDnsVpnService.VPN_DNS_SERVER_IPV4)
+        assertEquals(32, BankingDnsVpnService.VPN_ROUTE_IPV4_PREFIX_LENGTH)
 
         val hostEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
             extraRules = listOf("https://portal.pacificcreditunion.org/auth")

@@ -531,8 +531,8 @@ fun VaultDashboardScreen(
 
                     SystemPermissionRow(
                         icon = Icons.Default.VpnKey,
-                        title = "DNS-Only Banking VPN (Full Data & Wi-Fi Speed)",
-                        subtitle = "Routes only 10.111.222.2/32 DNS queries to block all banks -> 127.0.0.1 while Wi-Fi & cellular data run at full speed.",
+                        title = "5G IPv6 & Dual-Stack Banking DNS VPN",
+                        subtitle = "Routes only DNS queries over 5G IPv6 & dual-stack split-tunnel to block all banks -> 127.0.0.1 while Wi-Fi & cellular data run at full speed.",
                         isGranted = isVpnActive,
                         actionLabel = if (sys.vpnDnsPermissionGranted) "Start VPN" else "Enable VPN",
                         testTag = "perm_vpn_dns_button",

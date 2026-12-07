@@ -233,7 +233,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Zero-slowdown local DNS-only VPN routing only 10.111.222.2/32 to filter banking websites to 127.0.0.1 while keeping mobile data and Wi-Fi traffic on native interfaces." />
+                android:value="Zero-slowdown 5G IPv6 &amp; dual-stack DNS-only VPN routing only DNS host queries to filter banking websites to 127.0.0.1 while keeping mobile data and Wi-Fi traffic on native interfaces." />
         </service>
 
         <receiver

@@ -825,7 +825,7 @@ class VaultViewModel(
                 _systemStatus.value = SystemPermissionsHelper.getStatus(appContext)
                 _isVpnDnsRunning.value = true
                 _statusBanner.value =
-                    "Zero-slowdown 24/7 Banking DNS VPN active (10.111.222.2/32 • full cellular & Wi-Fi speed)."
+                    "Zero-slowdown 24/7 Banking DNS VPN active (5G IPv6 & dual-stack split-tunnel • full cellular & Wi-Fi speed)."
             } else {
                 _statusBanner.value = "Grant Android VPN permission to activate 24/7 DNS banking blocking."
             }
