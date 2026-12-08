@@ -17,8 +17,8 @@ NEW_FEATURES_BLOCK = """## 💎 Core & New Features (Zero Simulation)
 - **Explicit Notification Consent**: On Android 13+, prompts only for `POST_NOTIFICATIONS` if needed to keep the 24/7 foreground guard alive, without requesting any personal location permissions.
 
 ### 4. Pictures, Video Walkthrough & How-to-Use Guidelines (New)
-- **Bundled 25-Second MP4 Video Guide (`res/raw/vaultlock_usage_guide.mp4`)**: Native Android `VideoView` playback inside `UsageGuideVideoPlayer.kt` with Play/Pause, Replay, live progress scrubber, fullscreen modal viewer, and 5 clickable chapter chips (`0:00 Setup`, `0:05 CalABLE 6M`, `0:10 DNS & AI`, `0:15 Uninstall Seal`, `0:20 APK Code`).
-- **5 Illustrated How-to-Use Guide Pictures (`res/drawable/img_guide_*.jpg`)**: Visual step-by-step cards covering dual-PIN & OS permission setup (`img_guide_setup_shield`), recurring 6-month CalABLE & Gov Savings lock (`img_guide_calable_six_month`), DNS-Only VPN & AI Studio blocker (`img_guide_internet_explorer`), self-uninstall protection & unrestricted popups (`img_guide_habit_learning`), and the All-Files APK Code & Live Diagnostics inspector (`img_guide_apk_code_diagnostics`).
+- **Bundled 25-Second MP4 Video Guide (`res/raw/vaultlock_usage_guide.mp4`)**: Native Android `VideoView` playback inside `UsageGuideVideoPlayer.kt` with Play/Pause, Replay, live progress scrubber, fullscreen modal viewer, and 5 clickable chapter chips (`0:00 Setup`, `0:05 CalABLE 3M`, `0:10 DNS & AI`, `0:15 Uninstall Seal`, `0:20 APK Code`).
+- **5 Illustrated How-to-Use Guide Pictures (`res/drawable/img_guide_*.jpg`)**: Visual step-by-step cards covering dual-PIN & OS permission setup (`img_guide_setup_shield`), recurring 3-month CalABLE & Gov Savings lock (`img_guide_calable_six_month`), DNS-Only VPN & AI Studio blocker (`img_guide_internet_explorer`), self-uninstall protection & unrestricted popups (`img_guide_habit_learning`), and the All-Files APK Code & Live Diagnostics inspector (`img_guide_apk_code_diagnostics`).
 - **Accessible Everywhere**: Launch directly from the **Vault Dashboard** banner (`Watch & Read`) or scroll in **Security Center** (`Pictures, Video & How-to-Use Guidelines`).
 
 ### 5. In-APK All-Files Code & SHA-256 Explorer (New)
@@ -26,16 +26,16 @@ NEW_FEATURES_BLOCK = """## 💎 Core & New Features (Zero Simulation)
 - **Interactive Source Code Viewer (`EmbeddedCodeExplorerDialog.kt`)**: Filter every bundled file by category (`Android Kotlin`, `Unit Tests`, `Android Resources`, `iOS Swift`, `Xcode Project`, `Build Configs`, `Firebase Configs`, `Build & Deploy Scripts`, `Docs & Manifest`), search by filename or path, inspect full source code, and verify live SHA-256 digests against the manifest.
 
 ### 6. Live Protection Diagnostics & JSON Snapshot Export (New)
-- **Real On-Device Verification (`VaultViewModel.buildLiveDiagnosticReportJson`)**: Checks live active `hosts` file integrity (existence, domain count, entry count, and SHA-256 checksum), 2-year Bank & AI lock unit status, 6-month CalABLE lock unit status, UsageStats/Overlay/DeviceAdmin/VPN/Watchdog health, and device freedom policy.
+- **Real On-Device Verification (`VaultViewModel.buildLiveDiagnosticReportJson`)**: Checks live active `hosts` file integrity (existence, domain count, entry count, and SHA-256 checksum), 12-hourly Bank & AI lock unit status (anchored Monday 9:00 PM), 3-month CalABLE lock unit status, UsageStats/Overlay/DeviceAdmin/VPN/Watchdog health, and device freedom policy.
 - **One-Tap Export (`SecurityCenterScreen`)**: Exports the live JSON diagnostic report (`vaultlock_live_diagnostics.json`) directly via Android's Storage Access Framework (`CreateDocument`).
 
-### 7. 2-Year Per-24-Hourly Capital Accumulation Vault
+### 7. 12-Hourly Monday 9:00 PM Lock & Per-24-Hourly Capital Accumulation Vault
 - **$24,000 Target Capital Roadmap**: Real-time progress bar, total accumulated capital ledger, and per-24-hourly Period #1 to #730 milestones backed by SQLite Room DB.
 - **Deposit Logging & Presets**: Quick deposit presets ($100, $250, $500, $1,000) or custom dollar amounts logged per 24-hourly interval with timestamped transaction notes.
-- **Capital One Protection Badge**: Displays active 2-year lock shielding Capital One (`capitalone.com`, `com.konylabs.capitalone`) and Texas Capital Bank (`texascapitalbank.com`).
+- **Capital One Protection Badge**: Displays active 12-hourly lock (Monday 9:00 PM schedule) shielding Capital One (`capitalone.com`, `com.konylabs.capitalone`) and Texas Capital Bank (`texascapitalbank.com`).
 
-### 8. CalABLE & Government Savings Account 6-Month Lock Unit (Apps & Websites)
-- **Recurring 6-Month Self-Lock Cycle ("Unit Per 6 Months")**: `SecurityPrefs.startSixMonthCalAbleCommitment` and `checkAndRolloverCalAbleSixMonthCycleIfNeeded` enforce a real calendar 6-month commitment cycle (`Calendar.MONTH, 6`) that automatically renews every 6 months and seals disabling or temporary overrides during an active 6-month unit.
+### 8. CalABLE & Government Savings Account 3-Month Lock Unit (Apps & Websites)
+- **Recurring 3-Month Self-Lock Cycle ("Unit Per 3 Months")**: `SecurityPrefs.startThreeMonthCalAbleCommitment` and `checkAndRolloverCalAbleThreeMonthCycleIfNeeded` enforce a real calendar 3-month commitment cycle (`Calendar.MONTH, 3`) that automatically renews every 3 months and seals disabling or temporary overrides during an active 3-month unit.
 - **Websites Blocked Across All Enforcement Layers**: DNS-only VPN (`BankingDnsVpnService`), 127.0.0.1 hosts blocklist (`BankingHostsBlockerEngine`), `LinkGuardActivity`, and external browser/search/clipboard guards block CalABLE and government ABLE/TreasuryDirect portals (`calable.ca.gov`, `mycalable.com`, `portal.mycalable.com`, `calable.org`, `treasurer.ca.gov/calable`, `treasurydirect.gov`, `savewithable.com`, `ablenrc.org`, `stableaccount.com`, `ableunited.com`, `texasable.org`, `paable.com`, `mynyable.org`) while keeping unrelated `.gov` sites (`nih.gov`, `fdic.gov`, non-CalABLE `treasurer.ca.gov` pages) unrestricted.
 - **Android Apps Blocked Without Simulation**: `BankingAppCatalog`, `BlockerMonitorService`, and `OverlayShieldWindow` detect and shield CalABLE, Vestwell/Sumday/Ascensus ABLE, and TreasuryDirect Android apps (`com.calable.app`, `com.mycalable.app`, `com.vestwell.able`, `com.sumday.able`, `com.ascensus.able`, `gov.treasury.treasurydirect`) using real `UsageStatsManager` monitoring.
 
@@ -45,7 +45,7 @@ NEW_FEATURES_BLOCK = """## 💎 Core & New Features (Zero Simulation)
 
 ### 10. Self-Uninstall Protection & Unrestricted Other Apps / Popups
 - **Blocks VaultLock Self-Uninstallation**: `BlockerDeviceAdminReceiver` (`DevicePolicyManager`) and `BlockerMonitorService` shield Device Admin deactivation and VaultLock tamper screens during active lock units.
-- **Auto-Locks Per 2 Years**: `SecurityPrefs.checkAndRolloverTwoYearCycleIfNeeded` continuously rolls completed 2-year commitments into the next 2-year cycle (`autoRelockEveryTwoYears = true` by default).
+- **Auto-Locks Per 12 Hours (Starting Monday 9:00 PM)**: `SecurityPrefs.checkAndRolloverTwelveHourCycleIfNeeded` anchors every 12-hour window to Monday 9:00 PM (`21:00:00.000`) and continuously rolls completed windows into the next 12-hour cycle (`autoRelockEveryTwelveHours = true` by default).
 - **Dual Separate PINs**: PBKDF2-HMAC-SHA256 salted verification separates Vault Master PIN from In-App PIN with escalating cooldowns.
 - **Normal Apps, Uninstalling Other Apps & Popups Unrestricted**: Installing new apps (`PackageInstallReceiver`), Play Store browsing, OS updates, Bluetooth/Audio settings, system/permission/chooser popup windows, and uninstalling any other third-party app remain completely unrestricted.
 

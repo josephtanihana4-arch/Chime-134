@@ -10,30 +10,133 @@ struct CapitalVaultView: View {
 
     private let gold = Color(red: 212/255, green: 175/255, blue: 55/255)
     private let emerald = Color(red: 16/255, green: 185/255, blue: 129/255)
+    private let crimson = Color(red: 220/255, green: 38/255, blue: 38/255)
     private let darkBg = Color(red: 10/255, green: 15/255, blue: 25/255)
     private let cardBg = Color(red: 18/255, green: 24/255, blue: 38/255)
 
+    private let slotLabels = [
+        "Mon 9P", "Tue 9A", "Tue 9P", "Wed 9A", "Wed 9P", "Thu 9A", "Thu 9P",
+        "Fri 9A", "Fri 9P", "Sat 9A", "Sat 9P", "Sun 9A", "Sun 9P", "Mon 9A"
+    ]
+
     var currentPeriod24hIndex: Int {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        let elapsed = max(0, now - securityManager.lockStartMillis)
-        let period = Int(elapsed / 86_400_000) + 1
-        return max(1, min(730, period))
+        let anchor = SecurityManager.mostRecentMonday9PmMillis(atMillis: now)
+        let elapsed = max(0, now - anchor)
+        return max(1, min(7, Int(elapsed / 86_400_000) + 1))
+    }
+
+    var currentSlotInWeek: Int {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let anchor = SecurityManager.mostRecentMonday9PmMillis(atMillis: now)
+        let elapsed = max(0, now - anchor)
+        return max(1, min(14, Int(elapsed / securityManager.twelveHoursMs) + 1))
+    }
+
+    private func formatMillis(_ millis: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(millis) / 1000.0)
+        let f = DateFormatter()
+        f.dateFormat = "EEE MMM dd • h:mm a"
+        return f.string(from: date)
+    }
+
+    private func formatRemaining(_ targetMillis: Int64) -> String {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let remMs = max(0, targetMillis - now)
+        let totalMinutes = remMs / 60_000
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        return "\(hours)h \(minutes)m left"
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // Header Card
+                // Hero 12-Hourly Monday 9:00 PM Lock Card
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Image(systemName: "clock.badge.checkmark.fill")
+                            .foregroundColor(emerald)
+                            .font(.title2)
+                        Text("12-Hourly Lock (Every Mon 9:00 PM)")
+                            .font(.headline)
+                            .foregroundColor(.white)
+                        Spacer()
+                        Text("Cycle #\(securityManager.lockCycleNumber)")
+                            .font(.caption)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(emerald.opacity(0.15))
+                            .foregroundColor(emerald)
+                            .cornerRadius(8)
+                    }
+
+                    Text("Slot \(currentSlotInWeek) / 14 • Ends \(formatMillis(securityManager.lockEndMillis))")
+                        .font(.subheadline)
+                        .foregroundColor(gold)
+
+                    Text("Remaining in current 12h slot: \(formatRemaining(securityManager.lockEndMillis))")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                        ForEach(0..<slotLabels.count, id: \.self) { index in
+                            let isActive = (index + 1) == currentSlotInWeek
+                            Text(slotLabels[index])
+                                .font(.system(size: 10, weight: isActive ? .bold : .regular))
+                                .padding(.vertical, 5)
+                                .frame(maxWidth: .infinity)
+                                .background(isActive ? emerald.opacity(0.25) : Color.white.opacity(0.05))
+                                .foregroundColor(isActive ? emerald : .gray)
+                                .cornerRadius(6)
+                        }
+                    }
+                }
+                .padding()
+                .background(cardBg)
+                .cornerRadius(18)
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(emerald.opacity(0.35), lineWidth: 1))
+
+                // CalABLE & Gov Savings 3-Month Lock Unit Card
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Image(systemName: "building.columns.fill")
+                            .foregroundColor(crimson)
+                        Text("CalABLE & Gov Savings 3-Month Lock")
+                            .font(.headline)
+                            .foregroundColor(.white)
+                        Spacer()
+                        Text("3M Unit #\(securityManager.calAbleLockCycleNumber)")
+                            .font(.caption)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(crimson.opacity(0.16))
+                            .foregroundColor(crimson)
+                            .cornerRadius(8)
+                    }
+                    Text("Unlocks: \(formatMillis(securityManager.calAbleLockEndMillis))")
+                        .font(.subheadline)
+                        .foregroundColor(gold)
+                    Text("Blocks calable.ca.gov, mycalable.com, treasurer.ca.gov/calable, treasurydirect.gov, and ABLE savings apps on a 3-month auto-renewing cycle.")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+                .padding()
+                .background(cardBg)
+                .cornerRadius(18)
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(crimson.opacity(0.35), lineWidth: 1))
+
+                // Per-24-Hourly Capital Accumulation Vault Card
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Image(systemName: "banknote.fill")
                             .foregroundColor(gold)
                             .font(.title2)
-                        Text("2-Year Per-24-Hourly Capital Vault")
+                        Text("Per-24-Hourly Capital Vault")
                             .font(.headline)
                             .foregroundColor(.white)
                         Spacer()
-                        Text("Cycle #\(securityManager.lockCycleNumber)")
+                        Text("Day \(currentPeriod24hIndex) / 7")
                             .font(.caption)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -42,7 +145,7 @@ struct CapitalVaultView: View {
                             .cornerRadius(8)
                     }
 
-                    Text("Accumulate capital in your locked vault across per-24-hourly Period #1 to #730 while Capital One, Chime, and banking portals are sealed.")
+                    Text("Accumulate capital in your locked vault across per-24-hourly Period #1 to #730 while Capital One, Chime, CalABLE, and banking portals are sealed.")
                         .font(.subheadline)
                         .foregroundColor(.gray)
 
@@ -59,10 +162,10 @@ struct CapitalVaultView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing) {
-                            Text("Timeline")
+                            Text("Next Anchor")
                                 .font(.caption)
                                 .foregroundColor(.gray)
-                            Text("24h Period #\(currentPeriod24hIndex) / 730")
+                            Text("Mon 9:00 PM")
                                 .font(.headline)
                                 .foregroundColor(emerald)
                         }
@@ -87,26 +190,6 @@ struct CapitalVaultView: View {
                 .background(cardBg)
                 .cornerRadius(18)
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(gold.opacity(0.3), lineWidth: 1))
-
-                // Capital One & Financial Institutions Protection Badge
-                HStack(spacing: 10) {
-                    Image(systemName: "lock.shield.fill")
-                        .foregroundColor(emerald)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Capital One & Banking Protection Active")
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.white)
-                        Text("Capital One, Texas Capital, Chime, and prepaid banks blocked through Period #730 (2Y).")
-                            .font(.caption)
-                            .foregroundColor(.gray)
-                    }
-                    Spacer()
-                }
-                .padding(12)
-                .background(emerald.opacity(0.1))
-                .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(emerald.opacity(0.3), lineWidth: 1))
 
                 // Log Capital Deposit Button
                 Button(action: {
@@ -199,7 +282,6 @@ struct DepositSheetView: View {
     var onCancel: () -> Void
 
     private let gold = Color(red: 212/255, green: 175/255, blue: 55/255)
-    private let darkBg = Color(red: 10/255, green: 15/255, blue: 25/255)
 
     var body: some View {
         NavigationView {

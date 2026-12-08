@@ -32,7 +32,7 @@ data class EmbeddedCodeFileEntry(
 
 data class EmbeddedCodeInventory(
     val title: String = "VaultLock All-in-One Codebase",
-    val version: String = "4.0",
+    val version: String = "4.2",
     val architecture: String = "",
     val totalFiles: Int = 0,
     val totalBytes: Long = 0L,
@@ -85,7 +85,7 @@ object EmbeddedCodeCatalog {
         }
         return EmbeddedCodeInventory(
             title = root.optString("title", "VaultLock All-in-One Codebase"),
-            version = root.optString("version", "4.0"),
+            version = root.optString("version", "4.2"),
             architecture = root.optString("architecture", ""),
             totalFiles = entries.size,
             totalBytes = totalBytes,

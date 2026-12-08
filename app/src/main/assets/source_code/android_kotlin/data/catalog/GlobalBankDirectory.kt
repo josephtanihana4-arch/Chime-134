@@ -340,7 +340,7 @@ object GlobalBankDirectory {
         SeedForbiddenBankSite("mail.yahoo.com", "Yahoo Mail", CAT_EMAIL_RECOVERY, "GLOBAL"),
         SeedForbiddenBankSite("login.yahoo.com", "Yahoo Login", CAT_EMAIL_RECOVERY, "GLOBAL"),
 
-        // CalABLE & Government / ABLE Savings Account Portals (6-Month Unit Lock)
+        // CalABLE & Government / ABLE Savings Account Portals (3-Month Unit Lock)
         SeedForbiddenBankSite("calable.ca.gov", "CalABLE Account Portal", CAT_GOV_SAVINGS, "US"),
         SeedForbiddenBankSite("www.calable.ca.gov", "CalABLE Official Portal", CAT_GOV_SAVINGS, "US"),
         SeedForbiddenBankSite("mycalable.com", "MyCalABLE Savings Portal", CAT_GOV_SAVINGS, "US"),

@@ -140,7 +140,7 @@ def main():
     files_list.sort(key=lambda item: item["path"])
     catalog = {
         "title": "VaultLock All-Files-in-One APK Bundle",
-        "version": "4.0",
+        "version": "4.2",
         "architecture": "All Android Kotlin, Tests, Resources, iOS Swift, Xcode, Firebase, Scripts & Docs in One APK",
         "files": files_list,
     }

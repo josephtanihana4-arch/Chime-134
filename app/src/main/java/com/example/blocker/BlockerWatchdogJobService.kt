@@ -32,11 +32,11 @@ class BlockerWatchdogJobService : JobService() {
                 val repo = VaultRepository.getInstance(appContext)
                 repo.ensureSeeded()
                 val config = repo.securityPrefs.getConfig()
-                if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
+                if ((config.hasActiveTwelveHourLock || config.hasActiveCalAbleThreeMonthLock) && !config.isProtectionActive) {
                     repo.securityPrefs.setProtectionActive(true)
                 }
                 val updated = repo.securityPrefs.getConfig()
-                if (updated.isProtectionActive || updated.hasActiveTwoYearLock) {
+                if (updated.isProtectionActive || updated.hasActiveTwelveHourLock || updated.hasActiveCalAbleThreeMonthLock) {
                     val rules = repo.getAllForbiddenSiteRules() +
                         updated.customBlockedUrls +
                         updated.learnedBankPortals
@@ -105,7 +105,7 @@ object WatchdogScheduler {
     fun scheduleImmediateRestartAlarm(context: Context, delayMs: Long = 1_500L) {
         val prefs = SecurityPrefs(context)
         val config = prefs.getConfig()
-        if (!config.isProtectionActive && !config.hasActiveTwoYearLock) return
+        if (!config.isProtectionActive && !config.hasActiveTwelveHourLock && !config.hasActiveCalAbleThreeMonthLock) return
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val restartIntent = Intent(context, BootCompletedReceiver::class.java).apply {

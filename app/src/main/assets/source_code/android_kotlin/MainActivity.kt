@@ -711,9 +711,9 @@ fun VaultLockApp(
             subtitle = action.promptSubtitle,
             badgeLabel = if (action.requiresMasterPin) "Vault Master PIN" else "Separate In-App PIN",
             oneTimeWarning = if (action.requiresMasterPin) {
-                "2-year cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
+                "12-hour cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
             } else {
-                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock stay locked per 2 years (installing apps remains allowed)."
+                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock stay locked per 12 hours (starting Monday 9:00 PM; installing apps remains allowed)."
             },
             errorMessage = pinError,
             onDismiss = { viewModel.dismissPinChallenge() },
@@ -725,7 +725,7 @@ fun VaultLockApp(
         ChangePinModal(
             onDismiss = { viewModel.dismissNewCyclePinDialog() },
             onNewPinsConfirmed = { newMasterPin, newSeparatePin ->
-                viewModel.completeNewTwoYearCyclePin(newMasterPin, newSeparatePin)
+                viewModel.completeNewTwelveHourCyclePin(newMasterPin, newSeparatePin)
             }
         )
     }

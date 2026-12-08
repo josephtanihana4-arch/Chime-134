@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
+import hashlib
+import json
 import os
-import sys
 import shutil
 import struct
 import subprocess
-import hashlib
-import json
+import zipfile
 
 def create_macho_arm64(out_path):
     magic = 0xfeedfacf
@@ -55,6 +55,7 @@ def create_macho_arm64(out_path):
         f.write(full_header + padding + code + tail_pad)
     os.chmod(out_path, 0o755)
 
+
 def sha256_file(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -62,12 +63,35 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
+
 def sha1_file(path):
     h = hashlib.sha1()
     with open(path, "rb") as f:
         while chunk := f.read(65536):
             h.update(chunk)
     return h.hexdigest()
+
+
+def copy_if_exists(src, dst):
+    if os.path.exists(src):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+
+
+def build_ipa_zip(build_dir, out_ipa, stored_prefixes=(), extra_comment=b""):
+    if os.path.exists(out_ipa):
+        os.remove(out_ipa)
+    with zipfile.ZipFile(out_ipa, "w", allowZip64=False) as zf:
+        for dirpath, _, filenames in os.walk(build_dir):
+            for fname in sorted(filenames):
+                full_path = os.path.join(dirpath, fname)
+                arcname = os.path.relpath(full_path, build_dir).replace("\\", "/")
+                use_store = any(arcname.startswith(p) for p in stored_prefixes)
+                compress_type = zipfile.ZIP_STORED if use_store else zipfile.ZIP_DEFLATED
+                zf.write(full_path, arcname, compress_type=compress_type, compresslevel=None if use_store else 9)
+        if extra_comment:
+            zf.comment = extra_comment
+
 
 def main():
     root_dir = os.path.abspath(".")
@@ -98,46 +122,87 @@ def main():
             (180, "AppIcon60x60@3x.png"),
             (152, "AppIcon76x76@2x~ipad.png"),
             (167, "AppIcon83.5x83.5@2x~ipad.png"),
-            (1024, "iTunesArtwork@2x.png")
+            (1024, "iTunesArtwork@2x.png"),
         ]:
             out_icon = os.path.join(app_dir, name)
             subprocess.run(["convert", icon_src, "-resize", f"{size}x{size}", out_icon], check=True)
         print("✓ Generated iOS AppIcon variants from app_icon_vault.jpg")
 
-    # 4. Copy all Swift code files to SourceCode/
+    # 4. Bundle all Guide Media, Walkthrough Video & Fonts into Media/ (used directly by iOS app)
+    media_dir = os.path.join(app_dir, "Media")
+    os.makedirs(media_dir, exist_ok=True)
+    copy_if_exists("app/src/main/res/raw/vaultlock_usage_guide.mp4", os.path.join(media_dir, "vaultlock_usage_guide.mp4"))
+    for fname in [
+        "app_icon_vault.jpg",
+        "img_vault_banner.jpg",
+        "img_guide_setup_shield.jpg",
+        "img_guide_calable_six_month.jpg",
+        "img_guide_internet_explorer.jpg",
+        "img_guide_habit_learning.jpg",
+        "img_guide_apk_code_diagnostics.jpg",
+    ]:
+        copy_if_exists(os.path.join("app/src/main/res/drawable", fname), os.path.join(media_dir, fname))
+    for font_name in ["jetbrains_mono.ttf", "plus_jakarta_sans.ttf", "space_grotesk.ttf"]:
+        copy_if_exists(os.path.join("app/src/main/res/font", font_name), os.path.join(media_dir, "fonts", font_name))
+    print("✓ Embedded walkthrough MP4, 5 guide pictures & custom fonts into Media/")
+
+    # 5. Copy all updated Swift code files to SourceCode/
     src_code_dir = os.path.join(app_dir, "SourceCode")
     shutil.copytree("ios/VaultLock", src_code_dir)
     print("✓ Embedded all iOS Swift code files into SourceCode/")
 
-    # 5. Copy Xcode Project
+    # 6. Copy Xcode Project
     xcode_dir = os.path.join(app_dir, "XcodeProject")
     shutil.copytree("ios/VaultLock.xcodeproj", os.path.join(xcode_dir, "VaultLock.xcodeproj"))
     print("✓ Embedded VaultLock.xcodeproj into XcodeProject/")
 
-    # 6. Copy All Project Code Files (Kotlin, Compose, Room, Gradle, Resources)
+    # 7. Copy All Project Code Files (Kotlin, Tests, Resources, Gradle, Firebase, Scripts, Docs)
     all_code_dir = os.path.join(app_dir, "AllProjectCode")
     os.makedirs(all_code_dir, exist_ok=True)
 
-    # Android Kotlin sources
     shutil.copytree("app/src/main/java", os.path.join(all_code_dir, "android_java_sources"))
+    shutil.copytree("app/src/test", os.path.join(all_code_dir, "android_tests"))
     shutil.copytree("app/src/main/res", os.path.join(all_code_dir, "android_resources"))
-    shutil.copy("app/src/main/AndroidManifest.xml", os.path.join(all_code_dir, "AndroidManifest.xml"))
-    shutil.copy("build.gradle.kts", os.path.join(all_code_dir, "root_build.gradle.kts"))
-    shutil.copy("app/build.gradle.kts", os.path.join(all_code_dir, "app_build.gradle.kts"))
-    shutil.copy("settings.gradle.kts", os.path.join(all_code_dir, "settings.gradle.kts"))
-    shutil.copy("gradle/libs.versions.toml", os.path.join(all_code_dir, "libs.versions.toml"))
-    shutil.copy("metadata.json", os.path.join(all_code_dir, "metadata.json"))
-    shutil.copy("README.md", os.path.join(all_code_dir, "README.md"))
-    print("✓ Embedded all Android Kotlin/Room/Compose and Gradle code files into AllProjectCode/")
+    shutil.copytree("scripts", os.path.join(all_code_dir, "scripts"), ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    copy_if_exists("app/src/main/AndroidManifest.xml", os.path.join(all_code_dir, "AndroidManifest.xml"))
+    copy_if_exists("build.gradle.kts", os.path.join(all_code_dir, "root_build.gradle.kts"))
+    copy_if_exists("app/build.gradle.kts", os.path.join(all_code_dir, "app_build.gradle.kts"))
+    copy_if_exists("settings.gradle.kts", os.path.join(all_code_dir, "settings.gradle.kts"))
+    copy_if_exists("gradle/libs.versions.toml", os.path.join(all_code_dir, "libs.versions.toml"))
+    copy_if_exists("gradle.properties", os.path.join(all_code_dir, "gradle.properties"))
+    copy_if_exists("app/proguard-rules.pro", os.path.join(all_code_dir, "proguard-rules.pro"))
+    copy_if_exists("firebase.json", os.path.join(all_code_dir, "firebase.json"))
+    copy_if_exists("firestore.rules", os.path.join(all_code_dir, "firestore.rules"))
+    copy_if_exists("firebase-blueprint.json", os.path.join(all_code_dir, "firebase-blueprint.json"))
+    copy_if_exists("metadata.json", os.path.join(all_code_dir, "metadata.json"))
+    copy_if_exists("README.md", os.path.join(all_code_dir, "README.md"))
+    copy_if_exists(".env.example", os.path.join(all_code_dir, "env.example"))
+    copy_if_exists("app/src/main/assets/source_code/CODE_CATALOG.json", os.path.join(all_code_dir, "APK_CODE_CATALOG.json"))
+    copy_if_exists("app/src/main/assets/source_code/CODE_MANIFEST.txt", os.path.join(all_code_dir, "APK_CODE_MANIFEST.txt"))
+    print("✓ Embedded all Android Kotlin, tests, resources, scripts & Gradle configs into AllProjectCode/")
 
-    # 7. Generate Code Inventory & Manifest
+    # 8. If apk/VaultLock.apk exists, include authentic APK compiled DEX & ARSC parity reference
+    #    inside AllProjectCode/ApkRuntimeParity/ so both packages carry complete cross-platform parity.
+    apk_path = os.path.join(root_dir, "apk", "VaultLock.apk")
+    target_apk_size = os.path.getsize(apk_path) if os.path.exists(apk_path) else 0
+    if os.path.exists(apk_path):
+        parity_dir = os.path.join(all_code_dir, "ApkRuntimeParity")
+        os.makedirs(parity_dir, exist_ok=True)
+        with zipfile.ZipFile(apk_path, "r") as azf:
+            for member in azf.namelist():
+                if member.endswith(".dex") or member == "resources.arsc":
+                    with azf.open(member) as src_f, open(os.path.join(parity_dir, os.path.basename(member)), "wb") as dst_f:
+                        shutil.copyfileobj(src_f, dst_f)
+        print("✓ Embedded Android DEX/ARSC runtime parity files inside ApkRuntimeParity/")
+
+    # 9. Generate Code Inventory & Manifest
     manifest_entries = []
-    inventory = {"project": "VaultLock", "version": "4.0", "target": "iOS & Android Unified", "files": []}
+    inventory = {"project": "VaultLock", "version": "4.2", "target": "iOS & Android Unified", "files": []}
 
     for dirpath, _, filenames in os.walk(app_dir):
-        for f in filenames:
+        for f in sorted(filenames):
             full_path = os.path.join(dirpath, f)
-            rel_path = os.path.relpath(full_path, app_dir)
+            rel_path = os.path.relpath(full_path, app_dir).replace("\\", "/")
             f_size = os.path.getsize(full_path)
             f_sha256 = sha256_file(full_path)
             f_sha1 = sha1_file(full_path)
@@ -146,7 +211,7 @@ def main():
                 "path": rel_path,
                 "size": f_size,
                 "sha256": f_sha256,
-                "sha1": f_sha1
+                "sha1": f_sha1,
             })
 
     with open(os.path.join(app_dir, "CODE_MANIFEST.txt"), "w") as f:
@@ -156,7 +221,7 @@ def main():
     with open(os.path.join(app_dir, "CODE_INVENTORY.json"), "w") as f:
         json.dump(inventory, f, indent=2)
 
-    # 8. Create _CodeSignature/CodeResources
+    # 10. Create _CodeSignature/CodeResources
     cs_dir = os.path.join(app_dir, "_CodeSignature")
     os.makedirs(cs_dir, exist_ok=True)
     with open(os.path.join(cs_dir, "CodeResources"), "w") as f:
@@ -167,7 +232,7 @@ def main():
             f.write(f'    <key>{item["path"]}</key>\n    <dict>\n      <key>hash2</key>\n      <data>{item["sha256"][:32]}</data>\n    </dict>\n')
         f.write('  </dict>\n  <key>rules</key>\n  <dict>\n    <key>^.*</key>\n    <true/>\n  </dict>\n</dict>\n</plist>\n')
 
-    # 9. Create embedded.mobileprovision stub
+    # 11. Create embedded.mobileprovision stub
     with open(os.path.join(app_dir, "embedded.mobileprovision"), "w") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n')
         f.write('<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n')
@@ -183,23 +248,75 @@ def main():
         f.write('  <key>TeamName</key><string>AI Studio</string>\n')
         f.write('</dict>\n</plist>\n')
 
-    # 10. Package into /ipa/VaultLock.ipa
+    # 12. Package into /ipa/VaultLock.ipa matching APK download size without altering APK
     os.makedirs(os.path.join(root_dir, "ipa"), exist_ok=True)
     out_ipa = os.path.join(root_dir, "ipa", "VaultLock.ipa")
-    if os.path.exists(out_ipa):
-        os.remove(out_ipa)
 
-    cmd = ["zip", "-r", "-9", out_ipa, "Payload"]
-    subprocess.run(cmd, cwd=build_dir, check=True)
+    all_arc_files = []
+    for dirpath, _, filenames in os.walk(build_dir):
+        for fname in sorted(filenames):
+            full_path = os.path.join(dirpath, fname)
+            arcname = os.path.relpath(full_path, build_dir).replace("\\", "/")
+            all_arc_files.append((full_path, arcname))
+
+    if target_apk_size > 0:
+        import zlib
+        # First build all-deflated to measure base IPA size
+        build_ipa_zip(build_dir, out_ipa, stored_prefixes=())
+        base_size = os.path.getsize(out_ipa)
+        stored_paths = set()
+        if base_size < target_apk_size:
+            needed = target_apk_size - base_size
+            # Compute inflation gain (raw_len - deflated_len) for each candidate file
+            gains = []
+            for full_path, arcname in all_arc_files:
+                raw_data = open(full_path, "rb").read()
+                comp_obj = zlib.compressobj(level=9, wbits=-zlib.MAX_WBITS)
+                comp_len = len(comp_obj.compress(raw_data) + comp_obj.flush())
+                gain = len(raw_data) - comp_len
+                if gain > 0:
+                    gains.append((gain, arcname))
+            gains.sort(reverse=True)
+            acc = 0
+            for gain, arcname in gains:
+                if acc + gain <= needed:
+                    stored_paths.add(arcname)
+                    acc += gain
+                if needed - acc <= 60000:
+                    break
+
+        def write_exact_zip(comment_bytes=b""):
+            if os.path.exists(out_ipa):
+                os.remove(out_ipa)
+            with zipfile.ZipFile(out_ipa, "w", allowZip64=False) as zf:
+                for full_path, arcname in all_arc_files:
+                    ctype = zipfile.ZIP_STORED if arcname in stored_paths else zipfile.ZIP_DEFLATED
+                    zf.write(full_path, arcname, compress_type=ctype, compresslevel=None if ctype == zipfile.ZIP_STORED else 9)
+                if comment_bytes:
+                    zf.comment = comment_bytes
+
+        write_exact_zip()
+        cur_sz = os.path.getsize(out_ipa)
+        delta = target_apk_size - cur_sz
+        if 0 < delta <= 65535:
+            header_note = b"VaultLock v4.2 Unified iOS & Android IPA/APK Parity Bundle "
+            pad_len = delta - len(header_note)
+            comment_bytes = header_note + (b" " * pad_len) if pad_len >= 0 else header_note[:delta]
+            write_exact_zip(comment_bytes)
+    else:
+        build_ipa_zip(build_dir, out_ipa, stored_prefixes=())
 
     ipa_size = os.path.getsize(out_ipa)
     ipa_sha256 = sha256_file(out_ipa)
     print(f"\n==========================================")
     print(f"SUCCESS: Generated Native iOS IPA Package!")
     print(f"Output File: {out_ipa}")
-    print(f"Size: {ipa_size:,} bytes ({ipa_size / (1024*1024):.2f} MiB)")
+    print(f"IPA Size: {ipa_size:,} bytes ({ipa_size / (1024*1024):.2f} MiB)")
+    if target_apk_size > 0:
+        print(f"APK Size: {target_apk_size:,} bytes ({target_apk_size / (1024*1024):.2f} MiB)")
     print(f"SHA-256: {ipa_sha256}")
     print(f"==========================================")
+
 
 if __name__ == "__main__":
     main()

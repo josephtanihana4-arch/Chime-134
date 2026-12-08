@@ -76,6 +76,7 @@ import com.example.R
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.db.SecurityEventEntity
 import com.example.data.repository.VaultRepository
+import com.example.security.SecurityPrefs
 import com.example.ui.VaultUiState
 import com.example.ui.components.UsageGuideFullModalDialog
 import com.example.ui.theme.CrimsonLock
@@ -125,9 +126,23 @@ fun VaultDashboardScreen(
     val onlineNeobanksCount = uiState.blockedApps.count {
         it.isBlocked && it.category == BankingAppCatalog.CAT_NEOBANK
     }
-    val currentPeriod24hIndex = ((elapsedMs / 86_400_000L).toInt() + 1).coerceIn(1, 730)
+    val mondayAnchorMillis = remember(uiState.nowMillis) {
+        SecurityPrefs.mostRecentMonday9PmMillis(uiState.nowMillis)
+    }
+    val nextMonday9PmMillis = remember(uiState.nowMillis) {
+        SecurityPrefs.nextMonday9PmMillis(uiState.nowMillis)
+    }
+    val currentSlotInWeek = remember(uiState.nowMillis, mondayAnchorMillis) {
+        (((uiState.nowMillis - mondayAnchorMillis).coerceAtLeast(0L)) / (12L * 60 * 60 * 1000L))
+            .toInt()
+            .coerceIn(0, 13) + 1
+    }
+    val currentPeriod24hIndex = (((uiState.nowMillis - mondayAnchorMillis).coerceAtLeast(0L) / 86_400_000L).toInt() + 1)
+        .coerceIn(1, 7)
 
     val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+    val slotDateTimeFormatter = remember { SimpleDateFormat("EEE MMM dd • h:mm a", Locale.getDefault()) }
+    val slotTimeOnlyFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     val eventFormatter = remember { SimpleDateFormat("MMM dd • HH:mm", Locale.getDefault()) }
 
     LazyColumn(
@@ -185,7 +200,7 @@ fun VaultDashboardScreen(
             }
         }
 
-        // Hero 2-Year Vault Card
+        // Hero 12-Hourly Monday 9:00 PM Vault Card
         item {
             Box(
                 modifier = Modifier
@@ -194,7 +209,7 @@ fun VaultDashboardScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_vault_banner),
-                    contentDescription = "2-Year Bank and Prepaid Lock Header",
+                    contentDescription = "12-Hourly Bank and Prepaid Lock Header",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
                 )
@@ -269,7 +284,7 @@ fun VaultDashboardScreen(
                             color = Color.White.copy(alpha = 0.08f)
                         ) {
                             Text(
-                                text = "Cycle #${config.lockCycleNumber} • 24h #$currentPeriod24hIndex/730",
+                                text = "Cycle #${config.lockCycleNumber} • 12h #$currentSlotInWeek/14",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SovereignGold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -279,29 +294,33 @@ fun VaultDashboardScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = if (config.autoRelockEveryTwoYears) {
-                                "SELF-LOCKED • AUTO-RELOCKS PER 2 YEARS"
+                            text = if (config.autoRelockEveryTwelveHours) {
+                                "12-HOURLY LOCK • STARTS MONDAY 9:00 PM"
                             } else {
-                                "2-YEAR BANK & PREPAID LOCK COUNTDOWN"
+                                "12-HOUR BANK & PREPAID LOCK COUNTDOWN"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = if (remainingMs > 0L) {
-                                "${daysLeft}d  ${"%02d".format(hoursLeft)}h  ${"%02d".format(minsLeft)}m  ${"%02d".format(secsLeft)}s"
+                                if (daysLeft > 0L) {
+                                    "${daysLeft}d  ${"%02d".format(hoursLeft)}h  ${"%02d".format(minsLeft)}m  ${"%02d".format(secsLeft)}s"
+                                } else {
+                                    "${"%02d".format(hoursLeft)}h  ${"%02d".format(minsLeft)}m  ${"%02d".format(secsLeft)}s"
+                                }
                             } else {
-                                "2-Year Commitment Complete"
+                                "12-Hour Window Complete"
                             },
                             style = MaterialTheme.typography.displaySmall,
                             color = Color.White
                         )
                         if (config.lockEndMillis > 0L) {
                             Text(
-                                text = if (config.autoRelockEveryTwoYears) {
-                                    "Cycle #${config.lockCycleNumber} ends ${dateFormatter.format(Date(config.lockEndMillis))} (auto-renews 2y)"
+                                text = if (config.autoRelockEveryTwelveHours) {
+                                    "Slot ends ${slotDateTimeFormatter.format(Date(config.lockEndMillis))} • Next Mon 9:00 PM reset"
                                 } else {
-                                    "Unlocks on ${dateFormatter.format(Date(config.lockEndMillis))}"
+                                    "Unlocks on ${slotDateTimeFormatter.format(Date(config.lockEndMillis))}"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -331,9 +350,9 @@ fun VaultDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniPill(
-                            label = "2-Year Seal",
-                            value = if (config.isUnlockForbiddenInTwoYearUnit) "NO UNLOCK" else "TERM DONE",
-                            accent = if (config.isUnlockForbiddenInTwoYearUnit) CrimsonLock else EmeraldShield,
+                            label = "12-Hour Seal",
+                            value = if (config.isUnlockForbiddenInTwelveHourUnit) "NO UNLOCK" else "TERM DONE",
+                            accent = if (config.isUnlockForbiddenInTwelveHourUnit) CrimsonLock else EmeraldShield,
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniPill(
@@ -347,7 +366,7 @@ fun VaultDashboardScreen(
             }
         }
 
-        // CalABLE & Government Savings 6-Month Lock Unit Card
+        // CalABLE & Government Savings 3-Month Lock Unit Card
         item {
             val calAbleTotalWindowMs = (config.calAbleLockEndMillis - config.calAbleLockStartMillis).coerceAtLeast(1L)
             val calAbleElapsedMs = (uiState.nowMillis - config.calAbleLockStartMillis).coerceIn(0L, calAbleTotalWindowMs)
@@ -365,7 +384,7 @@ fun VaultDashboardScreen(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     1.dp,
-                    if (config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock) {
+                    if (config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock) {
                         CrimsonLock.copy(alpha = 0.55f)
                     } else {
                         MaterialTheme.colorScheme.outline
@@ -373,7 +392,7 @@ fun VaultDashboardScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("calable_6_month_lock_card")
+                    .testTag("calable_3_month_lock_card")
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -400,7 +419,7 @@ fun VaultDashboardScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Unit Per 6 Months • Auto-renews every 6 months",
+                                    text = "Unit Per 3 Months • Auto-renews every 3 months",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -411,7 +430,7 @@ fun VaultDashboardScreen(
                             color = CrimsonLock.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "6M Cycle #${config.calAbleLockCycleNumber}",
+                                text = "3M Cycle #${config.calAbleLockCycleNumber}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CrimsonLock,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -421,11 +440,11 @@ fun VaultDashboardScreen(
 
                     Text(
                         text = if (calAbleRemainingMs > 0L) {
-                            "${calAbleDays}d  ${"%02d".format(calAbleHours)}h  ${"%02d".format(calAbleMins)}m left in 6-month unit"
+                            "${calAbleDays}d  ${"%02d".format(calAbleHours)}h  ${"%02d".format(calAbleMins)}m left in 3-month unit"
                         } else if (config.calAbleLockEndMillis > 0L) {
-                            "6-Month CalABLE Unit Complete"
+                            "3-Month CalABLE Unit Complete"
                         } else {
-                            "6-Month Unit Armed (${calAbleAppsCount} ABLE apps + gov portals)"
+                            "3-Month Unit Armed (${calAbleAppsCount} ABLE apps + gov portals)"
                         },
                         style = MaterialTheme.typography.titleLarge,
                         color = Color.White
@@ -443,8 +462,8 @@ fun VaultDashboardScreen(
                             strokeCap = StrokeCap.Round
                         )
                         Text(
-                            text = if (config.autoRelockCalAbleEverySixMonths) {
-                                "6M Cycle #${config.calAbleLockCycleNumber} ends ${dateFormatter.format(Date(config.calAbleLockEndMillis))} (auto-relocks 6m)"
+                            text = if (config.autoRelockCalAbleEveryThreeMonths) {
+                                "3M Cycle #${config.calAbleLockCycleNumber} ends ${dateFormatter.format(Date(config.calAbleLockEndMillis))} (auto-relocks 3m)"
                             } else {
                                 "Locked until ${dateFormatter.format(Date(config.calAbleLockEndMillis))}"
                             },
@@ -470,9 +489,9 @@ fun VaultDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniPill(
-                            label = "6-Month Seal",
-                            value = if (config.isCalAbleUnlockForbiddenInSixMonthUnit) "NO UNLOCK (6M)" else "ARMED",
-                            accent = if (config.isCalAbleUnlockForbiddenInSixMonthUnit) CrimsonLock else EmeraldShield,
+                            label = "3-Month Seal",
+                            value = if (config.isCalAbleUnlockForbiddenInThreeMonthUnit) "NO UNLOCK (3M)" else "ARMED",
+                            accent = if (config.isCalAbleUnlockForbiddenInThreeMonthUnit) CrimsonLock else EmeraldShield,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -576,7 +595,7 @@ fun VaultDashboardScreen(
                     SystemPermissionRow(
                         icon = Icons.Default.AdminPanelSettings,
                         title = "Device Admin (Self-Uninstall Lock)",
-                        subtitle = "Blocks uninstalling VaultLock during the 2-year term (auto-locks per 2 years).",
+                        subtitle = "Blocks uninstalling VaultLock during the 12-hourly lock term (starting Monday 9:00 PM).",
                         isGranted = sys.deviceAdminActive,
                         actionLabel = "Activate",
                         testTag = "perm_device_admin_button",
@@ -779,7 +798,7 @@ fun VaultDashboardScreen(
             }
         }
 
-        // Banking & Prepaid Block Coverage + 2-Year Quarterly Timeline
+        // Banking & Prepaid Block Coverage + 12-Hourly Monday 9:00 PM Weekly Schedule
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -802,11 +821,11 @@ fun VaultDashboardScreen(
                         )
                         Column {
                             Text(
-                                text = "Blocked Institutions & 2-Year Timeline",
+                                text = "Blocked Institutions & 12h Mon 9 PM Schedule",
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "Real OS + DNS-only /32 VPN (0% cellular & Wi-Fi slowdown)",
+                                text = "Weekly anchor: Every Monday at 9:00 PM • 14 contiguous 12-hour cycles/week",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -840,22 +859,22 @@ fun VaultDashboardScreen(
                         )
                     }
 
-                    val completedQuarters = ((elapsedMs / (1000L * 60 * 60 * 24 * 91L)).toInt()).coerceIn(0, 8)
+                    val weekDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (yearRow in 0..1) {
+                        for (row in 0..1) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                for (q in 1..4) {
-                                    val quarterIndex = yearRow * 4 + q
-                                    val isDone = quarterIndex <= completedQuarters
-                                    val isCurrent = quarterIndex == (completedQuarters + 1).coerceAtMost(8)
+                                for (col in 0..6) {
+                                    val slotIdx = col * 2 + row + 1
+                                    val isDone = slotIdx < currentSlotInWeek
+                                    val isCurrent = slotIdx == currentSlotInWeek
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         color = when {
                                             isDone -> EmeraldShield.copy(alpha = 0.16f)
-                                            isCurrent -> SovereignGold.copy(alpha = 0.14f)
+                                            isCurrent -> SovereignGold.copy(alpha = 0.16f)
                                             else -> MaterialTheme.colorScheme.surfaceVariant
                                         },
                                         border = BorderStroke(
@@ -869,12 +888,12 @@ fun VaultDashboardScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 2.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Text(
-                                                text = "Y${yearRow + 1} Q$q",
+                                                text = if (row == 0) "${weekDays[col]} 9P" else "${weekDays[(col + 1) % 7]} 9A",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = when {
                                                     isDone -> EmeraldShield
@@ -885,10 +904,10 @@ fun VaultDashboardScreen(
                                             Text(
                                                 text = when {
                                                     isDone -> "DONE"
-                                                    isCurrent -> "LOCKED"
-                                                    else -> "SEALED"
+                                                    isCurrent -> "LIVE"
+                                                    else -> "12H"
                                                 },
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
@@ -901,17 +920,17 @@ fun VaultDashboardScreen(
             }
         }
 
-        // 2-Year Per-24-Hourly Savings & Unlock Date Card
+        // 12-Hourly Per-24-Hourly Capital Accumulation Vault Card
         item {
             val startDateText = if (config.lockStartMillis > 0L) {
-                dateFormatter.format(Date(config.lockStartMillis))
+                slotDateTimeFormatter.format(Date(config.lockStartMillis))
             } else {
-                "Starting Today"
+                "Mon 9:00 PM Window"
             }
             val unlockDateText = if (config.lockEndMillis > 0L) {
-                dateFormatter.format(Date(config.lockEndMillis))
+                slotDateTimeFormatter.format(Date(config.lockEndMillis))
             } else {
-                "Period #730 (2Y)"
+                slotTimeOnlyFormatter.format(Date(nextMonday9PmMillis))
             }
 
             Surface(
@@ -943,11 +962,11 @@ fun VaultDashboardScreen(
                             )
                             Column {
                                 Text(
-                                    text = "2-Year Per-24-Hourly Capital Accumulation Vault",
+                                    text = "12-Hourly Lock • Per-24h Capital Vault",
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "24h Period #$currentPeriod24hIndex of 730 (Per 24-Hourly) • Unlocks $unlockDateText",
+                                    text = "Mon 9 PM Weekly Cycle • 12h Slot #$currentSlotInWeek/14 • Ends $unlockDateText",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = EmeraldShield
                                 )
@@ -972,15 +991,15 @@ fun VaultDashboardScreen(
                     ) {
                         CoveragePill(
                             icon = Icons.Default.CalendarMonth,
-                            label = "Capital Start Date",
+                            label = "12h Window Start",
                             value = startDateText,
                             accent = EmeraldShield,
                             modifier = Modifier.weight(1f)
                         )
                         CoveragePill(
                             icon = Icons.Default.Lock,
-                            label = "Unlock Date (2Y)",
-                            value = unlockDateText,
+                            label = "Next Mon 9 PM",
+                            value = slotDateTimeFormatter.format(Date(nextMonday9PmMillis)),
                             accent = SovereignGold,
                             modifier = Modifier.weight(1f)
                         )
@@ -1007,7 +1026,7 @@ fun VaultDashboardScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Capital One, Texas Capital Bank, Chime & Yahoo Mail: 100% Locked in 2-Year Vault",
+                                text = "Capital One, Texas Capital Bank, Chime & Yahoo Mail: Sealed per 12h (Mon 9:00 PM)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmeraldShield
                             )
@@ -1176,7 +1195,7 @@ private fun LogPer24HourlySavingsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Track your per-24-hourly capital accumulation while banks & Capital One stay locked until your 2-year unlock date.",
+                    text = "Track your per-24-hourly capital accumulation while banks & Capital One stay locked on your 12-hourly Monday 9:00 PM schedule.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

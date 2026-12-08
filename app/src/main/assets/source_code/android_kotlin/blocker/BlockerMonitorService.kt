@@ -127,7 +127,7 @@ class BlockerMonitorService : Service() {
 
         val prefs = repository.securityPrefs
         val config = prefs.getConfig()
-        val hasAnyActiveLock = config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
+        val hasAnyActiveLock = config.hasActiveTwelveHourLock || config.hasActiveCalAbleThreeMonthLock
         if (hasAnyActiveLock && !config.isProtectionActive) {
             prefs.setProtectionActive(true)
         }
@@ -169,7 +169,7 @@ class BlockerMonitorService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val config = repository.securityPrefs.getConfig()
-        if (config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock || config.isProtectionActive) {
+        if (config.hasActiveTwelveHourLock || config.hasActiveCalAbleThreeMonthLock || config.isProtectionActive) {
             WatchdogScheduler.scheduleImmediateRestartAlarm(applicationContext)
             WatchdogScheduler.ensure24x7WatchdogScheduled(applicationContext)
             start(applicationContext)
@@ -207,7 +207,7 @@ class BlockerMonitorService : Service() {
                 repository.forbiddenSiteRules.collect { rules ->
                     cachedForbiddenSiteRules = rules.toSet()
                     val cfg = repository.securityPrefs.getConfig()
-                    val includeCalAble = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
+                    val includeCalAble = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleThreeMonthLock
                     val syncStatus = BankingHostsBlockerEngine.syncHostsBlocklistFile(
                         context = this@BlockerMonitorService,
                         extraRules = cachedForbiddenSiteRules + cfg.customBlockedUrls + cfg.learnedBankPortals,
@@ -225,7 +225,7 @@ class BlockerMonitorService : Service() {
             cachedBlockedPackages = repository.getActiveBlockedPackages()
             cachedForbiddenSiteRules = repository.getAllForbiddenSiteRules()
             val initialCfg = repository.securityPrefs.getConfig()
-            val initialIncludeCalAble = initialCfg.isCalAbleGovSavingsBlockerEnabled || initialCfg.hasActiveCalAbleSixMonthLock
+            val initialIncludeCalAble = initialCfg.isCalAbleGovSavingsBlockerEnabled || initialCfg.hasActiveCalAbleThreeMonthLock
             val initialHostsSync = BankingHostsBlockerEngine.syncHostsBlocklistFile(
                 context = this@BlockerMonitorService,
                 extraRules = cachedForbiddenSiteRules + initialCfg.customBlockedUrls + initialCfg.learnedBankPortals,
@@ -243,28 +243,28 @@ class BlockerMonitorService : Service() {
             var scanTickCount = 0
 
             while (isActive) {
-                repository.securityPrefs.ensureSixMonthCalAbleCycleInitializedIfArmed()
-                val rolledCycle = repository.securityPrefs.checkAndRolloverTwoYearCycleIfNeeded()
+                repository.securityPrefs.ensureThreeMonthCalAbleCycleInitializedIfArmed()
+                val rolledCycle = repository.securityPrefs.checkAndRolloverTwelveHourCycleIfNeeded()
                 if (rolledCycle != null) {
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked for 2-Year Cycle #$rolledCycle",
-                        detail = "VaultLock automatically re-engaged its 2-year self-lock and issued a fresh 1-Time PIN cycle."
+                        title = "Auto-Locked 12-Hour Cycle #$rolledCycle",
+                        detail = "VaultLock automatically re-engaged its 12-hourly self-lock (Monday 9:00 PM schedule) and issued a fresh 1-Time PIN cycle."
                     )
                 }
-                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleSixMonthCycleIfNeeded()
+                val rolledCalAbleCycle = repository.securityPrefs.checkAndRolloverCalAbleThreeMonthCycleIfNeeded()
                 if (rolledCalAbleCycle != null) {
                     repository.logSecurityEvent(
                         eventType = VaultRepository.EVENT_LOCK_STARTED,
-                        title = "Auto-Locked CalABLE 6-Month Cycle #$rolledCalAbleCycle",
-                        detail = "VaultLock automatically re-engaged its 6-month CalABLE & Government Savings unit lock."
+                        title = "Auto-Locked CalABLE 3-Month Cycle #$rolledCalAbleCycle",
+                        detail = "VaultLock automatically re-engaged its 3-month CalABLE & Government Savings unit lock."
                     )
                 }
 
                 revokeCompletedPermissionSetupGraceIfNeeded()
 
                 var config = repository.securityPrefs.getConfig()
-                val hasAnyActiveLock = config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
+                val hasAnyActiveLock = config.hasActiveTwelveHourLock || config.hasActiveCalAbleThreeMonthLock
                 if (hasAnyActiveLock && !config.isProtectionActive) {
                     repository.securityPrefs.setProtectionActive(true)
                     config = repository.securityPrefs.getConfig()
@@ -289,7 +289,7 @@ class BlockerMonitorService : Service() {
                     if (BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
                         !BankingHostsBlockerEngine.getHostsFile(this@BlockerMonitorService).exists()
                     ) {
-                        val includeCalAble = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock
+                        val includeCalAble = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
                         val repaired = BankingHostsBlockerEngine.syncHostsBlocklistFile(
                             context = this@BlockerMonitorService,
                             extraRules = cachedForbiddenSiteRules + config.customBlockedUrls + config.learnedBankPortals,
@@ -340,8 +340,8 @@ class BlockerMonitorService : Service() {
 
     private suspend fun inspectClipboardAndBlockIfBankPortal(clipText: String) {
         val config = repository.securityPrefs.getConfig()
-        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleSixMonthLock
-        val isShieldArmed = config.isProtectionActive || config.hasActiveTwoYearLock || config.hasActiveCalAbleSixMonthLock
+        val calAbleEnabled = config.isCalAbleGovSavingsBlockerEnabled || config.hasActiveCalAbleThreeMonthLock
+        val isShieldArmed = config.isProtectionActive || config.hasActiveTwelveHourLock || config.hasActiveCalAbleThreeMonthLock
         if (!isShieldArmed || (!config.isOnlineBankingWebBlockerEnabled && !config.isAiStudioWebBlockerEnabled && !calAbleEnabled)) return
 
         val extractedUrl = WebBlockFilter.extractFirstUrlFromText(clipText)
@@ -358,7 +358,7 @@ class BlockerMonitorService : Service() {
             repository.logSecurityEvent(
                 eventType = VaultRepository.EVENT_WEB_BLOCKED,
                 title = "Blocked Copied CalABLE / Gov Savings Portal: $ruleOrHost",
-                detail = "VaultLock clipboard guard detected and blocked CalABLE or government ABLE savings access ($calAbleTargetInput) under the 6-month lock unit.",
+                detail = "VaultLock clipboard guard detected and blocked CalABLE or government ABLE savings access ($calAbleTargetInput) under the 3-month lock unit.",
                 packageName = ruleOrHost
             )
             launchBlockShield(
@@ -679,7 +679,7 @@ class BlockerMonitorService : Service() {
                 repository.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
                     title = "Blocked VaultLock Uninstall / Tamper Screen",
-                    detail = "Shielded $targetPkg (${activeClass.orEmpty()}) to prevent deactivating VaultLock during the 2-year lock.",
+                    detail = "Shielded $targetPkg (${activeClass.orEmpty()}) to prevent deactivating VaultLock during the 12-hourly lock.",
                     packageName = targetPkg
                 )
             }
@@ -718,7 +718,7 @@ class BlockerMonitorService : Service() {
             detectedBrowserPackages = cachedBrowserPackages
         )
         val calAbleLockActive = prefs.getConfig().let {
-            it.isCalAbleGovSavingsBlockerEnabled || it.hasActiveCalAbleSixMonthLock
+            it.isCalAbleGovSavingsBlockerEnabled || it.hasActiveCalAbleThreeMonthLock
         }
 
         val isBlockedTarget = (cachedBlockedPackages.contains(targetPkg) ||

@@ -79,7 +79,7 @@ fun SecurityCenterScreen(
     val config = uiState.config
     val sys = uiState.systemStatus
     val eventDateFormatter = remember { SimpleDateFormat("MMM dd • HH:mm:ss", Locale.getDefault()) }
-    val cycleDateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+    val cycleDateFormatter = remember { SimpleDateFormat("EEE MMM dd • h:mm a", Locale.getDefault()) }
     var showCodeExplorer by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -87,9 +87,9 @@ fun SecurityCenterScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Dual Separate PIN & Sealed 2-Year Lock Status Card
+        // Dual Separate PIN & Sealed 12-Hourly Lock Status Card
         item {
-            val isSealed = config.isUnlockForbiddenInTwoYearUnit
+            val isSealed = config.isUnlockForbiddenInTwelveHourUnit
             val accent = if (isSealed) EmeraldShield else SovereignGold
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -125,7 +125,7 @@ fun SecurityCenterScreen(
                             color = accent.copy(alpha = 0.16f)
                         ) {
                             Text(
-                                text = if (isSealed) "2Y SEALED" else "COMPLETE",
+                                text = if (isSealed) "12H SEALED" else "COMPLETE",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -133,10 +133,10 @@ fun SecurityCenterScreen(
                         }
                     }
                     Text(
-                        text = if (config.isTwoYearTermComplete) {
-                            "Your 2-year lock term is complete (auto-lock per 2 years is ${if (config.autoRelockEveryTwoYears) "armed" else "off"}). You may initialize a new Vault Master PIN and Separate In-App PIN."
+                        text = if (config.isTwelveHourTermComplete) {
+                            "Your 12-hour lock window is complete (12-hourly auto-lock starting Monday 9:00 PM is ${if (config.autoRelockEveryTwelveHours) "armed" else "off"}). You may initialize a new Vault Master PIN and Separate In-App PIN."
                         } else {
-                            "Separate In-App PIN is distinct from your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock itself are blocked until ${cycleDateFormatter.format(Date(config.lockEndMillis))} (auto-locks per 2 years). Installing apps remains allowed."
+                            "Separate In-App PIN is distinct from your Vault Master PIN. Unlocking blocked banking apps and uninstalling VaultLock itself are blocked until ${cycleDateFormatter.format(Date(config.lockEndMillis))} (12-hourly terms starting Monday 9:00 PM). Installing apps remains allowed."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -171,7 +171,7 @@ fun SecurityCenterScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "Requires Separate In-App PIN. VaultLock blocks self-uninstall & auto-locks every 2 years.",
+                                text = "Requires Separate In-App PIN. VaultLock blocks self-uninstall & auto-locks every 12h (starting Monday 9:00 PM).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -198,7 +198,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.GppGood,
                         title = "Self-Uninstall & Tamper Guard",
-                        subtitle = "Blocks uninstalling VaultLock, Device Admin deactivation, and force-stopping during the 2-year lock while keeping app installs, Software Updates, and Bluetooth open.",
+                        subtitle = "Blocks uninstalling VaultLock, Device Admin deactivation, and force-stopping during the 12-hourly lock (Monday 9:00 PM schedule) while keeping app installs, Software Updates, and Bluetooth open.",
                         checked = config.isTamperGuardEnabled,
                         testTag = "switch_tamper_guard",
                         onToggle = {
@@ -262,13 +262,13 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.MoreTime,
-                        title = "Auto-Lock Itself Per 2 Years",
-                        subtitle = "Automatically re-arms VaultLock into the next 2-year cycle when the current 2-year term completes.",
-                        checked = config.autoRelockEveryTwoYears,
-                        testTag = "switch_auto_relock_2y",
+                        title = "Auto-Lock Itself Per 12 Hours (Mon 9 PM)",
+                        subtitle = "Automatically re-arms VaultLock into the next 12-hour window starting 9:00 PM every Monday.",
+                        checked = config.autoRelockEveryTwelveHours,
+                        testTag = "switch_auto_relock_12h",
                         onToggle = {
                             onRequestAdminAction(
-                                PendingAdminAction.SetAutoRelockEveryTwoYears(!config.autoRelockEveryTwoYears)
+                                PendingAdminAction.SetAutoRelockEveryTwelveHours(!config.autoRelockEveryTwelveHours)
                             )
                         }
                     )
@@ -288,13 +288,13 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.MoreTime,
-                        title = "Auto-Lock CalABLE Per 6 Months",
-                        subtitle = "Automatically re-arms the CalABLE & government savings account lock into a fresh 6-month cycle unit every 6 months.",
-                        checked = config.autoRelockCalAbleEverySixMonths,
-                        testTag = "switch_auto_relock_calable_6m",
+                        title = "Auto-Lock CalABLE Per 3 Months",
+                        subtitle = "Automatically re-arms the CalABLE & government savings account lock into a fresh 3-month cycle unit every 3 months.",
+                        checked = config.autoRelockCalAbleEveryThreeMonths,
+                        testTag = "switch_auto_relock_calable_3m",
                         onToggle = {
                             onRequestAdminAction(
-                                PendingAdminAction.SetAutoRelockCalAbleSixMonths(!config.autoRelockCalAbleEverySixMonths)
+                                PendingAdminAction.SetAutoRelockCalAbleThreeMonths(!config.autoRelockCalAbleEveryThreeMonths)
                             )
                         }
                     )
@@ -333,9 +333,9 @@ fun SecurityCenterScreen(
                             )
                             Text(
                                 text = if (sys.deviceAdminActive) {
-                                    "Active: Uninstalling VaultLock is blocked by Android DevicePolicyManager and auto-locks per 2 years."
+                                    "Active: Uninstalling VaultLock is blocked by Android DevicePolicyManager on your 12-hourly Monday 9:00 PM lock."
                                 } else {
-                                    "Activate Device Admin so VaultLock cannot be uninstalled during the 2-year lock term."
+                                    "Activate Device Admin so VaultLock cannot be uninstalled during the 12-hourly lock term."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -363,8 +363,8 @@ fun SecurityCenterScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (config.isUnlockForbiddenInTwoYearUnit) {
-                                    "Self-Uninstall Blocked Until 2-Year Term Ends"
+                                text = if (config.isUnlockForbiddenInTwelveHourUnit) {
+                                    "Self-Uninstall Blocked Until 12-Hour Slot Ends"
                                 } else {
                                     "Deactivate Device Admin (Post-Term)"
                                 },
@@ -408,12 +408,12 @@ fun SecurityCenterScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "2-Year Cycle & PIN Tasks",
+                        text = "12-Hourly Cycle (Mon 9:00 PM) & PIN Tasks",
                         style = MaterialTheme.typography.titleMedium
                     )
 
                     OutlinedButton(
-                        onClick = { onRequestAdminAction(PendingAdminAction.StartNextTwoYearPinCycle) },
+                        onClick = { onRequestAdminAction(PendingAdminAction.StartNextTwelveHourPinCycle) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -423,15 +423,15 @@ fun SecurityCenterScreen(
                         Icon(
                             imageVector = Icons.Default.Key,
                             contentDescription = null,
-                            tint = if (config.isTwoYearTermComplete) EmeraldShield else SovereignGold,
+                            tint = if (config.isTwelveHourTermComplete) EmeraldShield else SovereignGold,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (config.isTwoYearTermComplete) {
-                                "Issue Next 2-Year Master & Separate PINs"
+                            text = if (config.isTwelveHourTermComplete) {
+                                "Issue Next 12-Hour Master & Separate PINs"
                             } else {
-                                "PINs Locked Until 2-Year Cycle Ends"
+                                "PINs Locked Until 12-Hour Slot Ends"
                             },
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -476,7 +476,7 @@ fun SecurityCenterScreen(
                     }
 
                     OutlinedButton(
-                        onClick = { onRequestAdminAction(PendingAdminAction.ExtendLockTwoYears) },
+                        onClick = { onRequestAdminAction(PendingAdminAction.ExtendLockTwelveHours) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -490,15 +490,15 @@ fun SecurityCenterScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Extend Lock +2 Years", color = MaterialTheme.colorScheme.onSurface)
+                        Text("Extend Lock +12 Hours", color = MaterialTheme.colorScheme.onSurface)
                     }
 
                     OutlinedButton(
-                        onClick = { onRequestAdminAction(PendingAdminAction.ExtendCalAbleLockSixMonths) },
+                        onClick = { onRequestAdminAction(PendingAdminAction.ExtendCalAbleLockThreeMonths) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("extend_calable_6m_button"),
+                            .testTag("extend_calable_3m_button"),
                         border = BorderStroke(1.dp, CrimsonLock.copy(alpha = 0.55f)),
                         shape = RoundedCornerShape(14.dp)
                     ) {
@@ -509,7 +509,7 @@ fun SecurityCenterScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Extend CalABLE Lock +6 Months", color = CrimsonLock)
+                        Text("Extend CalABLE Lock +3 Months", color = CrimsonLock)
                     }
                 }
             }
@@ -744,7 +744,7 @@ fun SecurityCenterScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "2Y Bank Lock: Cycle #${config.lockCycleNumber} • 6M CalABLE Lock: Cycle #${config.calAbleLockCycleNumber} • Hosts Domains: ${config.hostsDomainCount}",
+                            text = "12H Bank Lock (Mon 9 PM): Cycle #${config.lockCycleNumber} • 3M CalABLE Lock: Cycle #${config.calAbleLockCycleNumber} • Hosts Domains: ${config.hostsDomainCount}",
                             style = MaterialTheme.typography.labelMedium,
                             color = EmeraldShield
                         )
@@ -759,7 +759,7 @@ fun SecurityCenterScreen(
                     }
 
                     Text(
-                        text = "Policy check: VaultLock self-uninstall is ${if (config.isUnlockForbiddenInTwoYearUnit) "BLOCKED" else "COMPLETE"}, while installing & uninstalling other apps and system popups stay 100% open.",
+                        text = "Policy check: VaultLock self-uninstall is ${if (config.isUnlockForbiddenInTwelveHourUnit) "BLOCKED" else "COMPLETE"}, while installing & uninstalling other apps and system popups stay 100% open.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

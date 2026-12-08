@@ -111,7 +111,7 @@ class BankingDnsVpnService : VpnService() {
         ensureNotificationChannel()
         startAsForeground(buildNotification(blockedCount = blockedCounter.get(), cfg = cfg))
 
-        val hasAnyLock = cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock
+        val hasAnyLock = cfg.hasActiveTwelveHourLock || cfg.hasActiveCalAbleThreeMonthLock
         if (action == ACTION_STOP && !hasAnyLock) {
             stopVpnAndSelf()
             return START_NOT_STICKY
@@ -148,7 +148,7 @@ class BankingDnsVpnService : VpnService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val cfg = repository.securityPrefs.getConfig()
-        if ((cfg.isProtectionActive || cfg.hasActiveTwoYearLock || cfg.hasActiveCalAbleSixMonthLock) &&
+        if ((cfg.isProtectionActive || cfg.hasActiveTwelveHourLock || cfg.hasActiveCalAbleThreeMonthLock) &&
             cfg.isVpnDnsBlockerEnabled &&
             prepare(this) == null
         ) {
@@ -195,7 +195,7 @@ class BankingDnsVpnService : VpnService() {
 
     private fun rebuildHostsSnapshot(cfg: VaultSecurityConfig, forbiddenRules: Set<String>) {
         val combined = forbiddenRules + cfg.customBlockedUrls + cfg.learnedBankPortals
-        val includeCalAble = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
+        val includeCalAble = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleThreeMonthLock
         cachedHostsEntries = BankingHostsBlockerEngine.buildAllBankingHostEntries(
             extraRules = combined,
             includeAiDomains = cfg.isAiStudioWebBlockerEnabled,
@@ -491,7 +491,7 @@ class BankingDnsVpnService : VpnService() {
                 val question = DnsPacketCodec.parseDnsQuery(parsedPacket.dnsPayload) ?: continue
 
                 val cfg = cachedConfig
-                val calAbleBlocked = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleSixMonthLock
+                val calAbleBlocked = cfg.isCalAbleGovSavingsBlockerEnabled || cfg.hasActiveCalAbleThreeMonthLock
                 val totalHandled = handledCounter.incrementAndGet()
                 val shouldBlock = BankingHostsBlockerEngine.is24x7BlockingActiveForHour() &&
                     cfg.isVpnDnsBlockerEnabled &&

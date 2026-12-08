@@ -176,7 +176,7 @@ HTML_PAGE = """<!DOCTYPE html>
   <div class="download-card">
     <a href="/download/apk" class="btn btn-android">⬇️ Download Android Package (VaultLock.apk)</a>
     <div class="meta-row">
-      <span>v4.1 • Android 7.0 to 16+</span>
+      <span>v4.2 • Android 7.0 to 16+</span>
       <span>__APK_SIZE_MIB__ • v2 Signed APK</span>
     </div>
   </div>

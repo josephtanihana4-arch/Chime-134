@@ -129,7 +129,7 @@ class VaultRepository(
                 eventType = if (blocked) EVENT_RULE_ENABLED else EVENT_RULE_DISABLED,
                 title = if (blocked) "Blocked $displayName" else "Unblocked $displayName",
                 detail = if (blocked) {
-                    "Access restricted under 2-year savings lock."
+                    "Access restricted under 12-hourly savings lock (Monday 9:00 PM schedule)."
                 } else {
                     "Administrator removed restriction via PIN verification."
                 },
@@ -287,7 +287,7 @@ class VaultRepository(
         } else {
             "Blocked Banking Login Portal: $portal"
         }
-        val detail = "VaultLock recorded local habit pattern \"$pattern\" (${habitCategory.name.lowercase().replace('_', ' ')}) for $urlOrPortal and reinforced 2-year block."
+        val detail = "VaultLock recorded local habit pattern \"$pattern\" (${habitCategory.name.lowercase().replace('_', ' ')}) for $urlOrPortal and reinforced 12-hourly block."
         logSecurityEvent(
             eventType = EVENT_WEB_BLOCKED,
             title = title,

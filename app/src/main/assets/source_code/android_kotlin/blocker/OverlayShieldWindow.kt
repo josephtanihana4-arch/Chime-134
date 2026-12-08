@@ -321,30 +321,37 @@ class OverlayShieldWindow(context: Context) {
         val remainingMs = (lockEndMillis - now).coerceAtLeast(0L)
         val daysLeft = remainingMs / (1000L * 60 * 60 * 24)
         val hoursLeft = (remainingMs / (1000L * 60 * 60)) % 24
-        val unitLabel = if (isCalAbleShield) "6-Month Lock" else "2-Year Lock"
+        val minsLeft = (remainingMs / (1000L * 60)) % 60
+        val unitLabel = if (isCalAbleShield) "3-Month Lock" else "12-Hour Lock"
+        val datePattern = if (isCalAbleShield) "MMM dd, yyyy" else "EEE MMM dd • h:mm a"
         val dateStr = if (lockEndMillis > 0L) {
-            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(lockEndMillis))
+            SimpleDateFormat(datePattern, Locale.getDefault()).format(Date(lockEndMillis))
         } else {
             "$unitLabel Active"
         }
 
         badgeText?.text = when {
             isTamperShield -> "VAULTLOCK SELF-UNINSTALL GUARD"
-            isCalAbleShield -> "CALABLE & GOV SAVINGS 6-MONTH SHIELD"
-            else -> "VAULTLOCK 2-YEAR SHIELD ACTIVE"
+            isCalAbleShield -> "CALABLE & GOV SAVINGS 3-MONTH SHIELD"
+            else -> "VAULTLOCK 12-HOUR SHIELD (MON 9 PM)"
         }
         titleText?.text = blockedAppName
         detailText?.text = when {
             isTamperShield ->
-                "VaultLock cannot be uninstalled, force-stopped, or deactivated during your active 2-year lock term (auto-locks per 2 years)."
+                "VaultLock cannot be uninstalled, force-stopped, or deactivated during your active 12-hourly lock term (starting Monday 9:00 PM)."
             isCalAbleShield ->
-                "Access to CalABLE and government ABLE savings account apps and web portals is blocked under your recurring 6-month lock unit (auto-locks per 6 months)."
+                "Access to CalABLE and government ABLE savings account apps and web portals is blocked under your recurring 3-month lock unit (auto-locks per 3 months)."
             else ->
-                "Access to this banking app, prepaid bank, or recovery email is blocked under your active 2-year VaultLock commitment."
+                "Access to this banking app, prepaid bank, or recovery email is blocked under your active 12-hourly VaultLock commitment (starting Monday 9:00 PM)."
         }
         countdownText?.text = if (remainingMs > 0L) {
-            val cycleRate = if (isCalAbleShield) "Auto-locks per 6 months" else "Auto-locks per 2 years"
-            "${daysLeft}d ${hoursLeft}h remaining • $cycleRate ($dateStr)"
+            val cycleRate = if (isCalAbleShield) "Auto-locks per 3 months" else "Auto-locks every 12h (Mon 9:00 PM schedule)"
+            val remainingPart = if (daysLeft > 0L) {
+                "${daysLeft}d ${hoursLeft}h ${"%02d".format(minsLeft)}m"
+            } else {
+                "${hoursLeft}h ${"%02d".format(minsLeft)}m"
+            }
+            "$remainingPart remaining • $cycleRate ($dateStr)"
         } else {
             "$unitLabel Term Complete"
         }

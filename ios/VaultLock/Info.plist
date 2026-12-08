@@ -15,9 +15,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>4.0</string>
+    <string>4.2</string>
     <key>CFBundleVersion</key>
-    <string>4</string>
+    <string>6</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UILaunchScreen</key>
@@ -32,6 +32,6 @@
         <string>UIInterfaceOrientationPortraitUpsideDown</string>
     </array>
     <key>NSFamilyControlsUsageDescription</key>
-    <string>VaultLock uses Screen Time and Family Controls to shield Capital One, Chime, banking apps, and Google AI Studio during your 2-year lock term.</string>
+    <string>VaultLock uses Screen Time and Family Controls to shield Capital One, Chime, banking apps, and Google AI Studio during your 12-hourly lock terms (starting Monday 9:00 PM).</string>
 </dict>
 </plist>

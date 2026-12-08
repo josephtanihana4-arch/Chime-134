@@ -30,7 +30,7 @@ data class InternetExplorationResult(
  */
 object InternetBankExplorer {
 
-    private const val USER_AGENT = "VaultLock-Android-BankExplorer/4.0 (Android; SecurityGuard)"
+    private const val USER_AGENT = "VaultLock-Android-BankExplorer/4.2 (Android; SecurityGuard)"
     private const val REGISTRY_TIMEOUT_MS = 8_000
     private const val PROBE_TIMEOUT_MS = 1_600
     private const val MAX_PROBE_BYTES = 24_576

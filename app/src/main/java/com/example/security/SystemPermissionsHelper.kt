@@ -165,7 +165,7 @@ object SystemPermissionsHelper {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdminComponent(context))
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Activates uninstall protection so VaultLock cannot be uninstalled or deactivated during your 2-year lock (auto-locks per 2 years)."
+                "Activates uninstall protection so VaultLock cannot be uninstalled or deactivated during your 12-hourly lock (starting 9:00 PM every Monday)."
             )
         }
     }

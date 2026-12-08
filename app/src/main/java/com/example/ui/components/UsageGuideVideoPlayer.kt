@@ -80,15 +80,15 @@ val vaultLockUsageSteps: List<UsageGuideStep> = listOf(
         chipLabel = "0:00 Setup",
         startMillis = 0,
         drawableRes = R.drawable.img_guide_setup_shield,
-        title = "1. Setup & 2-Year Sealed Shield",
-        howToUse = "How to use: Set two DIFFERENT 6-digit PINs (Vault Master PIN + Separate In-App PIN), then grant Usage Access, Overlay Shield, Device Admin, and Default Link Guard on the Vault tab."
+        title = "1. Setup & 12-Hourly Sealed Shield (Mon 9:00 PM)",
+        howToUse = "How to use: Set two DIFFERENT 6-digit PINs (Vault Master PIN + Separate In-App PIN), then grant Usage Access, Overlay Shield, Device Admin, and Default Link Guard on the Vault tab. Lock cycles auto-renew every 12 hours anchored to Monday 9:00 PM."
     ),
     UsageGuideStep(
-        chipLabel = "0:05 CalABLE 6M",
+        chipLabel = "0:05 CalABLE 3M",
         startMillis = 5_000,
         drawableRes = R.drawable.img_guide_calable_six_month,
-        title = "2. CalABLE & Gov Savings (6-Month Unit)",
-        howToUse = "How to use: CalABLE, MyCalABLE, ABLE state portals, and TreasuryDirect are blocked automatically across apps and browsers on a recurring 6-month cycle (auto-renews every 6 months)."
+        title = "2. CalABLE & Gov Savings (3-Month Unit)",
+        howToUse = "How to use: CalABLE, MyCalABLE, ABLE state portals, and TreasuryDirect are blocked automatically across apps and browsers on a recurring 3-month cycle (auto-renews every 3 months)."
     ),
     UsageGuideStep(
         chipLabel = "0:10 DNS & AI",

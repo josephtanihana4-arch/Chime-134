@@ -25,7 +25,7 @@ public class CapitalManager: ObservableObject {
     private let kCapitalGoal = "vl_capital_goal_cents"
 
     @Published public var deposits: [CapitalDeposit] = []
-    @Published public var capitalGoalCents: Int64 = 2400000 // $24,000 default 2-year goal (~$33 per 24h)
+    @Published public var capitalGoalCents: Int64 = 2400000 // $24,000 capital goal (~$33 per 24h)
 
     private init() {
         loadDeposits()
