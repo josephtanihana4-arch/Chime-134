@@ -186,8 +186,8 @@
     {
       "path": "android_kotlin/ui/components/UsageGuideVideoPlayer.kt",
       "category": "Android Kotlin",
-      "size": 21911,
-      "sha256": "b1ac4c279e1057a341976da692e790c21709dad8b800baa221620abe036b5b56"
+      "size": 21968,
+      "sha256": "ce9e5acc3225c141a1a77366586ac4389be2902cbde77daa3549ea916a25bd28"
     },
     {
       "path": "android_kotlin/ui/screens/BlockedAppsScreen.kt",
@@ -396,8 +396,8 @@
     {
       "path": "android_res/raw/vaultlock_usage_guide.mp4",
       "category": "Android Resources",
-      "size": 2263506,
-      "sha256": "26240e27eb18ead493b4d8caead754cbbd418e8c4a054d684cdef9a3e28dce47"
+      "size": 2091940,
+      "sha256": "42a201257a178507a25ab2ffc4b020e91484e3ce3776304f63244989d16de696"
     },
     {
       "path": "android_res/values/colors.xml",
@@ -510,8 +510,8 @@
     {
       "path": "docs/README.md",
       "category": "Docs & Manifest",
-      "size": 21947,
-      "sha256": "5c889cea73c0097dac2673244fad84b3fa4ecc45f3251614ccd30ed534ecb2f9"
+      "size": 19898,
+      "sha256": "4580d18fd79912032581d4abedcef914e8871c3431557193f9373be6b4a0e293"
     },
     {
       "path": "docs/app.gitignore",
@@ -582,8 +582,8 @@
     {
       "path": "ios_swift/SecurityCenterView.swift",
       "category": "iOS Swift",
-      "size": 22972,
-      "sha256": "b83e0de10ad57d3268e7215439a5ff6b864d2e7e7838e025dbbeec66bf0b62ff"
+      "size": 23049,
+      "sha256": "c509ec7e56ce5e53981a6bbee55123effc9cf252e76375a85e406153a334bab0"
     },
     {
       "path": "ios_swift/SecurityManager.swift",
@@ -616,6 +616,12 @@
       "sha256": "90438257593c902b03f2ee421bcbe9174c350288531a529879780a5e852d9379"
     },
     {
+      "path": "scripts/generate_walkthrough_video.py",
+      "category": "Build & Deploy Scripts",
+      "size": 8657,
+      "sha256": "7d7cb4c8dcf3fcc770bd229f3f09e2f95c2024631f4f618e82c9bfedf23fdb25"
+    },
+    {
       "path": "scripts/installer_server.py",
       "category": "Build & Deploy Scripts",
       "size": 10466,
@@ -624,14 +630,14 @@
     {
       "path": "scripts/pack_all_code_into_ipa.py",
       "category": "Build & Deploy Scripts",
-      "size": 15682,
-      "sha256": "ead29999fe7744b0303e3f415b7cb756593f1f896c5c48ebffa9de26dd34afc6"
+      "size": 17711,
+      "sha256": "88457ed0e236ed3907e25d84b3110c901119dde603e31085610a6e7f1dff545f"
     },
     {
       "path": "scripts/update_readme_features.py",
       "category": "Build & Deploy Scripts",
-      "size": 12738,
-      "sha256": "969f402c42982222316b909a0547bdb595fe9d3eb07f42ada36437b8be006796"
+      "size": 12530,
+      "sha256": "1190a9328eb6eff0b6535ae15dc8ca6b6972a5e02af3f6febb8b442964cc0e69"
     },
     {
       "path": "xcode_project/VaultLock.xcodeproj/project.pbxproj",

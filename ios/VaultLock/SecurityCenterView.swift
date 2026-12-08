@@ -29,7 +29,7 @@ struct SecurityCenterView: View {
         ("0:05 CalABLE 3M", "Step 2: CalABLE & Gov Savings 3-Month Unit", "Locks calable.ca.gov, mycalable.com, and treasurydirect.gov on a 3-month cycle.", "img_guide_calable_six_month", 5),
         ("0:10 DNS & AI", "Step 3: 5G DoH DNS & AI Studio Blocker", "Blocks Google AI Studio, v0.dev, Bolt, Replit, and banking domains without slowing traffic.", "img_guide_internet_explorer", 10),
         ("0:15 Self-Lock", "Step 4: Anti-Tamper & Habit Learning", "Learns newly visited bank logins in 1 try while keeping normal apps unrestricted.", "img_guide_habit_learning", 15),
-        ("0:20 Code & IPA", "Step 5: 1 GB Vault & Live Diagnostics", "Inspect bundled source SHA-256 digests and export live JSON diagnostics.", "img_guide_apk_code_diagnostics", 20)
+        ("0:20 Code & IPA", "Step 5: APK & IPA Parity, Code Vault & iOS Install", "Inspect bundled SHA-256 digests, export live JSON diagnostics, or sideload VaultLock.ipa via AltStore, Sideloadly, TrollStore, or Xcode.", "img_guide_apk_code_diagnostics", 20)
     ]
 
     var body: some View {

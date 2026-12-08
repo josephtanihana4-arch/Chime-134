@@ -1,5 +1,5 @@
 # VaultLock All Project Files in APK Manifest
-# Total Files: 106
+# Total Files: 107
 
 [Android Kotlin] android_kotlin/MainActivity.kt | 41586 bytes | SHA256: 00901d7e27228c195fe453d1410478a332d955a373d1878e4a326f415c62c8c4
 [Android Kotlin] android_kotlin/blocker/BankingDnsVpnService.kt | 40576 bytes | SHA256: 92369bfb07c0a091a5bc193f9980803cf359994fd272cbdd706fc4089f40c9ff
@@ -30,7 +30,7 @@
 [Android Kotlin] android_kotlin/security/SystemPermissionsHelper.kt | 13315 bytes | SHA256: c98b630cb5c5bd358ea01fb16349f79ac5f887e7437ff2bc73cd1fd3838285f3
 [Android Kotlin] android_kotlin/ui/VaultViewModel.kt | 81170 bytes | SHA256: 22f400e6afd4c2c0f5b3b6b5409ac46092e7dbfac9eafc0cb03de65b6e37ffff
 [Android Kotlin] android_kotlin/ui/components/PinComponents.kt | 14096 bytes | SHA256: fabe525d1c29dc91e248d6296946b8a215dd8e479a540f20e11b0b328232bb4c
-[Android Kotlin] android_kotlin/ui/components/UsageGuideVideoPlayer.kt | 21911 bytes | SHA256: b1ac4c279e1057a341976da692e790c21709dad8b800baa221620abe036b5b56
+[Android Kotlin] android_kotlin/ui/components/UsageGuideVideoPlayer.kt | 21968 bytes | SHA256: ce9e5acc3225c141a1a77366586ac4389be2902cbde77daa3549ea916a25bd28
 [Android Kotlin] android_kotlin/ui/screens/BlockedAppsScreen.kt | 87490 bytes | SHA256: 38cfdeae03e754ef39b56b5fc59009cad0e18ec5b49f7548ef95a42104e1a7ed
 [Android Kotlin] android_kotlin/ui/screens/EmbeddedCodeExplorerDialog.kt | 16966 bytes | SHA256: dde65a86bc5758e7a13c321201d408d1ae1d6f10da21efbcd2e7e4e25bd3d21c
 [Android Kotlin] android_kotlin/ui/screens/GamesAndGeminiHubScreen.kt | 18618 bytes | SHA256: d26d8cd311cbb36fa5f6e03d2e73d878d3d4b8bd736e277dc9df8bc581003631
@@ -65,7 +65,7 @@
 [Android Resources] android_res/mipmap-xxhdpi/ic_launcher_round.png | 26641 bytes | SHA256: 7e435cbe26e5f17d19e001fabc5f057bb2aa4380984ec16ef4fcfc0e9683d986
 [Android Resources] android_res/mipmap-xxxhdpi/ic_launcher.png | 39753 bytes | SHA256: 438ef661ec2655ae8b879dee2ec7693ea8d269c68ed9bca3764e410c931c566d
 [Android Resources] android_res/mipmap-xxxhdpi/ic_launcher_round.png | 39192 bytes | SHA256: 02e1e8270724e6615510618b19cc3e2e1447954fdcef0eaca638bfb5044a1851
-[Android Resources] android_res/raw/vaultlock_usage_guide.mp4 | 2263506 bytes | SHA256: 26240e27eb18ead493b4d8caead754cbbd418e8c4a054d684cdef9a3e28dce47
+[Android Resources] android_res/raw/vaultlock_usage_guide.mp4 | 2091940 bytes | SHA256: 42a201257a178507a25ab2ffc4b020e91484e3ce3776304f63244989d16de696
 [Android Resources] android_res/values/colors.xml | 379 bytes | SHA256: 57681038afd005dcd260eabdd6d16619709c4a3fe20324362ea00e093e85b5fd
 [Android Resources] android_res/values/firebase_applet_config.xml | 214 bytes | SHA256: dc6c2dab6d8e52d89b0bfff499622e4e0af2b3eb4dddf3fb19abcb03228d8947
 [Android Resources] android_res/values/strings.xml | 596 bytes | SHA256: 2d795fb338cc6a025282fbf0d08cbcd802533d15f5ab808a552d96c55736dd6d
@@ -74,9 +74,10 @@
 [Android Resources] android_res/xml/data_extraction_rules.xml | 552 bytes | SHA256: 30ae995624fd57d839bf0d638900f8d2c17c703d6e7d6c8640708a8a7cac2402
 [Android Resources] android_res/xml/device_admin_policies.xml | 151 bytes | SHA256: cb421177f92d1d4d86a3909f80315396ff317aa801522507661c5ae71ef5ff6c
 [Build & Deploy Scripts] scripts/embed_all_code_in_apk.py | 6267 bytes | SHA256: 90438257593c902b03f2ee421bcbe9174c350288531a529879780a5e852d9379
+[Build & Deploy Scripts] scripts/generate_walkthrough_video.py | 8657 bytes | SHA256: 7d7cb4c8dcf3fcc770bd229f3f09e2f95c2024631f4f618e82c9bfedf23fdb25
 [Build & Deploy Scripts] scripts/installer_server.py | 10466 bytes | SHA256: ca8756f559c84eb6446a63059774dc54fda8a54cc47e4d5885d1d713d9501205
-[Build & Deploy Scripts] scripts/pack_all_code_into_ipa.py | 15682 bytes | SHA256: ead29999fe7744b0303e3f415b7cb756593f1f896c5c48ebffa9de26dd34afc6
-[Build & Deploy Scripts] scripts/update_readme_features.py | 12738 bytes | SHA256: 969f402c42982222316b909a0547bdb595fe9d3eb07f42ada36437b8be006796
+[Build & Deploy Scripts] scripts/pack_all_code_into_ipa.py | 17711 bytes | SHA256: 88457ed0e236ed3907e25d84b3110c901119dde603e31085610a6e7f1dff545f
+[Build & Deploy Scripts] scripts/update_readme_features.py | 12530 bytes | SHA256: 1190a9328eb6eff0b6535ae15dc8ca6b6972a5e02af3f6febb8b442964cc0e69
 [Build Configs] build_configs/app_build.gradle.kts | 5120 bytes | SHA256: baa0fa7e3648ad895b5951efef94625b11fafcf4c6ef7fc01689cd9c3647fdf5
 [Build Configs] build_configs/gradle.properties | 1571 bytes | SHA256: f43cc2b9319af41482a0cb6dfad30cba29297cc45612560bae5af25cfdb13ad2
 [Build Configs] build_configs/gradle_wrapper/gradle-wrapper.jar | 46175 bytes | SHA256: b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13
@@ -86,7 +87,7 @@
 [Build Configs] build_configs/root_build.gradle.kts | 311 bytes | SHA256: fd4c80c2c580de61e2692fc64843d1f9037b8dd8a256adc73a46ee653dd7a816
 [Build Configs] build_configs/settings.gradle.kts | 549 bytes | SHA256: 8fadacfa92f61888ad7766a75c0c32ddebc25cac78239a71b6e274f80fbabf0f
 [Docs & Manifest] AndroidManifest.xml | 13928 bytes | SHA256: eb005b05d4476bcc83a841899d476668440b4af1daa219ef951c22e9acc9ab13
-[Docs & Manifest] docs/README.md | 21947 bytes | SHA256: 5c889cea73c0097dac2673244fad84b3fa4ecc45f3251614ccd30ed534ecb2f9
+[Docs & Manifest] docs/README.md | 19898 bytes | SHA256: 4580d18fd79912032581d4abedcef914e8871c3431557193f9373be6b4a0e293
 [Docs & Manifest] docs/app.gitignore | 7 bytes | SHA256: 5b46eb48d96e8571e8c93e4ef4f6ffbe6807b6d7350664a36a064e1167a32718
 [Docs & Manifest] docs/env.example | 33 bytes | SHA256: 35ff224374119fcf1db20cb19f0731aef161c53881efafaa62046850a50bc6b9
 [Docs & Manifest] docs/root.gitignore | 292 bytes | SHA256: 8acf6eed121bf999c823ad0931a42205eeee7550b22ae1dae54b4986d068af47
@@ -103,7 +104,7 @@
 [iOS Swift] ios_swift/CapitalVaultView.swift | 14347 bytes | SHA256: d3b05a4464f35c8723959cd6793f5e10779cbb96412180b632101befc8f21b96
 [iOS Swift] ios_swift/ContentView.swift | 1045 bytes | SHA256: c97a3769a126bc94eecf959fa01371b20f41233c9a07e83e77d6a2d18beb2009
 [iOS Swift] ios_swift/Info.plist | 1331 bytes | SHA256: e89352a78fb150af005198874fe7967ac9e0a2dcca7b9924db2fe23992e6d683
-[iOS Swift] ios_swift/SecurityCenterView.swift | 22972 bytes | SHA256: b83e0de10ad57d3268e7215439a5ff6b864d2e7e7838e025dbbeec66bf0b62ff
+[iOS Swift] ios_swift/SecurityCenterView.swift | 23049 bytes | SHA256: c509ec7e56ce5e53981a6bbee55123effc9cf252e76375a85e406153a334bab0
 [iOS Swift] ios_swift/SecurityManager.swift | 30543 bytes | SHA256: ed1e6fc51ef997bd3bd2d0fe666b12bcd712085083bceb0eb8d9fa0a0a7e0402
 [iOS Swift] ios_swift/VaultLockApp.swift | 429 bytes | SHA256: e9ceaebf30fc47c2048c4a575ddf0bff7d88aaf6b649259af72deb6a3363c084
 [iOS Swift] ios_swift/WebBlockFilter.swift | 5599 bytes | SHA256: a74508afb4c8b8b494fe7ea4d0f2dc837e7eb8ac1caf065fccd4420f1e4007f5

@@ -261,28 +261,68 @@ def main():
 
     if target_apk_size > 0:
         import zlib
-        # First build all-deflated to measure base IPA size
-        build_ipa_zip(build_dir, out_ipa, stored_prefixes=())
-        base_size = os.path.getsize(out_ipa)
-        stored_paths = set()
-        if base_size < target_apk_size:
-            needed = target_apk_size - base_size
-            # Compute inflation gain (raw_len - deflated_len) for each candidate file
+        file_levels = {}  # arcname -> None (STORED) or 1..9 (DEFLATED)
+
+        def measure_zip_size(levels_map):
+            tmp_zip = out_ipa + ".tmp"
+            if os.path.exists(tmp_zip):
+                os.remove(tmp_zip)
+            with zipfile.ZipFile(tmp_zip, "w", allowZip64=False) as zf:
+                for full_path, arcname in all_arc_files:
+                    lvl = levels_map.get(arcname, 9)
+                    if lvl is None:
+                        zf.write(full_path, arcname, compress_type=zipfile.ZIP_STORED)
+                    else:
+                        zf.write(full_path, arcname, compress_type=zipfile.ZIP_DEFLATED, compresslevel=lvl)
+            sz = os.path.getsize(tmp_zip)
+            os.remove(tmp_zip)
+            return sz
+
+        # Start with max compression (level 9)
+        cur_sz = measure_zip_size(file_levels)
+
+        # If smaller than APK, step down deflate compresslevel (6 -> 3 -> 1) on largest files first
+        # (standard RFC 1951 DEFLATE levels, valid across all ZIP/unzip/iOS tools)
+        if cur_sz < target_apk_size:
+            by_size = sorted(all_arc_files, key=lambda x: os.path.getsize(x[0]), reverse=True)
+            for lvl in (6, 3, 1):
+                for full_path, arcname in by_size:
+                    if os.path.getsize(full_path) < 50_000:
+                        continue
+                    prev = file_levels.get(arcname, 9)
+                    file_levels[arcname] = lvl
+                    new_sz = measure_zip_size(file_levels)
+                    if new_sz > target_apk_size:
+                        file_levels[arcname] = prev
+                    else:
+                        cur_sz = new_sz
+                    if target_apk_size - cur_sz <= 60_000:
+                        break
+                if target_apk_size - cur_sz <= 60_000:
+                    break
+
+        # If still more than 60 KB below APK, switch eligible files to ZIP_STORED
+        if target_apk_size - cur_sz > 60_000:
             gains = []
             for full_path, arcname in all_arc_files:
                 raw_data = open(full_path, "rb").read()
-                comp_obj = zlib.compressobj(level=9, wbits=-zlib.MAX_WBITS)
+                lvl = file_levels.get(arcname, 9)
+                comp_obj = zlib.compressobj(level=lvl if lvl is not None else 9, wbits=-zlib.MAX_WBITS)
                 comp_len = len(comp_obj.compress(raw_data) + comp_obj.flush())
                 gain = len(raw_data) - comp_len
                 if gain > 0:
                     gains.append((gain, arcname))
             gains.sort(reverse=True)
-            acc = 0
             for gain, arcname in gains:
-                if acc + gain <= needed:
-                    stored_paths.add(arcname)
-                    acc += gain
-                if needed - acc <= 60000:
+                if target_apk_size - cur_sz - gain >= 0:
+                    prev = file_levels.get(arcname, 9)
+                    file_levels[arcname] = None
+                    new_sz = measure_zip_size(file_levels)
+                    if new_sz > target_apk_size:
+                        file_levels[arcname] = prev
+                    else:
+                        cur_sz = new_sz
+                if target_apk_size - cur_sz <= 60_000:
                     break
 
         def write_exact_zip(comment_bytes=b""):
@@ -290,8 +330,11 @@ def main():
                 os.remove(out_ipa)
             with zipfile.ZipFile(out_ipa, "w", allowZip64=False) as zf:
                 for full_path, arcname in all_arc_files:
-                    ctype = zipfile.ZIP_STORED if arcname in stored_paths else zipfile.ZIP_DEFLATED
-                    zf.write(full_path, arcname, compress_type=ctype, compresslevel=None if ctype == zipfile.ZIP_STORED else 9)
+                    lvl = file_levels.get(arcname, 9)
+                    if lvl is None:
+                        zf.write(full_path, arcname, compress_type=zipfile.ZIP_STORED)
+                    else:
+                        zf.write(full_path, arcname, compress_type=zipfile.ZIP_DEFLATED, compresslevel=lvl)
                 if comment_bytes:
                     zf.comment = comment_bytes
 

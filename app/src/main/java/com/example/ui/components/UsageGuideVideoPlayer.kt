@@ -105,11 +105,11 @@ val vaultLockUsageSteps: List<UsageGuideStep> = listOf(
         howToUse = "How to use: VaultLock blocks uninstalling itself or disabling Device Admin during your lock cycle, while Play Store installs, uninstalling any other app, and Android system popup windows remain completely open."
     ),
     UsageGuideStep(
-        chipLabel = "0:20 APK Code",
+        chipLabel = "0:20 APK & IPA",
         startMillis = 20_000,
         drawableRes = R.drawable.img_guide_apk_code_diagnostics,
-        title = "5. All-Files APK Code & Live Diagnostics",
-        howToUse = "How to use: In Security Center tap 'Inspect All Code Files in APK' to read any bundled Kotlin, Swift, test, resource, or doc file with live SHA-256 verification, or tap 'Export Live Diagnostic JSON' to save a device health report."
+        title = "5. All-Files APK & IPA Code, Diagnostics & iOS Install",
+        howToUse = "How to use: In Security Center tap 'Inspect All Code Files in APK' to inspect Kotlin, Swift, tests, docs & SHA-256 digests, or export live JSON diagnostics. On iOS, sideload VaultLock.ipa via AltStore, Sideloadly, TrollStore, or Xcode and trust Developer Mode in Settings."
     )
 )
 
